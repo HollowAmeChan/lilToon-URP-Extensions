@@ -10,6 +10,8 @@ namespace lilToon.URP.Extensions.PlanarReflection
     {
         internal const string ShaderResourceName = "HoPlanarReflectionReceiver";
         private const string EnvironmentSurfaceTag = "HoEnvironmentSurface";
+        private const string TransparentProbeTag = "HoPlanarProbeTransparent";
+        private static readonly int CaptureValid = Shader.PropertyToID("_HoPLRCaptureValid");
 
         [SerializeField] private MeshRenderer targetRenderer;
         [SerializeField, Min(0)] private int sourceMaterialIndex;
@@ -25,20 +27,24 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
         [NonSerialized] private MaterialPropertyBlock properties;
         [NonSerialized] private List<Material> sourceMaterials;
+        [NonSerialized] private MaterialPropertyBlock originalSlotProperties;
+        [NonSerialized] private MeshRenderer boundRenderer;
+        [NonSerialized] private int boundMaterialIndex;
 
         internal MeshRenderer Renderer => targetRenderer;
         internal int SubmeshIndex => submeshIndex;
         internal bool IncludeInCapture => includeInCapture;
 
-        internal bool TryGetMesh(out Mesh mesh)
+        internal bool HasBinding(out bool transparent)
         {
-            return TryGetBinding(out mesh, out Material sourceMaterial) && CanReceive(sourceMaterial);
+            return TryGetBinding(out _, out Material sourceMaterial, out transparent) && CanReceive(sourceMaterial);
         }
 
-        private bool TryGetBinding(out Mesh mesh, out Material sourceMaterial)
+        private bool TryGetBinding(out Mesh mesh, out Material sourceMaterial, out bool transparent)
         {
             mesh = null;
             sourceMaterial = null;
+            transparent = false;
             if (targetRenderer == null || targetRenderer.isPartOfStaticBatch ||
                 !targetRenderer.TryGetComponent(out MeshFilter filter))
                 return false;
@@ -57,7 +63,8 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 return false;
 
             Material material = sourceMaterials[sourceMaterialIndex];
-            if (!IsOpaqueDepthWriter(material))
+            transparent = IsTransparentProbeMaterial(material);
+            if (!transparent && !IsOpaqueDepthWriter(material))
                 return false;
 
             mesh = candidate;
@@ -85,9 +92,15 @@ namespace lilToon.URP.Extensions.PlanarReflection
         internal static bool IsEnvironmentSurface(Material material)
             => material && material.shader && material.GetTag(EnvironmentSurfaceTag, false) == "1";
 
+        internal static bool IsTransparentProbeMaterial(Material material)
+            => IsEnvironmentSurface(material) && material.GetTag(TransparentProbeTag, false) == "1" &&
+                material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") &&
+                material.GetTag("RenderType", false) == "Transparent" &&
+                material.renderQueue >= (int)RenderQueue.Transparent;
+
         internal bool Synchronize()
         {
-            if (!TryGetBinding(out _, out Material sourceMaterial) || !IsEnvironmentSurface(sourceMaterial))
+            if (!TryGetBinding(out _, out Material sourceMaterial, out _) || !IsEnvironmentSurface(sourceMaterial))
                 return false;
 
             SynchronizeEnvironment(sourceMaterial);
@@ -123,7 +136,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             Transform plane, Vector3 influenceExtents)
         {
             if (camera == null || material == null || capture == null || !capture.IsCreated() || plane == null ||
-                !TryGetBinding(out Mesh mesh, out Material sourceMaterial) ||
+                !TryGetBinding(out Mesh mesh, out Material sourceMaterial, out bool transparent) || transparent ||
                 !targetRenderer.enabled || targetRenderer.forceRenderingOff || !targetRenderer.gameObject.activeInHierarchy)
                 return false;
 
@@ -137,16 +150,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
             surface.Apply(properties);
-            reflection.Apply(properties);
-            properties.SetTexture("_HoPLRCapture", capture);
-            properties.SetMatrix("_HoPLRCaptureVP", captureVP);
-            properties.SetFloat("_HoPLRMaxMip", Mathf.Max(0, capture.mipmapCount - 1));
-            properties.SetVector("_HoPLRPlanePosition", plane.position);
-            properties.SetVector("_HoPLRPlaneRight", plane.right);
-            properties.SetVector("_HoPLRPlaneUp", plane.up);
-            properties.SetVector("_HoPLRPlaneForward", plane.forward);
-            properties.SetVector("_HoPLRInfluenceExtents", influenceExtents);
-            properties.SetFloat("_HoPLRProjectOnProbePlane", projectOnProbePlane ? 1f : 0f);
+            ApplyCapture(properties, capture, captureVP, plane, influenceExtents);
 
             var renderParams = new RenderParams(material)
             {
@@ -163,6 +167,51 @@ namespace lilToon.URP.Extensions.PlanarReflection
             };
             Graphics.RenderMesh(renderParams, mesh, submeshIndex, targetRenderer.localToWorldMatrix);
             return true;
+        }
+
+        internal bool BindTransparent(RenderTexture capture, Matrix4x4 captureVP, Transform plane, Vector3 influenceExtents)
+        {
+            if (!capture || !capture.IsCreated() ||
+                !TryGetBinding(out _, out Material sourceMaterial, out bool transparent) || !transparent ||
+                !CanReceive(sourceMaterial))
+                return false;
+
+            properties ??= new MaterialPropertyBlock();
+            originalSlotProperties ??= new MaterialPropertyBlock();
+            targetRenderer.GetPropertyBlock(originalSlotProperties, sourceMaterialIndex);
+            if (originalSlotProperties.isEmpty)
+                targetRenderer.GetPropertyBlock(properties);
+            else
+                targetRenderer.GetPropertyBlock(properties, sourceMaterialIndex);
+
+            ApplyCapture(properties, capture, captureVP, plane, influenceExtents);
+            properties.SetFloat(CaptureValid, 1f);
+            targetRenderer.SetPropertyBlock(properties, sourceMaterialIndex);
+            boundRenderer = targetRenderer;
+            boundMaterialIndex = sourceMaterialIndex;
+            return true;
+        }
+
+        internal void RestoreTransparent()
+        {
+            if (boundRenderer)
+                boundRenderer.SetPropertyBlock(originalSlotProperties.isEmpty ? null : originalSlotProperties, boundMaterialIndex);
+            boundRenderer = null;
+        }
+
+        private void ApplyCapture(MaterialPropertyBlock block, RenderTexture capture, Matrix4x4 captureVP,
+            Transform plane, Vector3 influenceExtents)
+        {
+            reflection.Apply(block);
+            block.SetTexture("_HoPLRCapture", capture);
+            block.SetMatrix("_HoPLRCaptureVP", captureVP);
+            block.SetFloat("_HoPLRMaxMip", Mathf.Max(0, capture.mipmapCount - 1));
+            block.SetVector("_HoPLRPlanePosition", plane.position);
+            block.SetVector("_HoPLRPlaneRight", plane.right);
+            block.SetVector("_HoPLRPlaneUp", plane.up);
+            block.SetVector("_HoPLRPlaneForward", plane.forward);
+            block.SetVector("_HoPLRInfluenceExtents", influenceExtents);
+            block.SetFloat("_HoPLRProjectOnProbePlane", projectOnProbePlane ? 1f : 0f);
         }
 
         [Serializable]

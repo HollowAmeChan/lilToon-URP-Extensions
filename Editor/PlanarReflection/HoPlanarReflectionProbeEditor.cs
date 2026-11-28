@@ -39,7 +39,8 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             EditorGUILayout.LabelField("相机", camera.name);
             EditorGUILayout.LabelField("候选 / 入选", $"{snapshot.Candidates} / {snapshot.Selected}");
             EditorGUILayout.LabelField("本帧捕获 / 缓存命中", $"{snapshot.CapturesThisFrame} / {snapshot.CacheHits}");
-            EditorGUILayout.LabelField("接收绘制", snapshot.ReceiverDraws.ToString());
+            EditorGUILayout.LabelField("不透明接收绘制", snapshot.ReceiverDraws.ToString());
+            EditorGUILayout.LabelField("透明材质绑定", snapshot.TransparentBindings.ToString());
             if (HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera, probeTarget, out var texture))
             {
                 Rect rect = GUILayoutUtility.GetAspectRect(texture.width / (float)texture.height);

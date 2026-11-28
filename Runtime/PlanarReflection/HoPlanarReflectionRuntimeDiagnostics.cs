@@ -64,14 +64,17 @@ namespace lilToon.URP.Extensions.PlanarReflection
         public readonly int CapturesThisFrame;
         public readonly int CacheHits;
         public readonly int ReceiverDraws;
+        public readonly int TransparentBindings;
 
-        internal HoPlanarReflectionProbeSnapshot(int candidates, int selected, int captures, int cacheHits, int receiverDraws)
+        internal HoPlanarReflectionProbeSnapshot(int candidates, int selected, int captures, int cacheHits,
+            int receiverDraws, int transparentBindings)
         {
             Candidates = candidates;
             Selected = selected;
             CapturesThisFrame = captures;
             CacheHits = cacheHits;
             ReceiverDraws = receiverDraws;
+            TransparentBindings = transparentBindings;
         }
     }
 }

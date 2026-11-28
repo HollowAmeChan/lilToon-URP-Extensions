@@ -22,7 +22,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
         private static readonly HashSet<MeshRenderer> visibleDuringCapture = new HashSet<MeshRenderer>();
         private static readonly HashSet<(MeshRenderer renderer, int submesh)> submitted =
             new HashSet<(MeshRenderer, int)>();
+        private static readonly List<(HoPlanarReflectionProbe probe, HoPlanarReflectionReceiver receiver)>
+            transparentBindings = new List<(HoPlanarReflectionProbe, HoPlanarReflectionReceiver)>();
+
         private static Material receiverMaterial;
+        private static Camera boundCamera;
         private static bool rendering;
 
         private readonly struct Candidate
@@ -105,7 +109,10 @@ namespace lilToon.URP.Extensions.PlanarReflection
             if (probes.Contains(probe))
                 return;
             if (probes.Count == 0)
+            {
                 RenderPipelineManager.beginCameraRendering += RenderCamera;
+                RenderPipelineManager.endCameraRendering += EndCamera;
+            }
             probes.Add(probe);
         }
 
@@ -141,6 +148,13 @@ namespace lilToon.URP.Extensions.PlanarReflection
         {
             if (!probes.Remove(probe))
                 return;
+            for (int i = transparentBindings.Count - 1; i >= 0; i--)
+            {
+                if (transparentBindings[i].probe != probe)
+                    continue;
+                transparentBindings[i].receiver.RestoreTransparent();
+                transparentBindings.RemoveAt(i);
+            }
             foreach (Viewer viewer in viewers.Values)
                 foreach (CaptureSlot slot in viewer.captures)
                     if (slot.probe == probe)
@@ -148,16 +162,34 @@ namespace lilToon.URP.Extensions.PlanarReflection
             if (probes.Count == 0)
             {
                 RenderPipelineManager.beginCameraRendering -= RenderCamera;
+                RenderPipelineManager.endCameraRendering -= EndCamera;
+                RestoreTransparentBindings();
                 viewers.Clear();
                 CoreUtils.Destroy(receiverMaterial);
                 receiverMaterial = null;
             }
         }
 
+        private static void EndCamera(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == boundCamera)
+                RestoreTransparentBindings();
+        }
+
+        private static void RestoreTransparentBindings()
+        {
+            foreach (var binding in transparentBindings)
+                binding.receiver.RestoreTransparent();
+            transparentBindings.Clear();
+            boundCamera = null;
+        }
+
         private static void RenderCamera(ScriptableRenderContext context, Camera camera)
         {
-            if (!camera || rendering || HoPlanarReflectionCapture.IsRendering ||
-                !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
+            if (rendering || HoPlanarReflectionCapture.IsRendering)
+                return;
+            RestoreTransparentBindings();
+            if (!camera || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset))
                 return;
 
             bool sceneView = camera.cameraType == CameraType.SceneView;
@@ -185,6 +217,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
             {
                 RenderVisible(context, camera, viewer, sceneView, frame);
             }
+            catch
+            {
+                RestoreTransparentBindings();
+                throw;
+            }
             finally
             {
                 candidates.Clear();
@@ -206,7 +243,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             }
             candidates.Sort(CompareCandidates);
             int selected = Mathf.Min(MaxProbesPerCamera, candidates.Count);
-            viewer.snapshot = new HoPlanarReflectionProbeSnapshot(candidates.Count, selected, viewer.captureCount, 0, 0);
+            viewer.snapshot = new HoPlanarReflectionProbeSnapshot(candidates.Count, selected, viewer.captureCount, 0, 0, 0);
             foreach (CaptureSlot slot in viewer.captures)
             {
                 bool keep = false;
@@ -218,16 +255,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
             if (selected == 0)
                 return;
-            if (!receiverMaterial)
-            {
-                Shader shader = Resources.Load<Shader>(HoPlanarReflectionReceiver.ShaderResourceName);
-                if (!shader || !shader.isSupported)
-                    return;
-                receiverMaterial = CoreUtils.CreateEngineMaterial(shader);
-            }
-
             int cacheHits = 0;
-            int receiverDraws = 0;
             for (int i = 0; i < selected; ++i)
             {
                 HoPlanarReflectionProbe probe = candidates[i].probe;
@@ -237,30 +265,60 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 if ((!valid || frame - slot.frame >= probe.FrameInterval) && viewer.captureCount < MaxProbesPerCamera)
                 {
                     viewer.captureCount++;
-                    valid = RefreshCapture(context, camera, probe, slot, frame);
+                    RefreshCapture(context, camera, probe, slot, frame);
                 }
                 else if (valid)
                 {
                     cacheHits++;
                 }
-                if (!valid)
+            }
+
+            // Captures must finish before any material is bound to a source. The nested URP
+            // capture camera skips begin/end callbacks and could otherwise sample a peer probe.
+            boundCamera = camera;
+            int receiverDraws = 0;
+            for (int i = 0; i < selected; ++i)
+            {
+                HoPlanarReflectionProbe probe = candidates[i].probe;
+                CaptureSlot slot = viewer.FindSlot(probe);
+                if (!slot.HasValidData(camera))
                     continue;
 
                 Bounds influence = probe.InfluenceBounds;
                 foreach (HoPlanarReflectionReceiver receiver in probe.Receivers)
                 {
-                    if (!Visible(receiver, probe, camera, influence) ||
+                    if (!Visible(receiver, probe, camera, influence, out bool transparent) ||
                         !submitted.Add((receiver.Renderer, receiver.SubmeshIndex)))
                         continue;
-                    if (receiver.Draw(camera, receiverMaterial, slot.capture.Texture, slot.matrix, probe.transform, probe.InfluenceExtents))
+
+                    if (transparent)
+                    {
+                        if (receiver.BindTransparent(slot.capture.Texture, slot.matrix, probe.transform, probe.InfluenceExtents))
+                            transparentBindings.Add((probe, receiver));
+                    }
+                    else if (TryGetReceiverMaterial() &&
+                        receiver.Draw(camera, receiverMaterial, slot.capture.Texture, slot.matrix, probe.transform, probe.InfluenceExtents))
+                    {
                         receiverDraws++;
+                    }
                 }
             }
             viewer.snapshot = new HoPlanarReflectionProbeSnapshot(candidates.Count, selected, viewer.captureCount,
-                cacheHits, receiverDraws);
+                cacheHits, receiverDraws, transparentBindings.Count);
         }
 
-        private static bool RefreshCapture(ScriptableRenderContext context, Camera camera,
+        private static bool TryGetReceiverMaterial()
+        {
+            if (receiverMaterial)
+                return true;
+            Shader shader = Resources.Load<Shader>(HoPlanarReflectionReceiver.ShaderResourceName);
+            if (!shader || !shader.isSupported)
+                return false;
+            receiverMaterial = CoreUtils.CreateEngineMaterial(shader);
+            return true;
+        }
+
+        private static void RefreshCapture(ScriptableRenderContext context, Camera camera,
             HoPlanarReflectionProbe probe, CaptureSlot slot, int frame)
         {
             slot.frame = -1;
@@ -286,18 +344,16 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 slot.planeNormal = probe.transform.up;
                 slot.capture.EnsureResources(camera, slot.settings, $"Ho PLR ({probe.name}, {camera.name})");
                 if (!slot.capture.Render(context, camera, slot.planePosition, slot.planeNormal))
-                    return false;
+                    return;
                 slot.matrix = slot.capture.ViewProjection;
                 slot.projection = camera.nonJitteredProjectionMatrix;
                 slot.viewerPosition = camera.transform.position;
                 slot.viewerForward = camera.transform.forward;
                 slot.frame = frame;
-                return true;
             }
             catch (Exception error)
             {
                 Debug.LogException(error, probe);
-                return false;
             }
             finally
             {
@@ -315,7 +371,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             float coverage = 0f;
             foreach (HoPlanarReflectionReceiver receiver in probe.Receivers)
             {
-                if (!Visible(receiver, probe, camera, influence))
+                if (!Visible(receiver, probe, camera, influence, out _))
                     continue;
                 Bounds bounds = receiver.Renderer.bounds;
                 float distance = Mathf.Max(camera.nearClipPlane,
@@ -328,9 +384,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
             return coverage;
         }
 
-        private static bool Visible(HoPlanarReflectionReceiver receiver, HoPlanarReflectionProbe probe, Camera camera, Bounds influence)
+        private static bool Visible(HoPlanarReflectionReceiver receiver, HoPlanarReflectionProbe probe, Camera camera,
+            Bounds influence, out bool transparent)
         {
-            if (receiver == null || !receiver.TryGetMesh(out _))
+            transparent = false;
+            if (receiver == null || !receiver.HasBinding(out transparent))
                 return false;
             MeshRenderer renderer = receiver.Renderer;
             if (!renderer.enabled || renderer.forceRenderingOff || !renderer.gameObject.activeInHierarchy ||

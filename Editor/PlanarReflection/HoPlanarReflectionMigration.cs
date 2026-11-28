@@ -301,7 +301,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
                     receiver.FindPropertyRelative("importedReflectionParameters").boolValue = false;
                     serialized.ApplyModifiedPropertiesWithoutUndo();
 
-                    if (!probe.Receivers[index].Synchronize() || !probe.Receivers[index].TryGetMesh(out _))
+                    if (!probe.Receivers[index].Synchronize() || !probe.Receivers[index].HasBinding(out _))
                         throw new InvalidOperationException("新接收绑定未能通过材质与网格检查。");
                 }
 
