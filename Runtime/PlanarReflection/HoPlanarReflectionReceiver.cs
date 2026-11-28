@@ -9,7 +9,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
     public sealed class HoPlanarReflectionReceiver
     {
         internal const string ShaderResourceName = "HoPlanarReflectionReceiver";
-        private const string EnvironmentShaderName = "Ho/Environment/URP/Lit";
+        private const string EnvironmentSurfaceTag = "HoEnvironmentSurface";
 
         [SerializeField] private MeshRenderer targetRenderer;
         [SerializeField, Min(0)] private int sourceMaterialIndex;
@@ -82,9 +82,12 @@ namespace lilToon.URP.Extensions.PlanarReflection
         private static float GetFloat(Material material, string property, float fallback)
             => material.HasProperty(property) ? material.GetFloat(property) : fallback;
 
+        internal static bool IsEnvironmentSurface(Material material)
+            => material && material.shader && material.GetTag(EnvironmentSurfaceTag, false) == "1";
+
         internal bool Synchronize()
         {
-            if (!TryGetBinding(out _, out Material sourceMaterial) || sourceMaterial.shader.name != EnvironmentShaderName)
+            if (!TryGetBinding(out _, out Material sourceMaterial) || !IsEnvironmentSurface(sourceMaterial))
                 return false;
 
             SynchronizeEnvironment(sourceMaterial);
@@ -98,7 +101,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
             surface.ReadFromEnvironment(material);
             if (!importedReflectionParameters)
             {
-                reflection.ReadFromEnvironment(material);
+                reflection = new ReflectionParameters();
+                if (material.HasProperty("_PlanarReflectionStrength"))
+                    reflection.ReadFromEnvironment(material);
                 importedReflectionParameters = true;
             }
 
@@ -107,7 +112,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
         private bool CanReceive(Material sourceMaterial)
         {
-            if (sourceMaterial.shader.name == EnvironmentShaderName && synchronizedMaterial != sourceMaterial)
+            if (synchronizedMaterial != sourceMaterial && IsEnvironmentSurface(sourceMaterial))
                 SynchronizeEnvironment(sourceMaterial);
             surface ??= new SurfaceParameters();
             reflection ??= new ReflectionParameters();

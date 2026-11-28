@@ -13,3 +13,5 @@ unity run 'D:/Temp/HoPLRP3Migration-20261129/Project' --editor-path 'C:/Program 
 ```
 
 隔离测试在 Unity `6000.3.15f1` 以退出码 0 完成，记录 `HO_PLR_MIGRATION_PASSED 37 checks`。覆盖预检无写入、旧材质开关拦截、镜面与捕获参数保留、影响范围、原材质不变、重复转换、显式追加及范围变更、追加时保留底网格、沿视线投到镜面、Undo／Redo，以及透明、多槽、标记为 Batching Static 的拦截。检查涉及编辑器和场景数据。首次无图形导入报告了其他 Shader 的采样资源提示，退出时记录四项未定位的原生持久分配。 [隔离运行日志](<D:/Temp/HoPLRP3Migration-20261129/p3-migration-static.log:337>)
+
+与拆分后的 Environment 包联测通过 42 项。旧兼容 Shader 继续导入旧反射强度和色调。普通 Lit 去除这些字段后，探针首次同步使用自己的反射默认值，仍读取底材质的环境反射权重。后续同步保留已编辑的探针强度。 [拆分包联测](<D:/Temp/HoPLRP3Migration-20261129/p4-environment-split-migration-retry.log:366>)

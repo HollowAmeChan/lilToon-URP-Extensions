@@ -10,7 +10,6 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
 {
     internal static class HoPlanarReflectionMigration
     {
-        private const string EnvironmentShader = "Ho/Environment/URP/Lit";
         private const string UndoLabel = "迁移平面反射表面";
         private const float BoundsPadding = 0.001f;
         private static readonly int LegacyToggle = Shader.PropertyToID("_UsePlanarReflection");
@@ -78,7 +77,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             for (int i = 0; i < materials.Length; i++)
             {
                 Material material = materials[i];
-                if (material == null || material.shader == null || material.shader.name != EnvironmentShader)
+                if (!HoPlanarReflectionReceiver.IsEnvironmentSurface(material))
                     continue;
                 if (slot >= 0)
                     return result.Block("目标上有多个 Environment 材质槽，无法自动确定唯一接收面。");
@@ -134,7 +133,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             if (currentOwner != null)
             {
                 if (!source.enabled && (destination == null || destination == currentOwner) &&
-                    result.Material.GetFloat(LegacyToggle) <= 0.5f && currentOwner.isActiveAndEnabled)
+                    !IsLegacyReceiveEnabled(result.Material) && currentOwner.isActiveAndEnabled)
                 {
                     result.Destination = currentOwner;
                     result.AlreadyMigrated = true;
@@ -167,7 +166,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
                 result.Grow = NeedsGrowth(destination.InfluenceExtents, result.RequiredExtents);
             }
 
-            if (result.Material.GetFloat(LegacyToggle) > 0.5f)
+            if (IsLegacyReceiveEnabled(result.Material))
                 return result.Block("来源材质仍开启旧平面反射。请使用已关闭旧接收的材质。共享材质可先复制，再只替换这一槽。");
 
             var properties = new MaterialPropertyBlock();
@@ -191,6 +190,9 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             return result;
         }
 
+        private static bool IsLegacyReceiveEnabled(Material material)
+            => material.HasProperty(LegacyToggle) && material.GetFloat(LegacyToggle) > 0.5f;
+
         private static string ValidateMaterial(Material material)
         {
             string renderType = material.GetTag("RenderType", false);
@@ -207,9 +209,11 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
                 return "来源材质的深度写入或混合状态不符合不透明接收条件。";
 
             if (material.GetFloat("_UseEnvironmentLighting") < 0.5f || material.GetFloat("_EnvironmentReflections") <= 0.5f ||
-                material.GetFloat("_EnvironmentReflectionStrength") <= 0f || material.GetFloat("_PlanarReflectionStrength") <= 0f ||
-                material.GetVector("_PlanarReflectionTint").w <= 0f)
-                return "来源材质的环境反射或平面反射权重为零。";
+                material.GetFloat("_EnvironmentReflectionStrength") <= 0f)
+                return "来源材质的环境反射权重为零。";
+            if (material.HasProperty("_PlanarReflectionStrength") &&
+                (material.GetFloat("_PlanarReflectionStrength") <= 0f || material.GetVector("_PlanarReflectionTint").w <= 0f))
+                return "来源材质的旧平面反射权重为零。";
 
             return null;
         }

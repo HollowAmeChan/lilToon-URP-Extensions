@@ -22,7 +22,11 @@ public static class HoPlanarMigrationChecks
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         Shader environment = Shader.Find("Ho/Environment/URP/Lit");
         Require(environment != null, "Environment shader imported.");
-        var material = new Material(environment) { name = "P3 fixture Environment" };
+        Shader legacyEnvironment = Shader.Find("Hidden/Ho/Environment/URP/Legacy Planar Reflection");
+        var material = new Material(legacyEnvironment != null ? legacyEnvironment : environment)
+        {
+            name = "P3 fixture Environment"
+        };
         string materialPath = AssetDatabase.GenerateUniqueAssetPath("Assets/P3FixtureEnvironment.mat");
         AssetDatabase.CreateAsset(material, materialPath);
         material.SetFloat("_UseEnvironmentLighting", 1);
@@ -142,7 +146,42 @@ public static class HoPlanarMigrationChecks
         Require(!Flag(batchedPlan, "CanApply") && Field<string>(batchedPlan, "Message").Contains("Batching Static"),
             "Migration reports static batching before a Player combines the mesh.");
 
+        if (environment.FindPropertyIndex("_UsePlanarReflection") < 0)
+            VerifyOrdinaryEnvironment(environment);
+
         Debug.Log($"HO_PLR_MIGRATION_PASSED {checks} checks");
+    }
+
+    private static void VerifyOrdinaryEnvironment(Shader environment)
+    {
+        var material = new Material(environment);
+        material.SetFloat("_EnvironmentReflectionStrength", 0.42f);
+        var source = MakeSurface("Ordinary Environment without legacy properties", material, Vector3.zero, out MeshRenderer renderer);
+        try
+        {
+            Require(Flag(Analyze(source, null, false), "CanApply"), "Ordinary Environment can be bound after removing legacy properties.");
+            var converted = Apply(source, null, false);
+            Require(converted.success && converted.probe != null && !source.enabled, "Ordinary Environment becomes a probe binding.");
+            using var probe = new SerializedObject(converted.probe);
+            var receiver = probe.FindProperty("receivers").GetArrayElementAtIndex(0);
+            var reflection = receiver.FindPropertyRelative("reflection");
+            Require(receiver.FindPropertyRelative("synchronizedMaterial").objectReferenceValue == material &&
+                Mathf.Approximately(receiver.FindPropertyRelative("surface").FindPropertyRelative("environmentWeight").floatValue, 0.42f),
+                "The ordinary surface snapshot uses its Environment reflection weight.");
+            Require(Mathf.Approximately(reflection.FindPropertyRelative("strength").floatValue, 1f) &&
+                reflection.FindPropertyRelative("tint").colorValue == Color.white &&
+                renderer.sharedMaterial == material, "The probe supplies its own defaults and preserves the original material slot.");
+            reflection.FindPropertyRelative("strength").floatValue = 0.32f;
+            probe.ApplyModifiedPropertiesWithoutUndo();
+            converted.probe.SynchronizeReceivers();
+            probe.Update();
+            Require(Mathf.Approximately(reflection.FindPropertyRelative("strength").floatValue, 0.32f),
+                "Resynchronizing an ordinary material preserves the authored probe strength.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(material);
+        }
     }
 
     private static HoPlanarReflectionSurface MakeSurface(string name, Material material, Vector3 position,
