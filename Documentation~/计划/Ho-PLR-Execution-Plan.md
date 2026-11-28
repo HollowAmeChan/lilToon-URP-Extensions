@@ -1,6 +1,6 @@
 # Ho PLR 探针重构执行计划
 
-立项日期 2026-11-29。P0 至 P2 已完成隔离验收，P3 进行代表场景与迁移工具验证。本页记录执行与验收，[现行 PLR 使用说明](../PlanarReflection.md)对应旧路径，随生产切换再更新。
+立项日期 2026-11-29。P0 至 P2 已完成隔离验收。P3 的可撤销迁移工具已通过隔离验证，代表场景仍在回归。常用组件和迁移操作见 [PLR 使用说明](../PlanarReflection.md)。
 
 ## 1. 已确定的设计
 
@@ -55,14 +55,14 @@
 
 ## 4. 代表场景验收
 
-BREAK_URP 的初始文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Surface。36 份 Volume 和四份 Renderer Data 引用了旧 PLR。56 个显式开启的材质使用 Environment_URP，其中一份透明。旧 Surface 还可以经 MPB 自动启用材质，迁移报告以实际 Renderer 和子网格绑定为准，区分生产、工具夹具和恢复副本。
+BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Surface，36 份 Volume 和四份 Renderer Data 引用了旧 PLR。75 个旧 Surface 均会用 MPB 自动开启接收。针对实际引用，60 处直接 Renderer 或 PMX 绑定确认使用 Environment_URP。另 15 处来自退役导入器的 glTF 绑定，其完整材质映射也都指向 Environment，但 YAML 无法确定剥离对象的具体子网格，包含 10 个恢复副本。56 份显式开启的材质全为 Environment，其中一份透明。94 份 Cloth 材质都显式关闭且无材质继承。 [资产绑定盘点](<D:/Temp/HoPLRP4Audit-20261129/summary.json>) · [Renderer 明细](<D:/Temp/HoPLRP4Audit-20261129/legacy-targets.json>)
 
 | 场景 | 核对项 |
 | --- | --- |
 | 羽啾 | 一个接收面和一次合格捕获。倒影中保有动态角色。比较同机位同曝光的 HDR 地面，覆盖光滑度与最小光滑度均为 1、直射高光关闭、TAA 及镜像 mip。 |
 | 孔雀月令／青瓷 | 作者绑定八个旧接收 Renderer 到一个大探针。每源相机只需一个捕获产品，全部接收者绑定同一源，且各自的 PBR、遮挡和裁切可核对。检查共享后镜像中接收面的可见性。 |
 | 虫染阶梯／虫无阶梯 | 源楼梯网格已有 24 个水平高度，可用一个大探针观察踏面高差。验证一次捕获、厚度边界平滑、踢面退出和拉远剔除。记录现有颜色投影在近景可接受的边界。 |
-| 月昔梅-WTD | 两个实际镜面高度分别绑定各自探针。验证双源投影正确、切镜无串帧，接收对象不因临近平面而换源。 |
+| 月昔梅-WTD | 原场景有三个接收对象，分布在两个实际镜面高度。本轮分别显式绑定，保存镜头与切镜各渲染两个同时可见的源，验证相机间没有纹理串用。 |
 | 百鸟溯归水面 | 生产材质是预乘透明，关闭深度写入，Forward 与 Ho 子 Pass 有独立裁切值。分别核对反射 HDR 增量、两套覆盖率与排序。透明 Forward 先回归，涉及 OIT 的迁移另用启用 OIT 的夹具验证。 |
 
 隔离验证先用 D3D11 与 D3D12。合成变化采用同相机、灯光、曝光、TAA 状态和相同帧序列的 HDR 读回，对照新旧路径各自打开／关闭 PLR 的反射增量。由重复基线确定像素容差。捕获次数、共享源、无效状态和绑定归属用精确断言。性能记录镜像相机与预过滤耗时、接收者实际绘制数、缓存命中和峰值 RT 占用。摄像机组至少测探针无接收面、三个入选、四个以上候选、移动镜头和历史复用。性能目标以 P0 基线与重复测量确定。
@@ -70,6 +70,12 @@ BREAK_URP 的初始文本盘点记录为 45 个场景及一个 Prefab 中 75 个
 ## 5. 已有依据与待补证据
 
 - [P0 基线](../../Tests~/PlanarReflection/P0/README.md)记录旧捕获的双 API 回归和羽啾 HDR／性能。 [P1 共享探针](../../Tests~/PlanarReflection/P1/README.md)验证一个真实镜像源的两个无材质槽接收面。 [P2 预算与厚度](../../Tests~/PlanarReflection/P2/README.md)验证四选三、相机隔离、缓存、厚度淡出及法线门控。
+- P1 新增线性雾、主视图前景遮挡、4× MSAA 检查，D3D11／D3D12 均通过。无 Renderer Feature 的 Win64 Player 在两种 API 均能加载接收与预过滤 Shader 并读回 HDR mip 2。 [合成与构建回归](../../Tests~/PlanarReflection/P1/README.md)
+- P3 羽啾的保存机位，使用各路线自己的重复关闭帧作为对照，230,400 个像素的新旧 HDR 增量逐像素一致。倒影机位的原始捕获平均 RGB 误差约 `5.46×10⁻⁷`，最终增量全屏平均误差 `0.000660`，倒影区域 `0.01597`，关闭 TAA 后该区域 `0.00321`。探针选择、捕获、接收绘制均为 1。 [羽啾 D3D12 对照](<D:/Temp/HoPLRFeatherP3Preview-20261129/preview-summary.json>)
+- P3 孔雀月令的八个绑定均在同一镜面。保留其他七个底网格时，原始 HDR 捕获相对主地板旧源的平均最大通道误差为 `0.000079`。主地板网格低于镜面约 6～22 mm。沿当前视线投到镜面并用原捕获 VP 取样后，地板反射增量的平均最大通道误差从 `0.00914` 降为 `0.000248`，P95 为 `0.000977`。旧路线捕获 8 次，共用路线捕获 1 次并提交 8 个接收面。 [孔雀月令 D3D12 对照](<D:/Temp/HoPLRPeacockP3-20261129/Artifacts-Direct3D12-authored-camera-uv-experiment-ray-plane-uv-mapping/peacock-plr-p3.json>)
+- P3 虫染阶梯在保存机位验证一次捕获和一次接收提交。缩短最大接收距离后，入选与接收均归零，原捕获纹理失效。月昔梅-WTD 的三个显式绑定分别在 Y=0、0、−0.84 m，保存机位和切镜各渲染两份有效纹理，相机资源独立。厚度和立面衰减由 P2 夹具量化。 [两个原场景的隔离验证](<D:/Temp/HoPLRStagesP3-20261129/stages-d3d12.log:8799>)
+- P3 百鸟溯归固定旧捕获并用 PropertyBlock 对照水材质的反射强度，三张 HDR 源图哈希一致。水面有 5,846 个像素的反射增量超过 `0.002`，平均差 `0.00233`，同状态重复噪声 `0.0000562`，Alpha 最大差 `0.000488`。真实材质的 Forward／Ho GeometryBuffer 采用 `0.001` 裁切，Native DepthNormals 仍采用 `0.5`，覆盖像素数分别为 83,451、0。该水面走预乘 Forward，Renderer 上的 Weighted OIT 不会调用它。 [百鸟溯归 D3D12 对照](<D:/Temp/HoPLRBirdsTransparent-20261129/Artifacts-Direct3D12-receiver-mpb-pair/birds-legacy-transparent.json>)
+- P4 Cloth 已单独移除旧 PLR。D3D11／D3D12 通过真实 Cubemap、旧全局属性、直接高光、预乘透明和裁切检查。选取的四个 D3D 片元配置中，Forward 纹理绑定 25 → 24，HoOIT 26 → 25，采样器均为 7。Environment 旧消费者和共享 Surface Buffer 布局仍有生产用途。 [Cloth 字节码资源对照](<D:/Temp/HoPLRClothP4-20261129/resource-comparison.json>)
 - Unity 6000.3.15f1 的隔离 HoURP 小样已在 D3D11／D3D12 通过。它在 `beginCameraRendering` 按相机提交静态网格指定子网格，分别绑定不同纹理，检查深度匹配、关闭回退、相机隔离和原材质槽。真实镜像捕获、完整 PBR 和生产透明场景由后续阶段验收。 [D3D11 试验日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d11.log:351>) · [D3D12 试验日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d12.log:3479>)
 - HDRP 组件注册给管线，管线按相机剔除和安排捕获。其探针容量和图集设置可作参考。Ho 的三个源和三次新捕获由相机调度器在捕获前落实。 [HDRP 反射设置](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.3/manual/HDRP-Asset.html#reflections)
 - 旧路径的 [AO／PLR 对照](../../Tests~/GTAO/PlanarReflection/README.md) 与 [舞台反射回归](../../Tools~/MmdStages/PlrRegression-20261030.md) 可复用。舞台旧工具通过旧 Surface 的私有纹理字段导出指定地板，改造时补逐相机、逐探针 HDR 读回。

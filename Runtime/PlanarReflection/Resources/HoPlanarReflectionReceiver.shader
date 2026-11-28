@@ -71,6 +71,7 @@ Shader "Hidden/Ho/PLR/Receiver"
                 float4 _HoPLRReflectionResponse;
                 float4 _HoPLRReflectionDistance;
                 float _HoPLRCull;
+                float _HoPLRProjectOnProbePlane;
             CBUFFER_END
 
             struct Attributes
@@ -136,8 +137,9 @@ Shader "Hidden/Ho/PLR/Receiver"
                     return 0;
 
                 float3 planeOffset = input.positionWS - _HoPLRPlanePosition.xyz;
+                float signedHeight = dot(planeOffset, _HoPLRPlaneUp.xyz);
                 float3 planeLocal = abs(float3(dot(planeOffset, _HoPLRPlaneRight.xyz),
-                    dot(planeOffset, _HoPLRPlaneUp.xyz), dot(planeOffset, _HoPLRPlaneForward.xyz)));
+                    signedHeight, dot(planeOffset, _HoPLRPlaneForward.xyz)));
                 float3 influence = planeLocal / max(_HoPLRInfluenceExtents.xyz, 0.0001);
                 if (any(influence > 1.0))
                     return 0;
@@ -147,7 +149,16 @@ Shader "Hidden/Ho/PLR/Receiver"
                 if (planeWeight <= 0.0h)
                     return 0;
 
-                float4 projected = mul(_HoPLRCaptureVP, float4(input.positionWS, 1.0));
+                float3 samplePosition = input.positionWS;
+                UNITY_BRANCH
+                if (_HoPLRProjectOnProbePlane > 0.5)
+                {
+                    float3 viewRay = GetWorldSpaceViewDir(input.positionWS);
+                    float rayNormal = dot(viewRay, _HoPLRPlaneUp.xyz);
+                    if (abs(rayNormal) > 0.0001)
+                        samplePosition -= viewRay * (signedHeight / rayNormal);
+                }
+                float4 projected = mul(_HoPLRCaptureVP, float4(samplePosition, 1.0));
                 if (projected.w <= 0.00001)
                     return 0;
 

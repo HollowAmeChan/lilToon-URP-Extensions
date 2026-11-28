@@ -19,8 +19,10 @@ public static class HoPlanarSharedProbeValidation
     {
         public string graphics;
         public Vector2Int leftPixel, rightPixel;
+        public Vector2Int raisedSurfacePixel;
         public Color leftOff, rightOff, leftOn, rightOn, leftAgain, rightAgain;
         public Color rightWithCaptureHidden, leftFogOff, leftFogOn, leftOccludedOff, leftOccludedOn, rightMsaaOff, rightMsaaOn;
+        public float baseProjectionAtPlanePixel, baseProjectionAtRaisedPixel, planeProjectionAtPlanePixel, planeProjectionAtRaisedPixel;
         public int candidates, selected, captures, receiverDraws, mipLevels;
         public int msaaSamples;
         public bool passed;
@@ -174,7 +176,7 @@ public static class HoPlanarSharedProbeValidation
             Require(!leftReceiver.forceRenderingOff && !rightReceiver.forceRenderingOff,
                 "The capture did not restore a receiver's visibility.");
 
-            SetCaptureVisibility(probe, 2, false);
+            SetReceiverFlag(probe, 2, "includeInCapture", false);
             probeObject.SetActive(true);
             report.rightWithCaptureHidden = Render(camera, target, "reflected-mesh-hidden", output, report).right;
             Require(Near(report.rightWithCaptureHidden, report.rightOff),
@@ -182,7 +184,7 @@ public static class HoPlanarSharedProbeValidation
             Require(!green.GetComponent<MeshRenderer>().forceRenderingOff,
                 "The hidden mesh was not restored to the main view.");
             probeObject.SetActive(false);
-            SetCaptureVisibility(probe, 2, true);
+            SetReceiverFlag(probe, 2, "includeInCapture", true);
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -226,6 +228,29 @@ public static class HoPlanarSharedProbeValidation
             report.rightMsaaOn = Render(camera, msaa, "msaa-on", output, report).right;
             Require(Near(report.rightMsaaOff, report.rightOff) && Near(report.rightMsaaOn, report.rightOn),
                 $"The probe changed the interior reflection with four samples: {report.rightMsaaOff} -> {report.rightMsaaOn}.");
+
+            camera.allowMSAA = false;
+            pipeline.msaaSampleCount = 1;
+            const float receiverHeight = 0.115f;
+            right.transform.position = Vector3.up * receiverHeight;
+            green.transform.localScale = new Vector3(0.16f, 0.11f, 0.15f);
+            report.raisedSurfacePixel = ExpectedReflectionPixel(camera, green.transform.position, receiverHeight);
+            probeObject.SetActive(false);
+            probeObject.SetActive(true);
+            Render(camera, target, "raised-surface-projection", output, report);
+            report.baseProjectionAtPlanePixel = MaxGreen(target, report.rightPixel);
+            report.baseProjectionAtRaisedPixel = MaxGreen(target, report.raisedSurfacePixel);
+            probeObject.SetActive(false);
+            SetReceiverFlag(probe, 1, "projectOnProbePlane", true);
+            probeObject.SetActive(true);
+            Render(camera, target, "raised-plane-projection", output, report);
+            report.planeProjectionAtPlanePixel = MaxGreen(target, report.rightPixel);
+            report.planeProjectionAtRaisedPixel = MaxGreen(target, report.raisedSurfacePixel);
+            Require(report.baseProjectionAtRaisedPixel > 0.3f && report.baseProjectionAtPlanePixel < 0.15f &&
+                report.planeProjectionAtPlanePixel > 0.3f && report.planeProjectionAtRaisedPixel < 0.15f,
+                $"Raised receiver at {report.raisedSurfacePixel}, plane pixel {report.rightPixel}: " +
+                $"surface={report.baseProjectionAtPlanePixel}/{report.baseProjectionAtRaisedPixel}, " +
+                $"plane={report.planeProjectionAtPlanePixel}/{report.planeProjectionAtRaisedPixel}.");
             report.passed = true;
             exitCode = 0;
             Debug.Log($"PLR_P1_SHARED_PROBE_PASSED api={report.graphics}");
@@ -268,11 +293,11 @@ public static class HoPlanarSharedProbeValidation
         reflection.FindPropertyRelative("tint").colorValue = Color.white;
     }
 
-    private static void SetCaptureVisibility(HoPlanarReflectionProbe probe, int index, bool visible)
+    private static void SetReceiverFlag(HoPlanarReflectionProbe probe, int index, string flag, bool value)
     {
         using var settings = new SerializedObject(probe);
         settings.FindProperty("receivers").GetArrayElementAtIndex(index)
-            .FindPropertyRelative("includeInCapture").boolValue = visible;
+            .FindPropertyRelative(flag).boolValue = value;
         settings.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -288,15 +313,29 @@ public static class HoPlanarSharedProbeValidation
         return mesh;
     }
 
-    private static Vector2Int ExpectedReflectionPixel(Camera camera, Vector3 position)
+    private static Vector2Int ExpectedReflectionPixel(Camera camera, Vector3 position, float receiverHeight = 0f)
     {
         Vector3 reflectedEye = camera.transform.position;
         reflectedEye.y = -reflectedEye.y;
-        Vector3 planeHit = Vector3.Lerp(reflectedEye, position, -reflectedEye.y / (position.y - reflectedEye.y));
+        Vector3 planeHit = Vector3.Lerp(reflectedEye, position, (receiverHeight - reflectedEye.y) / (position.y - reflectedEye.y));
         Vector3 uv = camera.WorldToViewportPoint(planeHit);
         Require(uv.z > 0f && uv.x > 0f && uv.x < 1f && uv.y > 0f && uv.y < 1f,
             $"The expected reflected object is outside the viewport at {uv}.");
         return new Vector2Int(Mathf.FloorToInt(uv.x * Size), Mathf.FloorToInt(uv.y * Size));
+    }
+
+    private static float MaxGreen(RenderTexture source, Vector2Int center)
+    {
+        var image = Read(source);
+        try
+        {
+            float maximum = 0f;
+            for (int x = center.x - 1; x <= center.x + 1; x++)
+            for (int y = center.y - 1; y <= center.y + 1; y++)
+                maximum = Mathf.Max(maximum, image.GetPixel(x, y).g);
+            return maximum;
+        }
+        finally { Object.DestroyImmediate(image); }
     }
 
     private static (Color left, Color right) Render(Camera camera, RenderTexture renderTarget, string label,

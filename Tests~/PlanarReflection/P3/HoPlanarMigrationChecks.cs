@@ -197,6 +197,7 @@ public static class HoPlanarMigrationChecks
             receiver.FindPropertyRelative("sourceMaterialIndex").intValue == 0 &&
             receiver.FindPropertyRelative("submeshIndex").intValue == 0 &&
             !receiver.FindPropertyRelative("includeInCapture").boolValue &&
+            receiver.FindPropertyRelative("projectOnProbePlane").boolValue &&
             receiver.FindPropertyRelative("synchronizedMaterial").objectReferenceValue == material &&
             Mathf.Approximately(receiver.FindPropertyRelative("reflection").FindPropertyRelative("strength").floatValue, 1.67f),
             "Correct source slot and submesh are synchronized.");
