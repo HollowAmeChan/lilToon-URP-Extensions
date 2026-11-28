@@ -1,11 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
-using lilToon.URP.Extensions.AttributeComposite;
-using lilToon.URP.Extensions.Debugging;
-using lilToon.URP.Extensions.GTAO;
 
 namespace lilToon.URP.Extensions.PlanarReflection
 {
@@ -57,10 +52,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
         private static readonly int ReflectionTextureId = HoPlanarReflectionShaderConstants.ReflectionTextureId;
         private static readonly int ReflectionTextureMatrixId = HoPlanarReflectionShaderConstants.ReflectionTextureMatrixId;
         private static readonly int ReflectionParamsId = HoPlanarReflectionShaderConstants.ReflectionParamsId;
-        private static readonly int PrefilterRadiusId = Shader.PropertyToID("_HoPLRPrefilterRadius");
-        private const string PrefilterShaderName = "Hidden/lilToon/URP/PLR/Prefilter";
-        private const float DegeneratePlaneDistance = 0.0001f;
-        private static readonly Rect FullViewportRect = new Rect(0.0f, 0.0f, 1.0f, 1.0f);
         private static bool isRenderingReflection;
 
         internal static int SurfaceCount => ActiveSurfaces.Count;
@@ -118,14 +109,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [SerializeField, Min(1), InspectorName("更新帧间隔"), Tooltip("每隔多少帧更新一次反射。1 表示每帧更新。")]
         private int frameInterval = 1;
 
-        private Camera reflectionCamera;
+        private readonly HoPlanarReflectionCapture capture = new HoPlanarReflectionCapture();
         private RenderTexture reflectionCameraTexture;
-        private RTHandle reflectionCameraTextureHandle;
         private RenderTexture reflectionTexture;
-        private RTHandle reflectionTextureHandle;
-        private RenderTexture[] reflectionPrefilterTextures;
-        private RTHandle[] reflectionPrefilterTextureHandles;
-        private Material reflectionPrefilterMaterial;
         private MaterialPropertyBlock propertyBlock;
         private int lastRenderedFrame = -1;
 
@@ -320,77 +306,27 @@ namespace lilToon.URP.Extensions.PlanarReflection
             }
 
             EnsureResources(sourceCamera);
-            if (reflectionCamera == null || reflectionCameraTexture == null || reflectionTexture == null)
-            {
-                ApplyDisabledPropertyBlock();
-                return false;
-            }
-
-            Vector3 planePosition = GetPlanePosition(surfaceRenderer);
-            Vector3 planeNormal = GetPlaneNormal(surfaceRenderer);
-            if (planeNormal.sqrMagnitude < 0.0001f)
-            {
-                ApplyDisabledPropertyBlock();
-                return false;
-            }
-
-            Matrix4x4 reflectionMatrix = CalculateReflectionMatrix(new Vector4(
-                planeNormal.x,
-                planeNormal.y,
-                planeNormal.z,
-                -Vector3.Dot(planeNormal, planePosition)));
-
-            Vector3 sourcePosition = sourceCamera.transform.position;
-            float cameraPlaneDistance = Vector3.Dot(sourcePosition - planePosition, planeNormal);
-            Vector3 clipNormal = cameraPlaneDistance >= 0.0f ? planeNormal : -planeNormal;
-            float absCameraPlaneDistance = Mathf.Abs(cameraPlaneDistance);
-            Vector3 adjustedSourcePosition = sourcePosition;
-            if (absCameraPlaneDistance < DegeneratePlaneDistance)
-            {
-                adjustedSourcePosition += clipNormal * (DegeneratePlaneDistance - absCameraPlaneDistance);
-                absCameraPlaneDistance = DegeneratePlaneDistance;
-            }
-
-            ConfigureReflectionCamera(
-                sourceCamera,
-                reflectionMatrix,
-                adjustedSourcePosition,
-                planePosition,
-                clipNormal,
-                absCameraPlaneDistance);
-
-            bool previousInvertCulling = GL.invertCulling;
             bool previousForceRenderingOff = surfaceRenderer.forceRenderingOff;
             if (hideSurfaceInReflection)
-            {
                 surfaceRenderer.forceRenderingOff = true;
-            }
-
-            GL.invertCulling = !previousInvertCulling;
-            bool renderedReflection = false;
+            bool rendered;
             try
             {
-#pragma warning disable CS0618
-                using (HoAttributeCompositeConsumerRegistry.BeginStandaloneCamera(reflectionCamera))
-                    RenderProfiledReflectionCamera(context);
-#pragma warning restore CS0618
-                renderedReflection = true;
+                rendered = capture.Render(context, sourceCamera, GetPlanePosition(surfaceRenderer), GetPlaneNormal(surfaceRenderer));
             }
             finally
             {
-                GL.invertCulling = previousInvertCulling;
                 if (hideSurfaceInReflection)
-                {
                     surfaceRenderer.forceRenderingOff = previousForceRenderingOff;
-                }
             }
 
-            if (renderedReflection)
+            if (!rendered)
             {
-                CopyReflectionCameraTexture(context);
-                lastRenderedFrame = Time.frameCount;
+                ApplyDisabledPropertyBlock();
+                return false;
             }
 
+            lastRenderedFrame = Time.frameCount;
             ApplyEnabledPropertyBlock();
             return true;
         }
@@ -429,306 +365,48 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
         private void EnsureResources(Camera sourceCamera)
         {
-            EnsureReflectionCamera();
-            EnsurePrefilterMaterial();
-            EnsureReflectionTexture(sourceCamera);
-        }
-
-        private void EnsurePrefilterMaterial()
-        {
-            if (reflectionPrefilterMaterial != null)
+            var settings = new HoPlanarReflectionCaptureSettings
             {
-                return;
-            }
-
-            Shader shader = Shader.Find(PrefilterShaderName);
-            if (shader != null)
-            {
-                reflectionPrefilterMaterial = CoreUtils.CreateEngineMaterial(shader);
-            }
-        }
-
-        private void EnsureReflectionCamera()
-        {
-            if (reflectionCamera != null)
-            {
-                return;
-            }
-
-            GameObject cameraObject = new GameObject($"{nameof(HoPlanarReflectionSurface)} ({name})");
-            cameraObject.hideFlags = HideFlags.HideAndDontSave;
-            reflectionCamera = cameraObject.AddComponent<Camera>();
-            reflectionCamera.enabled = false;
-            reflectionCamera.cameraType = CameraType.Reflection;
-        }
-
-        private void EnsureReflectionTexture(Camera sourceCamera)
-        {
-            int width = Mathf.Max(64, resolution);
-            int height = Mathf.Max(64, Mathf.RoundToInt(resolution / Mathf.Max(sourceCamera.aspect, 0.01f)));
-            height = Mathf.Clamp(height, 64, 4096);
-
-            if (reflectionCameraTexture != null
-                && reflectionCameraTexture.width == width
-                && reflectionCameraTexture.height == height
-                && IsCameraReflectionTexture(reflectionCameraTexture)
-                && reflectionTexture != null
-                && reflectionTexture.width == width
-                && reflectionTexture.height == height
-                && IsColorOnlyReflectionTexture(reflectionTexture))
-            {
-                return;
-            }
-
-            ReleaseReflectionTextures();
-
-            bool enableMipMap = SupportsReflectionMipmaps(width, height);
-
-            RenderTextureDescriptor colorDescriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.DefaultHDR, 0)
-            {
-                depthBufferBits = 0,
-                depthStencilFormat = GraphicsFormat.None,
-                msaaSamples = 1,
-                useMipMap = enableMipMap,
-                autoGenerateMips = false,
-                mipCount = enableMipMap ? Texture.GenerateAllMips : 1
+                layerMask = reflectionMask,
+                resolution = resolution,
+                clipPlaneOffset = clipPlaneOffset,
+                useObliqueClipPlane = useObliqueClipPlane,
+                minClipPlaneDistance = minClipPlaneDistance,
+                reflectionNearClipPlane = reflectionNearClipPlane,
+                copyCameraClearFlags = copyCameraClearFlags,
+                fallbackClearFlags = fallbackClearFlags,
+                fallbackBackgroundColor = fallbackBackgroundColor
             };
-
-            RenderTextureDescriptor cameraDescriptor = colorDescriptor;
-            cameraDescriptor.depthBufferBits = 24;
-            cameraDescriptor.depthStencilFormat = GetReflectionDepthStencilFormat();
-            cameraDescriptor.useMipMap = false;
-            cameraDescriptor.autoGenerateMips = false;
-            cameraDescriptor.mipCount = 1;
-
-            reflectionCameraTexture = new RenderTexture(cameraDescriptor)
+            capture.EnsureResources(sourceCamera, settings, $"{nameof(HoPlanarReflectionSurface)} ({name})");
+            if (CurrentReflectionTexture == reflectionTexture && reflectionTexture != capture.Texture)
             {
-                name = $"{nameof(HoPlanarReflectionSurface)} Camera RT ({name})",
-                hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            reflectionCameraTexture.Create();
-            reflectionCameraTextureHandle = RTHandles.Alloc(reflectionCameraTexture);
+                CurrentReflectionTexture = null;
+                CurrentReflectionTextureHandle = null;
+            }
 
-            reflectionTexture = new RenderTexture(colorDescriptor)
-            {
-                name = $"{nameof(HoPlanarReflectionSurface)} RT ({name})",
-                hideFlags = HideFlags.HideAndDontSave,
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            reflectionTexture.Create();
-            reflectionTextureHandle = RTHandles.Alloc(reflectionTexture);
-            AllocatePrefilterTextures(colorDescriptor, reflectionTexture.mipmapCount);
+            // Legacy stage tools read these fields.
+            reflectionCameraTexture = capture.CameraTexture;
+            reflectionTexture = capture.Texture;
         }
 
-        private void AllocatePrefilterTextures(RenderTextureDescriptor baseDescriptor, int mipCount)
+        private void BuildReflectionPrefilter(CommandBuffer cmd) => capture.BuildReflectionPrefilter(cmd);
+
+        private void ReleaseResources()
         {
-            int levelCount = Mathf.Max(0, mipCount - 1);
-            reflectionPrefilterTextures = new RenderTexture[levelCount];
-            reflectionPrefilterTextureHandles = new RTHandle[levelCount];
-
-            for (int index = 0; index < levelCount; index++)
+            if (CurrentReflectionTexture == reflectionTexture && reflectionTexture != null)
             {
-                int mipLevel = index + 1;
-                RenderTextureDescriptor descriptor = baseDescriptor;
-                descriptor.width = Mathf.Max(1, baseDescriptor.width >> mipLevel);
-                descriptor.height = Mathf.Max(1, baseDescriptor.height >> mipLevel);
-                descriptor.useMipMap = false;
-                descriptor.autoGenerateMips = false;
-                descriptor.mipCount = 1;
-
-                RenderTexture texture = new RenderTexture(descriptor)
-                {
-                    name = $"{nameof(HoPlanarReflectionSurface)} Prefilter Mip {mipLevel} ({name})",
-                    hideFlags = HideFlags.HideAndDontSave,
-                    wrapMode = TextureWrapMode.Clamp,
-                    filterMode = FilterMode.Bilinear
-                };
-                texture.Create();
-                reflectionPrefilterTextures[index] = texture;
-                reflectionPrefilterTextureHandles[index] = RTHandles.Alloc(texture);
+                CurrentReflectionTexture = null;
+                CurrentReflectionTextureHandle = null;
             }
-        }
-
-        private static GraphicsFormat GetReflectionDepthStencilFormat()
-        {
-            GraphicsFormat depthStencilFormat = SystemInfo.GetGraphicsFormat(DefaultFormat.DepthStencil);
-            return depthStencilFormat != GraphicsFormat.None
-                ? depthStencilFormat
-                : GraphicsFormat.D24_UNorm_S8_UInt;
-        }
-
-        private static bool IsCameraReflectionTexture(RenderTexture texture)
-        {
-            if (texture == null)
-            {
-                return false;
-            }
-
-            RenderTextureDescriptor descriptor = texture.descriptor;
-            return descriptor.depthStencilFormat != GraphicsFormat.None;
-        }
-
-        private static bool IsColorOnlyReflectionTexture(RenderTexture texture)
-        {
-            if (texture == null)
-            {
-                return false;
-            }
-
-            RenderTextureDescriptor descriptor = texture.descriptor;
-            return texture.depth == 0
-                && descriptor.depthBufferBits == 0
-                && descriptor.depthStencilFormat == GraphicsFormat.None;
-        }
-
-        private static bool SupportsReflectionMipmaps(int width, int height)
-        {
-            return SystemInfo.npotSupport == NPOTSupport.Full
-                || (IsPowerOfTwo(width) && IsPowerOfTwo(height));
-        }
-
-        private static bool IsPowerOfTwo(int value)
-        {
-            return value > 0 && (value & (value - 1)) == 0;
-        }
-
-        private void ConfigureReflectionCamera(
-            Camera sourceCamera,
-            Matrix4x4 reflectionMatrix,
-            Vector3 sourcePosition,
-            Vector3 planePosition,
-            Vector3 clipNormal,
-            float cameraPlaneDistance)
-        {
-            reflectionCamera.CopyFrom(sourceCamera);
-            reflectionCamera.enabled = false;
-            reflectionCamera.cameraType = CameraType.Reflection;
-            reflectionCamera.targetTexture = reflectionCameraTexture;
-            reflectionCamera.rect = FullViewportRect;
-            reflectionCamera.pixelRect = new Rect(0.0f, 0.0f, reflectionCameraTexture.width, reflectionCameraTexture.height);
-            reflectionCamera.aspect = reflectionCameraTexture.width / (float)Mathf.Max(1, reflectionCameraTexture.height);
-            reflectionCamera.cullingMask = reflectionMask;
-            reflectionCamera.allowMSAA = false;
-            reflectionCamera.useOcclusionCulling = false;
-            reflectionCamera.nearClipPlane = Mathf.Max(0.001f, reflectionNearClipPlane);
-            if (reflectionCamera.farClipPlane <= reflectionCamera.nearClipPlane)
-            {
-                reflectionCamera.farClipPlane = reflectionCamera.nearClipPlane + 0.001f;
-            }
-
-            if (!copyCameraClearFlags)
-            {
-                reflectionCamera.clearFlags = fallbackClearFlags;
-                reflectionCamera.backgroundColor = fallbackBackgroundColor;
-            }
-
-            Vector3 reflectedPosition = reflectionMatrix.MultiplyPoint(sourcePosition);
-            Vector3 reflectedForward = reflectionMatrix.MultiplyVector(sourceCamera.transform.forward);
-            Vector3 reflectedUp = reflectionMatrix.MultiplyVector(sourceCamera.transform.up);
-            reflectionCamera.transform.SetPositionAndRotation(reflectedPosition, Quaternion.LookRotation(reflectedForward, reflectedUp));
-
-            Vector3 sourceOffset = sourcePosition - sourceCamera.transform.position;
-            Matrix4x4 sourceWorldToCamera = sourceCamera.worldToCameraMatrix;
-            if (sourceOffset.sqrMagnitude > 0.0f)
-            {
-                sourceWorldToCamera *= Matrix4x4.Translate(-sourceOffset);
-            }
-
-            Matrix4x4 worldToCamera = sourceWorldToCamera * reflectionMatrix;
-            reflectionCamera.worldToCameraMatrix = worldToCamera;
-
-            if (useObliqueClipPlane)
-            {
-                Vector3 clipPlanePosition = planePosition;
-                if (cameraPlaneDistance < minClipPlaneDistance)
-                {
-                    clipPlanePosition += clipNormal * (minClipPlaneDistance - cameraPlaneDistance);
-                }
-
-                Vector4 clipPlane = CameraSpacePlane(reflectionCamera, clipPlanePosition, clipNormal, 1.0f);
-                reflectionCamera.projectionMatrix = reflectionCamera.CalculateObliqueMatrix(clipPlane);
-            }
-
-            reflectionCamera.nonJitteredProjectionMatrix = reflectionCamera.projectionMatrix;
-            reflectionCamera.useJitteredProjectionMatrixForTransparentRendering = false;
-            reflectionCamera.ResetCullingMatrix();
-        }
-
-        private void RenderProfiledReflectionCamera(ScriptableRenderContext context)
-        {
-            ProfilingSampler sampler = HoDebugPerformanceRegistry.GetSampler("Ho-PLR Reflection Camera");
-            CommandBuffer cmd = CommandBufferPool.Get("Ho-PLR Reflection Camera");
-            sampler.Begin(cmd);
-            context.ExecuteCommandBuffer(cmd);
-            cmd.Clear();
-#pragma warning disable CS0618
-            try
-            {
-                using (new HoAOStandaloneCameraScope(context))
-                    UniversalRenderPipeline.RenderSingleCamera(context, reflectionCamera);
-            }
-#pragma warning restore CS0618
-            finally
-            {
-                sampler.End(cmd);
-                context.ExecuteCommandBuffer(cmd);
-                CommandBufferPool.Release(cmd);
-            }
-        }
-
-        private void CopyReflectionCameraTexture(ScriptableRenderContext context)
-        {
-            if (reflectionCameraTextureHandle == null || reflectionTextureHandle == null)
-            {
-                return;
-            }
-
-            CommandBuffer cmd = CommandBufferPool.Get("Ho-PLR Copy");
-            using (new ProfilingScope(cmd, HoDebugPerformanceRegistry.GetSampler("Ho-PLR Copy Prefilter")))
-            {
-                Blitter.BlitCameraTexture(cmd, reflectionCameraTextureHandle, reflectionTextureHandle);
-                BuildReflectionPrefilter(cmd);
-            }
-            context.ExecuteCommandBuffer(cmd);
-            CommandBufferPool.Release(cmd);
-        }
-
-        private void BuildReflectionPrefilter(CommandBuffer cmd)
-        {
-            int expectedLevelCount = reflectionTexture != null ? Mathf.Max(0, reflectionTexture.mipmapCount - 1) : 0;
-            bool prefilterReady = reflectionPrefilterMaterial != null
-                && reflectionPrefilterTextures != null
-                && reflectionPrefilterTextureHandles != null
-                && reflectionPrefilterTextures.Length == expectedLevelCount
-                && reflectionPrefilterTextureHandles.Length == expectedLevelCount;
-
-            if (!prefilterReady)
-            {
-                cmd.GenerateMips(reflectionTexture);
-                return;
-            }
-
-            RTHandle source = reflectionTextureHandle;
-            for (int index = 0; index < expectedLevelCount; index++)
-            {
-                int mipLevel = index + 1;
-                RTHandle destination = reflectionPrefilterTextureHandles[index];
-                cmd.SetGlobalFloat(PrefilterRadiusId, 1.0f + mipLevel * 0.25f);
-                Blitter.BlitCameraTexture(cmd, source, destination, reflectionPrefilterMaterial, 0);
-                cmd.CopyTexture(reflectionPrefilterTextures[index], 0, 0, reflectionTexture, 0, mipLevel);
-                source = destination;
-            }
-
-            cmd.SetGlobalFloat(PrefilterRadiusId, 1.0f);
+            capture.Dispose();
+            reflectionCameraTexture = null;
+            reflectionTexture = null;
         }
 
         private void ApplyEnabledPropertyBlock()
         {
             Renderer surfaceRenderer = TargetRenderer;
-            if (surfaceRenderer == null || reflectionTexture == null || reflectionCamera == null)
+            if (surfaceRenderer == null || reflectionTexture == null || !capture.IsReady)
             {
                 ApplyDisabledPropertyBlock();
                 return;
@@ -741,7 +419,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 propertyBlock.SetFloat(UsePlanarReflectionId, 1.0f);
             }
             propertyBlock.SetTexture(ReflectionTextureId, reflectionTexture);
-            propertyBlock.SetMatrix(ReflectionTextureMatrixId, GetReflectionViewProjectionMatrix(reflectionCamera));
+            propertyBlock.SetMatrix(ReflectionTextureMatrixId, capture.ViewProjection);
             propertyBlock.SetVector(ReflectionParamsId, CreateReflectionParams(reflectionTexture));
             surfaceRenderer.SetPropertyBlock(propertyBlock);
             PublishGlobalReflectionState();
@@ -767,9 +445,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
         private void PublishGlobalReflectionState()
         {
-            Matrix4x4 reflectionViewProjection = GetReflectionViewProjectionMatrix(reflectionCamera);
+            Matrix4x4 reflectionViewProjection = capture.ViewProjection;
             CurrentReflectionTexture = reflectionTexture;
-            CurrentReflectionTextureHandle = reflectionTextureHandle;
+            CurrentReflectionTextureHandle = capture.TextureHandle;
             Shader.SetGlobalTexture(ReflectionTextureId, reflectionTexture);
             Shader.SetGlobalTexture(HoPlanarReflectionShaderConstants.ProcessedReflectionTextureId, reflectionTexture);
             Shader.SetGlobalMatrix(ReflectionTextureMatrixId, reflectionViewProjection);
@@ -783,160 +461,5 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 : new Vector4(1.0f, texture.width, texture.height, Mathf.Max(0, texture.mipmapCount - 1));
         }
 
-        private void ReleaseResources()
-        {
-            ReleaseReflectionTextures();
-
-            if (reflectionPrefilterMaterial != null)
-            {
-                CoreUtils.Destroy(reflectionPrefilterMaterial);
-                reflectionPrefilterMaterial = null;
-            }
-
-            if (reflectionCamera != null)
-            {
-                DestroyUnityObject(reflectionCamera.gameObject);
-                reflectionCamera = null;
-            }
-        }
-
-        private void ReleaseReflectionTextures()
-        {
-            if (reflectionTexture != null && CurrentReflectionTexture == reflectionTexture)
-            {
-                CurrentReflectionTexture = null;
-                CurrentReflectionTextureHandle = null;
-            }
-
-            ReleasePrefilterTextures();
-            ReleaseReflectionTextureHandle();
-            if (reflectionTexture != null)
-            {
-                reflectionTexture.Release();
-                DestroyUnityObject(reflectionTexture);
-                reflectionTexture = null;
-            }
-
-            ReleaseReflectionCameraTextureHandle();
-            if (reflectionCameraTexture != null)
-            {
-                reflectionCameraTexture.Release();
-                DestroyUnityObject(reflectionCameraTexture);
-                reflectionCameraTexture = null;
-            }
-        }
-
-        private void ReleasePrefilterTextures()
-        {
-            if (reflectionPrefilterTextureHandles != null)
-            {
-                for (int i = 0; i < reflectionPrefilterTextureHandles.Length; i++)
-                {
-                    reflectionPrefilterTextureHandles[i]?.Release();
-                }
-            }
-
-            if (reflectionPrefilterTextures != null)
-            {
-                for (int i = 0; i < reflectionPrefilterTextures.Length; i++)
-                {
-                    RenderTexture texture = reflectionPrefilterTextures[i];
-                    if (texture == null)
-                    {
-                        continue;
-                    }
-
-                    texture.Release();
-                    DestroyUnityObject(texture);
-                }
-            }
-
-            reflectionPrefilterTextureHandles = null;
-            reflectionPrefilterTextures = null;
-        }
-
-        private void ReleaseReflectionTextureHandle()
-        {
-            if (reflectionTextureHandle == null)
-            {
-                return;
-            }
-
-            if (CurrentReflectionTextureHandle == reflectionTextureHandle)
-            {
-                CurrentReflectionTextureHandle = null;
-            }
-
-            reflectionTextureHandle.Release();
-            reflectionTextureHandle = null;
-        }
-
-        private void ReleaseReflectionCameraTextureHandle()
-        {
-            if (reflectionCameraTextureHandle == null)
-            {
-                return;
-            }
-
-            reflectionCameraTextureHandle.Release();
-            reflectionCameraTextureHandle = null;
-        }
-
-        private static void DestroyUnityObject(Object target)
-        {
-            if (target == null)
-            {
-                return;
-            }
-
-            if (Application.isPlaying)
-            {
-                Destroy(target);
-            }
-            else
-            {
-                DestroyImmediate(target);
-            }
-        }
-
-        private Matrix4x4 GetReflectionViewProjectionMatrix(Camera camera)
-        {
-            Matrix4x4 projection = GL.GetGPUProjectionMatrix(camera.projectionMatrix, true);
-            return projection * camera.worldToCameraMatrix;
-        }
-
-        private Vector4 CameraSpacePlane(Camera camera, Vector3 position, Vector3 normal, float sideSign)
-        {
-            Vector3 offsetPosition = position + normal * clipPlaneOffset;
-            Matrix4x4 worldToCamera = camera.worldToCameraMatrix;
-            Vector3 cameraPosition = worldToCamera.MultiplyPoint(offsetPosition);
-            Vector3 cameraNormal = worldToCamera.MultiplyVector(normal).normalized * sideSign;
-            return new Vector4(cameraNormal.x, cameraNormal.y, cameraNormal.z, -Vector3.Dot(cameraPosition, cameraNormal));
-        }
-
-        private static Matrix4x4 CalculateReflectionMatrix(Vector4 plane)
-        {
-            Matrix4x4 reflection = Matrix4x4.identity;
-            reflection.m00 = 1.0f - 2.0f * plane[0] * plane[0];
-            reflection.m01 = -2.0f * plane[0] * plane[1];
-            reflection.m02 = -2.0f * plane[0] * plane[2];
-            reflection.m03 = -2.0f * plane[3] * plane[0];
-
-            reflection.m10 = -2.0f * plane[1] * plane[0];
-            reflection.m11 = 1.0f - 2.0f * plane[1] * plane[1];
-            reflection.m12 = -2.0f * plane[1] * plane[2];
-            reflection.m13 = -2.0f * plane[3] * plane[1];
-
-            reflection.m20 = -2.0f * plane[2] * plane[0];
-            reflection.m21 = -2.0f * plane[2] * plane[1];
-            reflection.m22 = 1.0f - 2.0f * plane[2] * plane[2];
-            reflection.m23 = -2.0f * plane[3] * plane[2];
-
-            reflection.m30 = 0.0f;
-            reflection.m31 = 0.0f;
-            reflection.m32 = 0.0f;
-            reflection.m33 = 1.0f;
-            return reflection;
-        }
     }
 }
