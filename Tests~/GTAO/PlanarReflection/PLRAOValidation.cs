@@ -53,8 +53,12 @@ public static class PLRAOValidation
             actor.GetComponent<Renderer>().sharedMaterial=Keep(new Material(Shader.Find("Hidden/Ho-Validation/PLRAOConsumer")));
             var floor=Keep(GameObject.CreatePrimitive(PrimitiveType.Plane));floor.name="PLR surface";
             floor.transform.localScale=Vector3.one*2;
-            var floorMaterial=Keep(new Material(Shader.Find("Universal Render Pipeline/Unlit")));
+            var environment=Shader.Find("Ho/Environment/URP/Lit");
+            Require(environment!=null && environment.isSupported,"Missing planar-enabled Environment Lit shader.");
+            var floorMaterial=Keep(new Material(environment));
             floorMaterial.SetColor("_BaseColor",Color.black);
+            floorMaterial.SetFloat("_EnvironmentDiffuseStrength",0f);
+            floorMaterial.SetFloat("_ProbeReflections",0f);
             floor.GetComponent<Renderer>().sharedMaterial=floorMaterial;
             var probeObject=Keep(new GameObject("Authored planar probe"));
             probeObject.SetActive(false);
@@ -66,7 +70,6 @@ public static class PLRAOValidation
                 receivers.arraySize=1;
                 var receiver=receivers.GetArrayElementAtIndex(0);
                 receiver.FindPropertyRelative("targetRenderer").objectReferenceValue=floor.GetComponent<MeshRenderer>();
-                receiver.FindPropertyRelative("surface.environmentWeight").floatValue=1f;
                 receiver.FindPropertyRelative("reflection.strength").floatValue=.0001f;
                 receiver.FindPropertyRelative("reflection.tint").colorValue=Color.white;
                 settings.ApplyModifiedPropertiesWithoutUndo();
@@ -86,7 +89,7 @@ public static class PLRAOValidation
                 Render();
                 HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera,out var stats);
                 Require(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera,probe,out var reflection),
-                    $"Production PLR did not supply a source. Candidates={stats.Candidates}, selected={stats.Selected}, captures={stats.CapturesThisFrame}, draws={stats.ReceiverDraws}.");
+                    $"Production PLR did not supply a source. Candidates={stats.Candidates}, selected={stats.Selected}, captures={stats.CapturesThisFrame}, opaque bindings={stats.OpaqueBindings}.");
                 float peak=Peak(reflection);
                 float main=Peak(target);
                 Debug.Log($"PLR_AO_CASE oblique={oblique} seed={value} reflectedPeak={peak:R} sourcePeak={main:R}");

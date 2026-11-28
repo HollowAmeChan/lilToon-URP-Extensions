@@ -43,20 +43,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
             }
         }
 
-        private void OnEnable()
-        {
-            SynchronizeReceivers();
-            HoPlanarReflectionProbeScheduler.Register(this);
-        }
+        private void OnEnable() => HoPlanarReflectionProbeScheduler.Register(this);
 
         private void OnDisable() => HoPlanarReflectionProbeScheduler.Unregister(this);
-
-        [ContextMenu("从来源材质同步")]
-        public void SynchronizeReceivers()
-        {
-            foreach (HoPlanarReflectionReceiver receiver in receivers)
-                receiver?.Synchronize();
-        }
 
         private void OnDrawGizmosSelected()
         {

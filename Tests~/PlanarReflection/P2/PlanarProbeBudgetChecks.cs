@@ -1,4 +1,5 @@
 using System;
+using lilToon.URP.Extensions.CharacterSpecialization;
 using lilToon.URP.Extensions.PlanarReflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -8,6 +9,27 @@ using UnityEngine.Rendering.Universal;
 
 public static class PlanarProbeBudgetChecks
 {
+    public static void RunBatch()
+    {
+        int exitCode = 0;
+        try { Run(); }
+        catch (Exception error) { Debug.LogException(error); exitCode = 1; }
+
+        double drainUntil = EditorApplication.timeSinceStartup + 3;
+        void Drain()
+        {
+            if (EditorApplication.timeSinceStartup < drainUntil)
+            {
+                EditorApplication.QueuePlayerLoopUpdate();
+                return;
+            }
+            EditorApplication.update -= Drain;
+            EditorApplication.Exit(exitCode);
+        }
+        EditorApplication.update += Drain;
+        EditorApplication.QueuePlayerLoopUpdate();
+    }
+
     public static void Run()
     {
         if (!Application.isBatchMode)
@@ -18,7 +40,16 @@ public static class PlanarProbeBudgetChecks
         GraphicsSettings.defaultRenderPipeline = pipeline;
         QualitySettings.renderPipeline = pipeline;
 
-        var baseMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+        var shader = Shader.Find("Ho/Environment/URP/Lit");
+        Require(shader != null && shader.isSupported, "The installed Environment Lit shader must support planar probe bindings.");
+        var baseMaterial = new Material(shader);
+        baseMaterial.SetFloat("_EnvironmentDiffuseStrength", 0f);
+        baseMaterial.SetFloat("_ProbeReflections", 0f);
+        baseMaterial.SetFloat("_AOSource", 0f);
+        baseMaterial.SetFloat("_Metallic", 1f);
+        baseMaterial.SetFloat("_Smoothness", 1f);
+        baseMaterial.SetColor("_BaseColor", Color.white);
+        baseMaterial.SetColor("_EmissionColor", new Color(0.02f, 0.02f, 0.02f, 1f));
         var target = new RenderTexture(128, 128, 24, RenderTextureFormat.ARGBHalf);
         target.Create();
         var viewerA = CreateCamera("First viewer");
@@ -37,16 +68,16 @@ public static class PlanarProbeBudgetChecks
         }
 
         var first = Render(viewerA);
-        Debug.Log($"HO_PLR_BUDGET_FIRST candidates={first.Candidates} selected={first.Selected} captures={first.CapturesThisFrame} draws={first.ReceiverDraws}");
+        Debug.Log($"HO_PLR_BUDGET_FIRST candidates={first.Candidates} selected={first.Selected} captures={first.CapturesThisFrame} opaque={first.OpaqueBindings}");
         Require(first.Candidates == 4 && first.Selected == 3 && first.CapturesThisFrame == 3
-            && first.ReceiverDraws == 3, "Four authored coplanar probes must produce exactly three separate selected sources.");
+            && first.OpaqueBindings == 3, "Four authored coplanar probes must produce exactly three separate selected sources.");
         Require(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(viewerA, probes[0], out var aTexture)
             && aTexture.IsCreated(), "The selected first source must carry a created capture.");
         Require(!HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(viewerA, probes[3], out _),
             "The fourth probe must have no product.");
 
         var repeated = Render(viewerA);
-        Require(repeated.CacheHits == 3 && repeated.ReceiverDraws == 3, "An unchanged viewer must reuse all cached captures.");
+        Require(repeated.CacheHits == 3 && repeated.OpaqueBindings == 3, "An unchanged viewer must reuse all cached captures.");
         var second = Render(viewerB);
         Require(second.Selected == 3 && second.CapturesThisFrame == 3 && second.CacheHits == 0
             && HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(viewerB, probes[0], out var bTexture)
@@ -57,9 +88,9 @@ public static class PlanarProbeBudgetChecks
             "Disabling a probe must remove its registered products.");
         viewerB.cullingMask = 0;
         var invisible = Render(viewerB);
-        Require(invisible.Candidates == 0 && invisible.Selected == 0 && invisible.ReceiverDraws == 0
+        Require(invisible.Candidates == 0 && invisible.Selected == 0 && invisible.OpaqueBindings == 0
             && !HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(viewerB, probes[1], out _),
-            "Probes with no visible receivers must not leave a bound product or draw.");
+            "Probes with no visible receivers must not leave a capture or binding.");
 
         Require(rendererData.rendererFeatures.Count == 0, "The fixture must run without a Renderer Feature.");
         Debug.Log($"HO_PLR_BUDGET_PASSED api={SystemInfo.graphicsDeviceType} candidates=4 selected=3 cacheHits=3");
@@ -69,6 +100,7 @@ public static class PlanarProbeBudgetChecks
             surface.enabled = false;
         CheckReceiverInfluence(baseMaterial, target);
         CheckMovingView(baseMaterial);
+        CheckCapsuleAO(baseMaterial, target);
 
         HoPlanarReflectionProbeSnapshot Render(Camera camera)
         {
@@ -86,7 +118,6 @@ public static class PlanarProbeBudgetChecks
         camera.transform.position = new Vector3(0f, 10f, 0f);
         camera.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
         camera.backgroundColor = Color.white;
-        baseMaterial.SetColor("_BaseColor", new Color(0.02f, 0.02f, 0.02f, 1f));
 
         var surfaces = new MeshRenderer[4];
         float[] heights = { 0f, 0.09f, 0.12f, 0f };
@@ -129,7 +160,7 @@ public static class PlanarProbeBudgetChecks
         for (int i = 0; i < active.Length; ++i)
             active[i] -= inactive[i];
         Debug.Log($"HO_PLR_INFLUENCE_SAMPLES onPlane={active[0]:R} edge={active[1]:R} outside={active[2]:R} slope={active[3]:R}");
-        Require(active[0] > 0.05f, "The aligned in-plane receiver must show an additive reflection.");
+        Require(active[0] > 0.05f, "The aligned in-plane receiver must show the planar reflection.");
         Require(active[1] > active[0] * 0.3f && active[1] < active[0] * 0.7f,
             "The receiver close to the outer thickness must fade.");
         Require(Mathf.Abs(active[2]) < 0.003f && Mathf.Abs(active[3]) < 0.003f,
@@ -184,9 +215,9 @@ public static class PlanarProbeBudgetChecks
 
             Require(initial.edge > 0.9f && stationary.snapshot.CacheHits == 1,
                 "A stationary camera should keep the existing fully covered cache.");
-            Require(moved.snapshot.CacheHits == 0 && moved.snapshot.ReceiverDraws == 1 && moved.edge > 0.9f,
+            Require(moved.snapshot.CacheHits == 0 && moved.snapshot.OpaqueBindings == 1 && moved.edge > 0.9f,
                 "Translation must refresh the capture and cover the newly visible reflection edge.");
-            Require(rolled.snapshot.CacheHits == 0 && rolled.snapshot.ReceiverDraws == 1 && rolled.edge > 0.9f,
+            Require(rolled.snapshot.CacheHits == 0 && rolled.snapshot.OpaqueBindings == 1 && rolled.edge > 0.9f,
                 "Camera roll must refresh the mirror even when its forward direction stays fixed.");
             Require(wideView.edge > 0.9f && wideView.center > 0.9f,
                 "The reflection field of view must match the source even when its 64px target is square.");
@@ -224,6 +255,127 @@ public static class PlanarProbeBudgetChecks
         }
     }
 
+    private static void CheckCapsuleAO(Material baseMaterial, RenderTexture target)
+    {
+        const float capsuleStrength = 0.4f;
+        var oldDefault = GraphicsSettings.defaultRenderPipeline;
+        var oldQuality = QualitySettings.renderPipeline;
+        var rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+        var feature = ScriptableObject.CreateInstance<HoCharacterSpecializationRendererFeature>();
+        rendererData.rendererFeatures.Add(feature);
+        var pipeline = UniversalRenderPipelineAsset.Create(rendererData);
+        pipeline.supportsCameraDepthTexture = true;
+        pipeline.supportsHDR = true;
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        var volume = new GameObject("PLR Capsule AO volume").AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.sharedProfile = profile;
+        var effects = profile.Add<HoCharacterSpecializationVolume>(true).Effects.value;
+        effects.eyeRevealEnabled = effects.hairDropShadowEnabled = effects.faceHairDiffuseEnabled
+            = effects.subjectOutlineEnabled = effects.enhancedOutlineEnabled = false;
+        effects.capsuleAOStrength = capsuleStrength;
+        effects.capsuleAOMode = HoCapsuleAOMode.Capsule;
+
+        var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        floor.transform.position = new Vector3(60f, 0f, 0f);
+        floor.transform.localScale = Vector3.one * 0.2f;
+        var renderer = floor.GetComponent<MeshRenderer>();
+        var material = new Material(baseMaterial);
+        renderer.sharedMaterial = material;
+        floor.AddComponent<HoCapsuleAOReceiver>();
+
+        var foot = new GameObject("PLR Capsule AO foot").AddComponent<HoCapsuleAOEmitter>();
+        foot.transform.position = floor.transform.position + Vector3.up * 0.06f;
+        var camera = CreateCamera("Capsule AO viewer");
+        camera.transform.SetPositionAndRotation(floor.transform.position + Vector3.up * 2f,
+            Quaternion.LookRotation(Vector3.down, Vector3.forward));
+        camera.orthographicSize = 1f;
+        camera.backgroundColor = Color.white;
+        camera.allowHDR = true;
+        camera.GetUniversalAdditionalCameraData().volumeLayerMask = -1;
+
+        var probe = CreateProbe(floor.transform.position, renderer, 1);
+        using (var settings = new SerializedObject(probe))
+        {
+            settings.FindProperty("influenceExtents").vector3Value = new Vector3(1f, 0.1f, 1f);
+            settings.FindProperty("captureSettings").FindPropertyRelative("layerMask").intValue = 0;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        int emissionId = Shader.PropertyToID("_EmissionColor");
+        int validityId = Shader.PropertyToID("_HoPLRCaptureValid");
+        int captureId = Shader.PropertyToID("_HoPLRCapture");
+        var emission = new Color(0.25f, 0.25f, 0.25f, 1f);
+        var block = new MaterialPropertyBlock();
+        block.SetColor(emissionId, emission);
+        renderer.SetPropertyBlock(block, 0);
+        var pixel = new Texture2D(1, 1, TextureFormat.RGBAFloat, false, true);
+        try
+        {
+            GraphicsSettings.defaultRenderPipeline = pipeline;
+            QualitySettings.renderPipeline = pipeline;
+            float baseOnly = Render(false, false);
+            float baseWithAO = Render(false, true);
+            float baseAndReflection = Render(true, false);
+            float baseAndReflectionWithAO = Render(true, true);
+            float reflection = baseAndReflection - baseOnly;
+            float reflectionWithAO = baseAndReflectionWithAO - baseWithAO;
+            float visibility = baseWithAO / baseOnly;
+            Debug.Log($"HO_PLR_CAPSULE_AO_SAMPLES base={baseOnly:R} baseAO={baseWithAO:R} " +
+                $"reflection={reflection:R} reflectionAO={reflectionWithAO:R} visibility={visibility:R}");
+            Require(baseOnly > 0.2f && reflection > 0.5f, "The Environment surface must render base and planar light.");
+            Require(Mathf.Abs(visibility - (1f - capsuleStrength)) < 0.035f,
+                "Capsule AO must darken the base color once.");
+            Require(Mathf.Abs(reflectionWithAO - reflection * visibility) < 0.02f,
+                "Capsule AO must darken the same material's planar contribution once.");
+
+            material.SetFloat("_EnvironmentReflectionStrength", 0.5f);
+            Require(Mathf.Abs(Render(true, false) - baseOnly - reflection * 0.5f) < 0.02f,
+                "The receiver must read the source material's new reflection strength without synchronization.");
+            Require(Mathf.Abs(Render(false, false) - baseOnly) < 0.005f,
+                "A camera with no active probe must return to the original floor color.");
+            Debug.Log($"HO_PLR_CAPSULE_AO_PASSED api={SystemInfo.graphicsDeviceType}");
+        }
+        finally
+        {
+            GraphicsSettings.defaultRenderPipeline = oldDefault;
+            QualitySettings.renderPipeline = oldQuality;
+            UnityEngine.Object.DestroyImmediate(probe.gameObject);
+            UnityEngine.Object.DestroyImmediate(foot.gameObject);
+            UnityEngine.Object.DestroyImmediate(floor);
+            UnityEngine.Object.DestroyImmediate(volume.gameObject);
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            UnityEngine.Object.DestroyImmediate(profile);
+            UnityEngine.Object.DestroyImmediate(material);
+            UnityEngine.Object.DestroyImmediate(pixel);
+            UnityEngine.Object.DestroyImmediate(pipeline);
+            UnityEngine.Object.DestroyImmediate(rendererData);
+            UnityEngine.Object.DestroyImmediate(feature);
+        }
+
+        float Render(bool reflection, bool capsuleAO)
+        {
+            probe.gameObject.SetActive(reflection);
+            effects.capsuleAOEnabled = capsuleAO;
+            if (VolumeManager.instance.stack != null)
+                VolumeManager.instance.Update(VolumeManager.instance.stack, camera.transform, -1);
+            RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = target });
+            renderer.GetPropertyBlock(block, 0);
+            Require(block.GetColor(emissionId) == emission && block.GetFloat(validityId) == 0f && block.GetTexture(captureId) == null,
+                "The source material slot must restore its original property block after every camera render.");
+
+            RenderTexture previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = target;
+                pixel.ReadPixels(new Rect(target.width / 2, target.height / 2, 1, 1), 0, 0, false);
+                pixel.Apply(false);
+                return pixel.GetPixel(0, 0).r;
+            }
+            finally { RenderTexture.active = previous; }
+        }
+    }
+
     private static Camera CreateCamera(string name)
     {
         var camera = new GameObject(name).AddComponent<Camera>();
@@ -256,11 +408,6 @@ public static class PlanarProbeBudgetChecks
         {
             var receiver = receivers.GetArrayElementAtIndex(i);
             receiver.FindPropertyRelative("targetRenderer").objectReferenceValue = renderers[i];
-            var surface = receiver.FindPropertyRelative("surface");
-            surface.FindPropertyRelative("environmentWeight").floatValue = 1f;
-            surface.FindPropertyRelative("reflectance").floatValue = 1f;
-            surface.FindPropertyRelative("smoothness").floatValue = 1f;
-            surface.FindPropertyRelative("baseColor").colorValue = Color.white;
             var reflection = receiver.FindPropertyRelative("reflection");
             reflection.FindPropertyRelative("strength").floatValue = 1f;
             reflection.FindPropertyRelative("tint").colorValue = Color.white;

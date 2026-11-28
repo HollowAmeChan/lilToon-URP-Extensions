@@ -8,7 +8,7 @@ The same fixture reads back three compositing cases. Linear fog attenuates the r
 
 An isolated Win64 Player build with zero Renderer Features loaded the hidden receiver and tent prefilter shaders from package Resources. The D3D11 and D3D12 Players each found the named passes and read back mip 2 after two tent passes. Across its 16 texels the HDR value stayed at `(2.7500, 1.2500, 0.3748)` within FP16 quantization. [Win64 build](<D:/Temp/HoPLRP3Migration-20261129/plr-player-build.log:7869>) · [D3D11 Player](<D:/Temp/HoPLRP3Migration-20261129/plr-player-d3d11.log:26>) · [D3D12 Player](<D:/Temp/HoPLRP3Migration-20261129/plr-player-d3d12.log:28>)
 
-Use a physical Unity 6000.3.15f1 batch project under a directory named `Temp~`. Install the current Extensions package and the URP / Config pair being tested. Copy `HoPlanarSharedProbeValidation.cs` to `Assets/Editor` in that isolated project. Run once per API with a fresh `TestResults/HoPlanarReflectionP1/<API>` directory. The fixture writes off/on/off images, a capture image and a JSON report.
+Use a physical Unity 6000.3.15f1 batch project under a directory named `Temp~`. Install the current Extensions and Environment URP packages and the URP / Config pair being tested. Copy `HoPlanarSharedProbeValidation.cs` to `Assets/Editor` in that isolated project. Run once per API with a fresh `TestResults/HoPlanarReflectionP1/<API>` directory. The fixture writes off/on/off images, a capture image and a JSON report.
 
 ```powershell
 $project = 'D:/Temp/HoPlanarProbeSmoke/Temp~/Project'

@@ -32,7 +32,7 @@ PLR 用 `UniversalRenderPipeline.RenderSingleCamera` 捕获 Reflection 相机。
 
 ## 重跑
 
-使用带有本包的隔离 URP 项目，例如仓库下的 `Temp~/DebugTileCompile7`。将夹具复制到该项目的 `Assets/Editor`：
+使用带有本包与 Environment URP 的隔离 URP 项目，例如仓库下的 `Temp~/DebugTileCompile7`。将夹具复制到该项目的 `Assets/Editor`：
 
 ```powershell
 $project = Join-Path (Get-Location) 'Temp~/DebugTileCompile7'

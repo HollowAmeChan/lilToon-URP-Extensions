@@ -10,25 +10,14 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();
-            if (GUILayout.Button("从来源材质同步"))
-            {
-                Undo.RecordObjects(targets, "同步平面反射接收材质");
-                foreach (var selection in targets)
-                {
-                    var probe = (HoPlanarReflectionProbe)selection;
-                    probe.SynchronizeReceivers();
-                    EditorUtility.SetDirty(probe);
-                }
-            }
-
             if (targets.Length != 1)
                 return;
             var probeTarget = (HoPlanarReflectionProbe)target;
             foreach (HoPlanarReflectionReceiver receiver in probeTarget.Receivers)
             {
                 MeshRenderer renderer = receiver?.Renderer;
-                if (renderer && GameObjectUtility.AreStaticEditorFlagsSet(renderer.gameObject, StaticEditorFlags.BatchingStatic))
-                    EditorGUILayout.HelpBox($"「{renderer.name}」启用了 Batching Static，构建后可能失去探针接收。", MessageType.Warning);
+                if (renderer && !receiver.TryGetSourceMaterial(out _, out _))
+                    EditorGUILayout.HelpBox($"「{renderer.name}」的材质槽或子网格无效，或材质不支持平面探针。", MessageType.Warning);
             }
             var sceneView = SceneView.lastActiveSceneView;
             Camera camera = Application.isPlaying ? Camera.main : sceneView ? sceneView.camera : Camera.main;
@@ -39,7 +28,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             EditorGUILayout.LabelField("相机", camera.name);
             EditorGUILayout.LabelField("候选 / 入选", $"{snapshot.Candidates} / {snapshot.Selected}");
             EditorGUILayout.LabelField("本帧捕获 / 缓存命中", $"{snapshot.CapturesThisFrame} / {snapshot.CacheHits}");
-            EditorGUILayout.LabelField("不透明接收绘制", snapshot.ReceiverDraws.ToString());
+            EditorGUILayout.LabelField("不透明材质绑定", snapshot.OpaqueBindings.ToString());
             EditorGUILayout.LabelField("透明材质绑定", snapshot.TransparentBindings.ToString());
             if (HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera, probeTarget, out var texture))
             {

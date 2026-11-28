@@ -1,23 +1,22 @@
 # Ho PLR 探针重构执行计划
 
-立项日期 2026-11-29。P0 至 P2 完成隔离验收。P3 迁移了 36 个生产场景和一份由 17 个场景共用的动画 Prefab，羽啾制作场景也切到探针。P4 移除普通材质的旧取样、旧全屏合成、旧组件和 Renderer Feature。透明水面走专用 Forward 探针接收。场景制作见 [PLR 使用说明](../PlanarReflection.md)。
+立项日期 2026-11-29。P3 迁移了 36 个生产场景和一份由 17 个场景共用的动画 Prefab，羽啾制作场景也切到探针。P4 移除旧捕获、旧全屏合成、旧组件和 Renderer Feature。P5 将探针接收收口到 Environment 材质的间接镜面光照。场景制作见 [PLR 使用说明](../PlanarReflection.md)。
 
 ## 1. 已确定的设计
 
 - 作者在场景里放置探针。空物体的 Transform 定义镜面，探针的接收列表绑定 Renderer 和对应的子网格。同一探针可以服务多块地板。运行时以作者的绑定为准。
 - **每台源相机同时最多使用三个探针，每台源相机每帧最多发起三次镜像捕获。** 缓存命中也占一个使用名额。场景里可放置更多探针。
-- 探针、调度、接收 Shader 和 Inspector 都归 `lilToon-URP-Extensions`。不透明接收由组件提交绘制，用户只配置探针和接收对象。接收 Shader 是随扩展发布的内部资源。
-- 来源材质参数在接收绑定初始化和编辑器「从来源材质同步」时读取。运行时脚本可显式请求重同步。相机每次绘制只绑定该相机的捕获产品和缓存好的接收参数。
-- 新不透明路径由场景组件启用，使用单一相机调度器。旧 Renderer Feature 在迁移期间继续服务未转换的资产和需要指定合成时序的路径，其保留范围由透明验收决定。
+- `lilToon-URP-Extensions` 提供探针、相机调度与 Inspector，`Environment_URP` 在自己的 Forward 光照中接收。相机开始渲染时绑定当次捕获产品和接收设置，结束时恢复材质槽原有的 PropertyBlock。
+- 法线、反射率、金属度、光滑度和 AO 直接来自接收材质。间接镜面光照按探针权重混合平面辐射和原有环境反射，再应用原有 BRDF 和 AO。不透明接收面的最终颜色随后参与胶囊 AO。
 
 ## 2. 探针与接收合同
 
 | 部分 | 职责 |
 | --- | --- |
 | 探针 | 镜面原点和法线、面内影响范围、沿法线的影响厚度、裁剪偏移、反射层、分辨率、更新间隔、优先级，以及显式接收列表。沿用现有平面锚点的朝向约定。 |
-| 接收条目 | 记录一个 Renderer 及参加叠加的原材质和子网格索引。普通单子网格默认用第一个；多子网格可以明确选择。每个 Renderer 的每个子网格由一个探针接收条目负责，重复绑定在 Inspector 与迁移报告中指出。 |
+| 接收条目 | 记录一个 Renderer 的材质槽和子网格索引，并保存探针的反射混合强度、色调和淡出。普通单子网格默认用第一个。同一槽由排序最靠前的有效探针负责。 |
 | 捕获产品 | 按源相机和探针保存预过滤 HDR 颜色、与这张图匹配的镜像 VP、纹理尺寸与 mip 上限、有效状态和上次更新帧。RT 和矩阵一起更新、复用与失效。 |
-| 接收 Shader | 用接收点和实际捕获 VP 取样，检查投影范围及源有效性；用几何法线和离面距离限定接收范围，用材质法线、粗糙度、F0 和遮罩计算反射贡献。源无效时叠加贡献为零。 |
+| 材质取样 | 用接收点和实际捕获 VP 取样，检查投影范围及源有效性。几何法线和离面距离限定接收范围，材质粗糙度决定 mip。源无效时保留该材质的原环境反射。 |
 
 影响厚度负责接收和淡出。一个探针的颜色源始终来自一个镜面。台阶或浅浮雕可以由作者选定一个镜面做近似共享，竖直踢面可按几何法线退出。需要准确近景倒影的不同高度由作者分别布置探针。捕获裁剪偏移独立于厚度。本期采用颜色与 VP 投影，Blender 式镜像深度追踪单独评估。 [Blender 影响范围](https://docs.blender.org/manual/en/4.5/render/eevee/light_probes/plane.html) · [Blender 深度追踪](https://github.com/blender/blender/blob/blender-v4.5-release/source/blender/draw/engines/eevee/shaders/eevee_ray_trace_planar_comp.glsl#L70)
 
@@ -29,15 +28,11 @@
 2. 从实际绑定的接收几何筛选候选。检查对象启用、相机层、影响范围、距离和当前视锥，再估算屏幕覆盖。使用当前相机的 `GeometryUtility.CalculateFrustumPlanes` 和 `TestPlanesAABB`。大探针边界跨屏时仍以有效接收面为准。 [Ho 现有视锥筛选](../../Runtime/CharacterShadow/HoCharacterShadowFrame.cs)
 3. 按显式优先级、屏幕覆盖和稳定顺序选出最多三个探针。排序接近时保留上一帧已选中的探针，避免临界切换。实际捕获前检查更新间隔、缓存以及当前源相机的帧内剩余预算。同帧再次渲染同一源相机时沿用该相机的预算记录。
 4. 按源相机维护资源。只有入选且需要捕获的探针才开镜像相机和申请捕获目标。有效缓存随其原捕获 VP 使用，切镜、投影突变、描述符变化或探针移动时检查失效。清理失效和闲置资源。超出预算且无有效源时，接收面使用底材质的环境反射。
-5. 复用现有镜像矩阵、斜裁剪、反面剔除、HDR 预过滤和 AO／AC 隔离。将本次探针的接收叠加排除出镜像相机，保留镜内其他几何的实际可见性。清理时恢复相机及 Renderer 原状态。更换嵌套渲染入口时单独做相机事件和递归验证。 [旧捕获实现](../../Runtime/PlanarReflection/HoPlanarReflectionSurface.cs)
+5. 复用现有镜像矩阵、斜裁剪、反面剔除、HDR 预过滤和 AO／AC 隔离。所有镜像捕获完成后才给源相机绑定 PLR，镜像可见性由接收条目和探针遮罩决定。清理时恢复相机及 Renderer 原状态。 [当前捕获实现](../../Runtime/PlanarReflection/HoPlanarReflectionCapture.cs)
 
-### 接收绘制与材质同步
+### 材质绑定与诊断
 
-以 `Graphics.RenderMesh` 向指定源相机提交原 Mesh 的指定子网格。受管材质在不透明底层之后执行反射叠加，使用原表面深度，首版验证 `ZTest Equal`、`ZWrite Off` 和线性 HDR 加色。接收绘制只贡献反射颜色。排序在后处理前核对，并覆盖主视图前景遮挡、远景雾与 MSAA。运行时逐次绑定源数据，源和底材质都由各自所有者管理。由包内资源显式引用内部 Shader，在 Player 构建中核对接收 Pass 可用。 [Unity RenderMesh](https://docs.unity.com/en-us/engine/6000.3/script-reference/unityengine/graphics/rendermesh)
-
-首个同步适配器面向 Environment_URP。按字段映射底色、法线、金属度、平滑度、介质 F0、AO 以及它们的贴图、通道、ST 和标量。旧 PLR 的强度、色调、最小光滑度、边缘与距离淡出迁入接收参数。明确来源字段和接收端独立调节项，同步仅刷新来源字段。未知来源在 Inspector 显示缺项，允许显式填写。数据在组件内部用于生成接收绘制，原 Renderer 的材质槽不参与改写。
-
-探针 Inspector 显示镜面、影响范围、接收列表、来源同步状态和纹理预览。诊断按源相机记录候选、入选、实际捕获、缓存命中、跳过原因、分辨率、RT 占用以及捕获与叠加耗时。可从 Ho 调试入口集中查看，正常静态不透明渲染无需专用全屏调试 Pass。
+探针 Inspector 显示镜面、影响范围、接收列表和纹理预览，并提示材质槽不匹配。诊断按源相机记录候选、入选、实际捕获、缓存命中、不透明和透明材质绑定。P1 的 `Graphics.RenderMesh` 加法叠层及 PBR 同步适配器已在 P5 退役。
 
 ## 3. 执行顺序
 
@@ -48,6 +43,7 @@
 | P2 厚度、预算与相机 | 加入逐片元影响范围、法线淡出、候选优先级、前三名、镜像捕获预算和缓存状态。对多探针、切镜、多相机、Overlay、禁用和场景切换测试。 | 四个以上合格候选时每台源相机仅三个源可用，单帧捕获不超三次。无可见接收者不捕获或为之新建 RT。已有缓存、落选、无效源和多相机产品可区分，关闭后无残留绘制。 |
 | P3 隔离迁移与生产试切 | 先生成只读报告，再转换代表镜头。把旧 Surface、Material 和所需的 Renderer／Volume 语义映射为探针、接收列表和同步后的参数。作者指定哪些接收面共享哪个探针。 | 下节场景验收通过。旧组件自动写入的开关和 MPB 随场景切换退出，每个接收面的新旧贡献互斥。迁移重复执行无重复探针或重复绘制，可按场景回退。 |
 | P4 材质和旧入口收口 | 扩展能力先随包可用。生产资产切换并完成消费者盘点后，再清理 HoShader 普通材质和仍在支持范围的旧消费端。同步迁移工具、测试、术语和使用说明。 | 生产中的普通 Shader 已退出旧 Forward PLR。仍有需求的接收面通过独立兼容 Shader 和旧 Surface 接收。每条透明和工具消费路径有明确归属。普通 Shader 公共反射、SSR 与 Cubemap 的独立作用域通过回归，并记录相关 Forward 的编译、采样资源与材质契约差异。 |
+| P5 材质内反射收口 | 在 Environment Forward 复用不透明和透明探针取样，删除扩展的隐式叠层和 PBR 同步，迁回已验证的生产绑定。 | 源关闭与无效时回到原环境反射，部分权重正确混合，胶囊 AO 同时压暗底色和倒影，透明绘制和每相机恢复通过验证。 |
 
 实现以阶段提交为单位。扩展先交付可用版本，再启用生产迁移，最后退役消费者。普通不透明路径优先沿用现有 HoURP 相机回调。需要精确的透明插入时序时，单独用真实镜头确认应接入的 Pass。旧组件和 Volume 的 GUID、配置和读取入口保留到对应资产与工具完成迁移。先核对共享工作树的并行改动，再按本阶段文件提交。
 
@@ -123,3 +119,9 @@ BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Su
 旧全屏调试随旧 Feature 退役。当前调试从探针 Inspector 按相机查看捕获、缓存、绑定和 HDR 源。Surface Buffer 的存储布局保持原有地址，探针从接收条目读取反射参数。
 
 生产提交 1a5ff110 清理 83 个跟踪资产，另同步三个已有制作工作区资产。四份 Renderer Data 的旧条目及序列化映射一并移除。生产 HEAD 和工作区的旧 Surface、Feature、Volume、兼容 Shader GUID 均为零。Extensions bcc61a78 退役旧代码和编辑器入口。
+
+### P5 材质内接收验收
+
+- 生产重查了 36 个跟踪场景、一份由 17 个动画场景共用的 Prefab 和羽啾制作场景。60 条绑定均解析到已有材质槽，其中 59 条是不透明 Environment，1 条是百鸟溯归的透明水面。两种 Shader 保留原 GUID，探针组件和捕获设置沿用现有序列化地址。运行时直接切换接收路由，原场景、Prefab、材质和导入器文件无需重新保存。重复的 PBR 缓存字段已从组件移除。 [生产绑定审计](D:/Temp/HoPLRMaterialCutover-20261129/AssetAudit/production-bindings.json)
+- D3D11 与 D3D12 通过 Forward、Forward+、不透明和透明权重混合、原生回退、裁切和相机隔离。胶囊 AO 的四组合实测地板底色乘约 0.6074，倒影增量乘约 0.6075。D3D12 另通过共享探针的雾、前景遮挡、4× MSAA 及 GTAO 镜像隔离 19 项。 [胶囊 AO](D:/Temp/HoPLRMaterialCutover-20261129/probe-capsule-fixed-d3d12.log:421) · [共享探针](D:/Temp/HoPLRMaterialCutover-20261129/p1-shared-material-cutover-d3d12.log) · [GTAO](D:/Temp/HoPLRMaterialCutover-20261129/gtao-isolation-material-cutover-d3d12.log:404)
+- 月昔梅-WTD 的保存机位绑定两个可见地板。两个动画模板保存机位都正确剔除地板，临时露出地板后各捕获并绑定一次。百鸟溯归的透明水面权重减半后，像素变化量约减半。羽啾的隔离副本开启探针后，在原光滑度和 0.5 下均有倒影，两个 Cross 发射源和一个 AO 接收面同时生效。 [月昔梅与动画模板](D:/Temp/HoPLRMaterialCutover-20261129/production-validation-summary.json) · [百鸟溯归](D:/Temp/HoPLRMaterialCutover-20261129/Birds-Direct3D12/birds-probe.json) · [羽啾](D:/Temp/HoPLRMaterialCutover-20261129/Feather/comparison.json)

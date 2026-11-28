@@ -8,8 +8,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
     [Serializable]
     public sealed class HoPlanarReflectionReceiver
     {
-        internal const string ShaderResourceName = "HoPlanarReflectionReceiver";
-        private const string EnvironmentSurfaceTag = "HoEnvironmentSurface";
+        private const string ProbeReceiverTag = "HoPlanarProbeReceiver";
         private const string TransparentProbeTag = "HoPlanarProbeTransparent";
         private static readonly int CaptureValid = Shader.PropertyToID("_HoPLRCaptureValid");
 
@@ -20,9 +19,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         private bool includeInCapture;
         [SerializeField, InspectorName("沿视线投到镜面"), Tooltip("把反射固定在探针平面上，适合迁移有微小高差的旧镜面。关闭时按接收网格的实际位置投影。")]
         private bool projectOnProbePlane;
-        [SerializeField] private SurfaceParameters surface = new SurfaceParameters();
         [SerializeField] private ReflectionParameters reflection = new ReflectionParameters();
-        [SerializeField, HideInInspector] private Material synchronizedMaterial;
 
         [NonSerialized] private MaterialPropertyBlock properties;
         [NonSerialized] private List<Material> sourceMaterials;
@@ -31,21 +28,23 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [NonSerialized] private int boundMaterialIndex;
 
         internal MeshRenderer Renderer => targetRenderer;
-        internal int SubmeshIndex => submeshIndex;
+        internal int MaterialIndex => sourceMaterialIndex;
         internal bool IncludeInCapture => includeInCapture;
 
         internal bool HasBinding(out bool transparent)
         {
-            return TryGetBinding(out _, out Material sourceMaterial, out transparent) && CanReceive(sourceMaterial);
+            return TryGetSourceMaterial(out Material material, out transparent) &&
+                material.GetFloat("_UseEnvironmentLighting") > 0.5f &&
+                material.GetFloat("_EnvironmentReflections") > 0.5f &&
+                material.GetFloat("_EnvironmentReflectionStrength") > 0f &&
+                reflection != null && reflection.strength > 0f && reflection.tint.a > 0f;
         }
 
-        private bool TryGetBinding(out Mesh mesh, out Material sourceMaterial, out bool transparent)
+        internal bool TryGetSourceMaterial(out Material sourceMaterial, out bool transparent)
         {
-            mesh = null;
             sourceMaterial = null;
             transparent = false;
-            if (targetRenderer == null || targetRenderer.isPartOfStaticBatch ||
-                !targetRenderer.TryGetComponent(out MeshFilter filter))
+            if (targetRenderer == null || !targetRenderer.TryGetComponent(out MeshFilter filter))
                 return false;
 
             Mesh candidate = filter.sharedMesh;
@@ -62,111 +61,19 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 return false;
 
             Material material = sourceMaterials[sourceMaterialIndex];
-            transparent = IsTransparentProbeMaterial(material);
-            if (!transparent && !IsOpaqueDepthWriter(material))
+            if (!material || material.GetTag(ProbeReceiverTag, false) != "1")
                 return false;
 
-            mesh = candidate;
+            transparent = material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT");
+            if (transparent ? material.GetTag(TransparentProbeTag, false) != "1" ||
+                material.renderQueue < (int)RenderQueue.Transparent : material.renderQueue > (int)RenderQueue.GeometryLast)
+                return false;
             sourceMaterial = material;
             return true;
         }
 
-        private static bool IsOpaqueDepthWriter(Material material)
+        internal void Bind(RenderTexture capture, Matrix4x4 captureVP, Transform plane, Vector3 influenceExtents)
         {
-            if (material == null || material.shader == null || material.renderQueue > (int)RenderQueue.GeometryLast ||
-                material.IsKeywordEnabled("_ALPHATEST_ON") || material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"))
-                return false;
-
-            string renderType = material.GetTag("RenderType", false);
-            return renderType != "Transparent" && renderType != "TransparentCutout" &&
-                GetFloat(material, "_Surface", 0) < 0.5f && GetFloat(material, "_AlphaClip", 0) < 0.5f &&
-                GetFloat(material, "_AlphaToMask", 0) < 0.5f && GetFloat(material, "_ZWrite", 1) > 0.5f &&
-                GetFloat(material, "_SrcBlend", (int)BlendMode.One) == (int)BlendMode.One &&
-                GetFloat(material, "_DstBlend", (int)BlendMode.Zero) == (int)BlendMode.Zero;
-        }
-
-        private static float GetFloat(Material material, string property, float fallback)
-            => material.HasProperty(property) ? material.GetFloat(property) : fallback;
-
-        internal static bool IsEnvironmentSurface(Material material)
-            => material && material.shader && material.GetTag(EnvironmentSurfaceTag, false) == "1";
-
-        internal static bool IsTransparentProbeMaterial(Material material)
-            => IsEnvironmentSurface(material) && material.GetTag(TransparentProbeTag, false) == "1" &&
-                material.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") &&
-                material.GetTag("RenderType", false) == "Transparent" &&
-                material.renderQueue >= (int)RenderQueue.Transparent;
-
-        internal bool Synchronize()
-        {
-            if (!TryGetBinding(out _, out Material sourceMaterial, out _) || !IsEnvironmentSurface(sourceMaterial))
-                return false;
-
-            SynchronizeEnvironment(sourceMaterial);
-            return true;
-        }
-
-        private void SynchronizeEnvironment(Material material)
-        {
-            surface ??= new SurfaceParameters();
-            reflection ??= new ReflectionParameters();
-            surface.ReadFromEnvironment(material);
-            synchronizedMaterial = material;
-        }
-
-        private bool CanReceive(Material sourceMaterial)
-        {
-            if (synchronizedMaterial != sourceMaterial && IsEnvironmentSurface(sourceMaterial))
-                SynchronizeEnvironment(sourceMaterial);
-            surface ??= new SurfaceParameters();
-            reflection ??= new ReflectionParameters();
-            return surface.environmentWeight > 0f && reflection.strength > 0f && reflection.tint.a > 0f;
-        }
-
-        internal bool Draw(Camera camera, Material material, RenderTexture capture, Matrix4x4 captureVP,
-            Transform plane, Vector3 influenceExtents)
-        {
-            if (camera == null || material == null || capture == null || !capture.IsCreated() || plane == null ||
-                !TryGetBinding(out Mesh mesh, out Material sourceMaterial, out bool transparent) || transparent ||
-                !targetRenderer.enabled || targetRenderer.forceRenderingOff || !targetRenderer.gameObject.activeInHierarchy)
-                return false;
-
-            int layer = targetRenderer.gameObject.layer;
-            if ((camera.cullingMask & (1 << layer)) == 0)
-                return false;
-
-            if (!CanReceive(sourceMaterial))
-                return false;
-
-            properties ??= new MaterialPropertyBlock();
-            properties.Clear();
-            surface.Apply(properties);
-            ApplyCapture(properties, capture, captureVP, plane, influenceExtents);
-
-            var renderParams = new RenderParams(material)
-            {
-                camera = camera,
-                matProps = properties,
-                layer = layer,
-                worldBounds = targetRenderer.bounds,
-                renderingLayerMask = targetRenderer.renderingLayerMask,
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = false,
-                lightProbeUsage = LightProbeUsage.Off,
-                reflectionProbeUsage = ReflectionProbeUsage.Off,
-                motionVectorMode = MotionVectorGenerationMode.ForceNoMotion
-            };
-            Graphics.RenderMesh(renderParams, mesh, submeshIndex, targetRenderer.localToWorldMatrix);
-            return true;
-        }
-
-        internal bool BindTransparent(RenderTexture capture, Matrix4x4 captureVP, Transform plane, Vector3 influenceExtents)
-        {
-            if (!capture || !capture.IsCreated() ||
-                !TryGetBinding(out _, out Material sourceMaterial, out bool transparent) || !transparent ||
-                !CanReceive(sourceMaterial))
-                return false;
-
             properties ??= new MaterialPropertyBlock();
             originalSlotProperties ??= new MaterialPropertyBlock();
             targetRenderer.GetPropertyBlock(originalSlotProperties, sourceMaterialIndex);
@@ -180,10 +87,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
             targetRenderer.SetPropertyBlock(properties, sourceMaterialIndex);
             boundRenderer = targetRenderer;
             boundMaterialIndex = sourceMaterialIndex;
-            return true;
         }
 
-        internal void RestoreTransparent()
+        internal void RestoreBinding()
         {
             if (boundRenderer)
                 boundRenderer.SetPropertyBlock(originalSlotProperties.isEmpty ? null : originalSlotProperties, boundMaterialIndex);
@@ -203,108 +109,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
             block.SetVector("_HoPLRPlaneForward", plane.forward);
             block.SetVector("_HoPLRInfluenceExtents", influenceExtents);
             block.SetFloat("_HoPLRProjectOnProbePlane", projectOnProbePlane ? 1f : 0f);
-        }
-
-        [Serializable]
-        private struct SurfaceTexture
-        {
-            public Texture texture;
-            public Vector2 scale;
-            public Vector2 offset;
-
-            public static SurfaceTexture Identity => new SurfaceTexture { scale = Vector2.one };
-
-            public static SurfaceTexture Read(Material material, string property)
-            {
-                return new SurfaceTexture
-                {
-                    texture = material.GetTexture(property),
-                    scale = material.GetTextureScale(property),
-                    offset = material.GetTextureOffset(property)
-                };
-            }
-
-            public void Apply(MaterialPropertyBlock block, string property, string transformProperty, bool useShaderDefault = false)
-            {
-                if (texture != null || !useShaderDefault)
-                    block.SetTexture(property, texture != null ? texture : Texture2D.whiteTexture);
-                block.SetVector(transformProperty, new Vector4(scale.x, scale.y, offset.x, offset.y));
-            }
-        }
-
-        [Serializable]
-        private sealed class SurfaceParameters
-        {
-            [ColorUsage(false, true)] public Color baseColor = Color.white;
-            public SurfaceTexture baseMap = SurfaceTexture.Identity;
-            public CullMode cull = CullMode.Back;
-            public bool useNormalMap;
-            public bool flipBackfaceNormal;
-            public SurfaceTexture normalMap = SurfaceTexture.Identity;
-            [Range(0, 2)] public float normalStrength = 1;
-            public bool usePackedPbr;
-            public SurfaceTexture packedPbrMap = SurfaceTexture.Identity;
-            public SurfaceTexture metallicMap = SurfaceTexture.Identity;
-            public SurfaceTexture reflectanceMap = SurfaceTexture.Identity;
-            public SurfaceTexture smoothnessMap = SurfaceTexture.Identity;
-            [Range(0, 1)] public float metallic;
-            [Range(0, 1)] public float reflectance = 0.04f;
-            [Range(0, 1)] public float smoothness = 0.5f;
-            public SurfaceTexture occlusionMap = SurfaceTexture.Identity;
-            [Range(0, 3)] public float occlusionSource;
-            [Range(0, 1)] public float bakedOcclusionStrength = 1;
-            [Range(0, 1)] public float realtimeOcclusionStrength = 1;
-            public bool realtimeOcclusionAffectsDiffuseOnly;
-            [Min(0)] public float environmentWeight = 1;
-
-            public void ReadFromEnvironment(Material material)
-            {
-                // Preserve the stored HDR value when passing it to a property block.
-                baseColor = material.GetVector("_BaseColor");
-                baseMap = SurfaceTexture.Read(material, "_BaseMap");
-                cull = (CullMode)material.GetInt("_Cull");
-                if (cull < CullMode.Off || cull > CullMode.Back)
-                    cull = CullMode.Back;
-                normalMap = SurfaceTexture.Read(material, "_BumpMap");
-                useNormalMap = material.IsKeywordEnabled("_NORMALMAP");
-                flipBackfaceNormal = material.GetFloat("_FlipNormal") > 0.5f;
-                normalStrength = material.GetFloat("_BumpScale");
-                usePackedPbr = material.GetFloat("_PBRInputMode") >= 0.5f;
-                packedPbrMap = SurfaceTexture.Read(material, "_PBRMap");
-                metallicMap = SurfaceTexture.Read(material, "_MetallicGlossMap");
-                reflectanceMap = SurfaceTexture.Read(material, "_ReflectanceTex");
-                smoothnessMap = SurfaceTexture.Read(material, "_SmoothnessTex");
-                metallic = material.GetFloat("_Metallic");
-                reflectance = material.GetFloat("_Reflectance");
-                smoothness = material.GetFloat("_Smoothness");
-                occlusionMap = SurfaceTexture.Read(material, "_AOMap");
-                occlusionSource = material.GetFloat("_AOSource");
-                bakedOcclusionStrength = material.GetFloat("_AOStrength");
-                realtimeOcclusionStrength = material.GetFloat("_RealtimeAOStrength");
-                realtimeOcclusionAffectsDiffuseOnly = material.IsKeywordEnabled("_ENVIRONMENT_DIFFUSE_AO");
-                environmentWeight = material.GetFloat("_UseEnvironmentLighting") >= 0.5f &&
-                    material.GetFloat("_EnvironmentReflections") > 0.5f
-                    ? material.GetFloat("_EnvironmentReflectionStrength") : 0;
-            }
-
-            public void Apply(MaterialPropertyBlock block)
-            {
-                baseMap.Apply(block, "_BaseMap", "_BaseMap_ST");
-                normalMap.Apply(block, "_BumpMap", "_BumpMap_ST", useShaderDefault: true);
-                packedPbrMap.Apply(block, "_PBRMap", "_PBRMap_ST");
-                metallicMap.Apply(block, "_MetallicGlossMap", "_MetallicGlossMap_ST");
-                reflectanceMap.Apply(block, "_ReflectanceTex", "_ReflectanceTex_ST");
-                smoothnessMap.Apply(block, "_SmoothnessTex", "_SmoothnessTex_ST");
-                occlusionMap.Apply(block, "_AOMap", "_AOMap_ST");
-                block.SetVector("_BaseColor", baseColor);
-                block.SetFloat("_HoPLRCull", (float)cull);
-                block.SetVector("_HoPLRSurfacePBR", new Vector4(metallic, reflectance, smoothness, normalStrength));
-                block.SetVector("_HoPLRSurfaceFlags", new Vector4(
-                    usePackedPbr ? 1 : 0, useNormalMap ? 1 : 0,
-                    flipBackfaceNormal ? 1 : 0, realtimeOcclusionAffectsDiffuseOnly ? 1 : 0));
-                block.SetVector("_HoPLRSurfaceAO", new Vector4(
-                    occlusionSource, bakedOcclusionStrength, realtimeOcclusionStrength, environmentWeight));
-            }
         }
 
         [Serializable]

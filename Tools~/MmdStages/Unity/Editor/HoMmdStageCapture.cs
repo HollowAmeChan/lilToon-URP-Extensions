@@ -240,7 +240,7 @@ public static class HoMmdStageCapture
         {
             public bool ready;
             public string reason;
-            public int probeCount, probeReceiverDraws, probeTransparentBindings;
+            public int probeCount, probeOpaqueBindings, probeTransparentBindings;
         }
 
         [Serializable]
@@ -248,18 +248,18 @@ public static class HoMmdStageCapture
         {
             public bool reflectionReady, targetSrgb;
             public string reason;
-            public int probes, probeReceiverDraws, probeTransparentBindings;
+            public int probes, probeOpaqueBindings, probeTransparentBindings;
             public float exposure, bloom;
         }
 
         private void RecordReflectionStatus(float bloom, float exposure)
         {
             HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera, out var probe);
-            int probeDraws = stageReflectionProbes > 0 ? probe.ReceiverDraws : 0;
+            int opaqueBindings = stageReflectionProbes > 0 ? probe.OpaqueBindings : 0;
             int transparentBindings = stageReflectionProbes > 0 ? probe.TransparentBindings : 0;
-            bool ready = probeDraws > 0 || transparentBindings > 0;
+            bool ready = opaqueBindings > 0 || transparentBindings > 0;
             string reason;
-            if (probeDraws > 0) reason = "探针已绘制接收面";
+            if (opaqueBindings > 0) reason = "探针已绑定不透明接收面";
             else if (transparentBindings > 0) reason = "探针已绑定透明接收面";
             else if (stageReflectionProbes > 0) reason = "当前相机没有可用的探针接收面";
             else reason = "本场景未配置地面反射";
@@ -268,13 +268,13 @@ public static class HoMmdStageCapture
                 JsonUtility.ToJson(new ReflectionStatus
                 {
                     ready = ready, reason = reason, probeCount = stageReflectionProbes,
-                    probeReceiverDraws = probeDraws, probeTransparentBindings = transparentBindings
+                    probeOpaqueBindings = opaqueBindings, probeTransparentBindings = transparentBindings
                 }));
             File.WriteAllText(Path.Combine(HoMmdStageWork.Work, Path.GetFileNameWithoutExtension(scenePath) + "-render-state.json"),
                 JsonUtility.ToJson(new RenderState
                 {
                     reflectionReady = ready, reason = reason, probes = stageReflectionProbes,
-                    probeReceiverDraws = probeDraws, probeTransparentBindings = transparentBindings, targetSrgb = target.sRGB,
+                    probeOpaqueBindings = opaqueBindings, probeTransparentBindings = transparentBindings, targetSrgb = target.sRGB,
                     exposure = exposure, bloom = bloom
                 }));
         }

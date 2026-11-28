@@ -64,10 +64,7 @@ public static class HoMmdPlrValidation
             for(int i=0;i<receivers.arraySize;i++)
             {
                 var receiver=receivers.GetArrayElementAtIndex(i);
-                var surface=receiver.FindPropertyRelative("surface");
                 var reflection=receiver.FindPropertyRelative("reflection");
-                surface.FindPropertyRelative("smoothness").floatValue=1;
-                surface.FindPropertyRelative("reflectance").floatValue=1;
                 reflection.FindPropertyRelative("strength").floatValue=1;
                 reflection.FindPropertyRelative("minimumSmoothness").floatValue=0;
                 reflection.FindPropertyRelative("edgeFade").floatValue=0;
@@ -85,7 +82,7 @@ public static class HoMmdPlrValidation
         var lines=new System.Text.StringBuilder();
         var scene=camera.gameObject.scene;
         if(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera,out var snapshot))
-            lines.AppendLine($"probes candidates={snapshot.Candidates} selected={snapshot.Selected} captures={snapshot.CapturesThisFrame} cacheHits={snapshot.CacheHits} receiverDraws={snapshot.ReceiverDraws} transparentBindings={snapshot.TransparentBindings}");
+            lines.AppendLine($"probes candidates={snapshot.Candidates} selected={snapshot.Selected} captures={snapshot.CapturesThisFrame} cacheHits={snapshot.CacheHits} opaqueBindings={snapshot.OpaqueBindings} transparentBindings={snapshot.TransparentBindings}");
         int probeIndex=0;
         foreach(var probe in HoMmdPlanarProbeBindings.Probes(scene))
         {

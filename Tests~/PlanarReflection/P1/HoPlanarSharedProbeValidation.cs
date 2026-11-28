@@ -23,7 +23,7 @@ public static class HoPlanarSharedProbeValidation
         public Color leftOff, rightOff, leftOn, rightOn, leftAgain, rightAgain;
         public Color rightWithCaptureHidden, leftFogOff, leftFogOn, leftOccludedOff, leftOccludedOn, rightMsaaOff, rightMsaaOn;
         public float baseProjectionAtPlanePixel, baseProjectionAtRaisedPixel, planeProjectionAtPlanePixel, planeProjectionAtRaisedPixel;
-        public int candidates, selected, captures, receiverDraws, mipLevels;
+        public int candidates, selected, captures, opaqueBindings, mipLevels;
         public int msaaSamples;
         public bool passed;
     }
@@ -79,8 +79,16 @@ public static class HoPlanarSharedProbeValidation
 
             var unlit = Shader.Find("Universal Render Pipeline/Unlit");
             Require(unlit != null, "Missing default URP unlit shader.");
-            var floorMaterial = Keep(new Material(unlit));
-            floorMaterial.SetColor("_BaseColor", floorColor);
+            var environment = Shader.Find("Ho/Environment/URP/Lit");
+            Require(environment != null && environment.isSupported, "Missing planar-enabled Environment Lit shader.");
+            var floorMaterial = Keep(new Material(environment));
+            floorMaterial.SetFloat("_EnvironmentDiffuseStrength", 0f);
+            floorMaterial.SetFloat("_ProbeReflections", 0f);
+            floorMaterial.SetFloat("_AOSource", 0f);
+            floorMaterial.SetFloat("_Metallic", 1f);
+            floorMaterial.SetFloat("_Smoothness", 1f);
+            floorMaterial.SetColor("_BaseColor", Color.white);
+            floorMaterial.SetColor("_EmissionColor", floorColor);
             var left = Keep(new GameObject("Left opaque receiver"));
             left.AddComponent<MeshFilter>().sharedMesh = Keep(CreateQuad(-3.2f, 0f));
             var leftReceiver = left.AddComponent<MeshRenderer>();
@@ -89,6 +97,7 @@ public static class HoPlanarSharedProbeValidation
             right.AddComponent<MeshFilter>().sharedMesh = Keep(CreateQuad(0f, 3.2f));
             var rightReceiver = right.AddComponent<MeshRenderer>();
             var rightFloorMaterial = Keep(new Material(floorMaterial));
+            rightFloorMaterial.SetFloat("_Metallic", 0.65f);
             rightReceiver.sharedMaterial = rightFloorMaterial;
 
             var redMaterial = Keep(new Material(unlit));
@@ -119,8 +128,6 @@ public static class HoPlanarSharedProbeValidation
                 receivers.arraySize = 3;
                 Bind(receivers.GetArrayElementAtIndex(0), leftReceiver);
                 Bind(receivers.GetArrayElementAtIndex(1), rightReceiver);
-                receivers.GetArrayElementAtIndex(1).FindPropertyRelative("surface")
-                    .FindPropertyRelative("metallic").floatValue = 0.65f;
                 Bind(receivers.GetArrayElementAtIndex(2), green.GetComponent<MeshRenderer>());
                 receivers.GetArrayElementAtIndex(2).FindPropertyRelative("includeInCapture").boolValue = true;
                 settings.ApplyModifiedPropertiesWithoutUndo();
@@ -145,7 +152,7 @@ public static class HoPlanarSharedProbeValidation
             report.candidates = snapshot.Candidates;
             report.selected = snapshot.Selected;
             report.captures = snapshot.CapturesThisFrame;
-            report.receiverDraws = snapshot.ReceiverDraws;
+            report.opaqueBindings = snapshot.OpaqueBindings;
             Require(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera, probe, out var capture),
                 "No shared probe capture attached to the source camera.");
             report.mipLevels = capture.mipmapCount;
@@ -155,16 +162,16 @@ public static class HoPlanarSharedProbeValidation
             var again = Render(camera, target, "off-again", output, report);
             report.leftAgain = again.left;
             report.rightAgain = again.right;
-            Debug.Log($"PLR_P1_SAMPLES api={report.graphics} captures={report.captures} draws={report.receiverDraws} " +
+            Debug.Log($"PLR_P1_SAMPLES api={report.graphics} captures={report.captures} opaque={report.opaqueBindings} " +
                 $"left={report.leftPixel}: {report.leftOff} -> {report.leftOn} -> {report.leftAgain} " +
                 $"right={report.rightPixel}: {report.rightOff} -> {report.rightOn} -> {report.rightAgain}");
 
             Require(rendererData.rendererFeatures.Count == 0, "A Renderer Feature was added to the test renderer.");
-            Require(report.candidates == 1 && report.selected == 1 && report.captures == 1 && report.receiverDraws == 2,
-                "The shared probe must capture once and draw two receivers.");
+            Require(report.candidates == 1 && report.selected == 1 && report.captures == 1 && report.opaqueBindings == 2,
+                "The shared probe must capture once and bind two receivers.");
             Require(report.mipLevels > 1, "The shared probe produced no reflection mip chain.");
             Require(Near(report.leftOff, report.leftAgain) && Near(report.rightOff, report.rightAgain),
-                "Disabling the probe left a stale receiver draw.");
+                "Disabling the probe left a stale reflection on the receiver.");
             Require(Near(report.leftOff, report.rightOff), "The no-probe samples do not share the same floor color.");
             Require(report.leftOn.r - report.leftOff.r > 0.25f && report.leftOn.g - report.leftOff.g < 0.15f,
                 "The left receiver did not show the red reflected object.");
@@ -283,11 +290,6 @@ public static class HoPlanarSharedProbeValidation
         binding.FindPropertyRelative("targetRenderer").objectReferenceValue = renderer;
         binding.FindPropertyRelative("sourceMaterialIndex").intValue = 0;
         binding.FindPropertyRelative("submeshIndex").intValue = 0;
-        var surface = binding.FindPropertyRelative("surface");
-        surface.FindPropertyRelative("baseColor").colorValue = Color.white;
-        surface.FindPropertyRelative("metallic").floatValue = 1f;
-        surface.FindPropertyRelative("smoothness").floatValue = 1f;
-        surface.FindPropertyRelative("environmentWeight").floatValue = 1f;
         var reflection = binding.FindPropertyRelative("reflection");
         reflection.FindPropertyRelative("strength").floatValue = 1f;
         reflection.FindPropertyRelative("tint").colorValue = Color.white;
