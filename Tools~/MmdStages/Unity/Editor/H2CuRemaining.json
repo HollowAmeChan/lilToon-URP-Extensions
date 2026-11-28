@@ -54,16 +54,11 @@
       },
       "day": false,
       "hdr": "CloudedSunGlow4k.hdr",
-      "floors": [
-        "水"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": -0.51,
       "artLightScale": 1
     },
     {
@@ -124,16 +119,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -190,16 +180,11 @@
       },
       "day": true,
       "hdr": "CloudedSunGlow4k.hdr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.12,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.75,
-      "plrStrength": 0.32,
       "skyExposure": 0.65,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -257,17 +242,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "水面",
-        "地面"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0.01,
       "artLightScale": 1
     },
     {
@@ -324,16 +303,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -392,16 +366,11 @@
       },
       "day": false,
       "hdr": "CosmicCoolCloudEQ_hdr.exr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -458,16 +427,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 0.35
     },
     {
@@ -524,16 +488,11 @@
       },
       "day": true,
       "hdr": "FluffballDay4k.hdr",
-      "floors": [
-        "芋泥地板"
-      ],
       "aoLevel": 0.12,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.75,
-      "plrStrength": 0.32,
       "skyExposure": 0.65,
       "shadowStrength": 0.95,
-      "floorY": -0.08,
       "artLightScale": 0.55
     },
     {
@@ -593,18 +552,11 @@
       },
       "day": true,
       "hdr": "Cloudymorning4k.hdr",
-      "floors": [
-        "主体地板",
-        "水",
-        "对面地板"
-      ],
       "aoLevel": 0.12,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.7,
-      "plrStrength": 0.4,
       "skyExposure": 0.45,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -663,16 +615,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "地板========================="
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 0.35
     },
     {
@@ -733,16 +680,11 @@
       },
       "day": false,
       "hdr": "CoriolisNight4k.hdr",
-      "floors": [
-        "地板"
-      ],
       "aoLevel": 0.18,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.9,
-      "plrStrength": 0.58,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "floorY": 0,
       "artLightScale": 1
     },
     {
@@ -806,7 +748,6 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
       "artLightScale": 1
@@ -872,7 +813,6 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
       "artLightScale": 1
@@ -936,13 +876,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "楼梯1平台"
-      ]
+      "artLightScale": 1
     },
     {
       "recipe": {
@@ -1001,13 +937,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "地板上"
-      ]
+      "artLightScale": 1
     },
     {
       "recipe": {
@@ -1066,13 +998,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "楼梯"
-      ]
+      "artLightScale": 1
     },
     {
       "recipe": {
@@ -1131,13 +1059,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "楼梯"
-      ]
+      "artLightScale": 1
     },
     {
       "recipe": {
@@ -1198,13 +1122,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "地板"
-      ]
+      "artLightScale": 1
     },
     {
       "recipe": {
@@ -1265,13 +1185,9 @@
       "aoLevel": 0.15,
       "aoContrast": 1.7,
       "aoDarkStrength": 0.85,
-      "plrStrength": 0.5,
       "skyExposure": 0.12,
       "shadowStrength": 0.95,
-      "artLightScale": 1,
-      "floors": [
-        "地板"
-      ]
+      "artLightScale": 1
     }
   ]
 }

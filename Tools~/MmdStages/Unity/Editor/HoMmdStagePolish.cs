@@ -10,7 +10,6 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using lilToon.URP.Extensions.Atmosphere;
 using lilToon.URP.Extensions.VolumeLight;
-using lilToon.URP.Extensions.PlanarReflection;
 using Object=UnityEngine.Object;
 
 // Scene-specific art direction. Only newly authored H2Cu folders are modified.
@@ -63,7 +62,6 @@ public static class HoMmdStagePolish
         EditorUtility.SetDirty(sky);
         camera.clearFlags=CameraClearFlags.Skybox;
         if(!day){camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=C(.11f,.08f,.22f);}
-        var renderer=HoMmdStageBuilder.ResolveRenderer(folder);
         // Keep the atmosphere contribution restrained; local lights define the set.
         profile.TryGet(out Bloom bloom);bloom.intensity.Override(day?.24f:.38f);bloom.threshold.Override(1);
         profile.TryGet(out ColorAdjustments grading);
@@ -185,28 +183,6 @@ public static class HoMmdStagePolish
         camera.transform.position=r.camera;camera.transform.LookAt(r.target);camera.fieldOfView=r.fov;
         File.WriteAllText(folder+"/Rendering/制作参数.json",JsonUtility.ToJson(r,true));
         env.ApplyNow();
-        // Reflection is a scene-owned surface, not a shared fullscreen fake.
-        if(name=="六角花台绣球"||name=="茉莉庭院"||name=="古典机械剧场"||name.Contains("万花镜"))
-        {
-            var floor=renderers.FirstOrDefault(x=>x.sharedMaterial!=null&&(SurfaceName(x.sharedMaterial)=="地面"||SurfaceName(x.sharedMaterial)=="地板"||
-                SurfaceName(x.sharedMaterial)=="地砖"||SurfaceName(x.sharedMaterial).StartsWith("地板===")));
-            if(floor!=null&&HoMmdPlrRepair.CanAuthorLegacy(scene,floor))
-            {
-                var mat=floor.sharedMaterial;
-                HoMmdEnvironmentSurface.SelectLegacyPlanarShader(mat);
-                var feature=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
-                if(feature==null){feature=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();feature.name="Ho 平面反射";AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);feature.Create();}
-                feature.SetActive(true);feature.FeatureSettings.compositeEnabled=false;
-                var surface=HoMmdPlrRepair.ActiveLegacySurfaces(scene).FirstOrDefault(x=>HoMmdPlrRepair.LegacyRenderer(x)==floor)
-                    ?? floor.GetComponent<HoPlanarReflectionSurface>() ?? floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
-                var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=512;so.FindProperty("reflectSceneView").boolValue=false;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                F(mat,"_UseReflection",1);F(mat,"_ApplySpecular",0);F(mat,"_ApplySpecularFA",0);F(mat,"_ApplyReflection",0);
-                F(mat,"_UsePlanarReflection",1);F(mat,"_PlanarReflectionStrength",.85f);F(mat,"_Smoothness",.82f);F(mat,"_Reflectance",.08f);
-                EditorUtility.SetDirty(mat);EditorUtility.SetDirty(feature);EditorUtility.SetDirty(renderer);
-            }
-        }
-        HoMmdPlrRepair.Repair(scene);
         EditorUtility.SetDirty(profile);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();
         Debug.Log("MMD_STAGE_POLISHED "+name);
     }

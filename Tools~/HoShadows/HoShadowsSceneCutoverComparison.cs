@@ -273,9 +273,10 @@ public static class HoShadowsSceneCutoverComparison
         var debugHud = renderer.rendererFeatures.OfType<HoDebugTileRendererFeature>().SingleOrDefault();
         bool hudActive = debugHud != null && debugHud.isActive;
         if (hudActive) debugHud.SetActive(false);
-        var planar = renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().SingleOrDefault();
-        bool planarActive = !authoredEffects && planar != null && planar.isActive;
-        if (planarActive) planar.SetActive(false);
+        var isolatedProbes = authoredEffects
+            ? Array.Empty<HoPlanarReflectionProbe>()
+            : scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HoPlanarReflectionProbe>())
+                .Where(probe => probe.isActiveAndEnabled).ToArray();
         var previews = new Dictionary<Material, Material>();
         var assignments = new List<(Renderer mesh, Material[] originals)>();
         var upgraded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -293,6 +294,8 @@ public static class HoShadowsSceneCutoverComparison
         bool previewEarlyEye = Environment.GetEnvironmentVariable("HO_SHADOWS_P5_COMPARE_EYE_EARLY") == "1";
         try
         {
+            foreach (var probe in isolatedProbes)
+                probe.enabled = false;
             if (budget == 0)
             {
                 item.legacyPreviewMaterials = scene.GetRootGameObjects()
@@ -402,7 +405,8 @@ public static class HoShadowsSceneCutoverComparison
         {
             budgetField?.SetValue(managed, previousBudget);
             if (hudActive) debugHud.SetActive(true);
-            if (planarActive) planar.SetActive(true);
+            foreach (var probe in isolatedProbes)
+                if (probe != null) probe.enabled = true;
             if (isolation == "disable-character" && managed != null) managed.ManagedCharacterShadowsEnabled = previousCharacter;
             if (isolation == "disable-capture" && capture != null) capture.CaptureShadowInputsEnabled = previousCapture;
             foreach (var (mesh, originals) in assignments)

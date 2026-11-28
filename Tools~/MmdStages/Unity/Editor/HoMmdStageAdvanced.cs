@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using Hollow.HoMmdStages;
 using lilToon.URP.Extensions.GeometryBuffer;
-using lilToon.URP.Extensions.PlanarReflection;
 using lilToon.URP.Extensions.PostProcessing;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTGI;
@@ -23,7 +22,6 @@ public static class HoMmdStageAdvanced
     {
         public string stage,gi="RTGI";
         public float giStrength=.35f,grade=.22f,heightFog=.12f,postLight=.16f,glow=.25f,flare=.05f;
-        public float reflection=.55f;
         public Color shadow,mid,highlight,air;
         public Vector2 flareSource=new Vector2(-.55f,.35f);
         public bool denoise=true;
@@ -40,7 +38,7 @@ public static class HoMmdStageAdvanced
             case "乐园·深命":l.giStrength=.55f;l.grade=.3f;l.heightFog=.23f;l.postLight=.2f;l.glow=.25f;l.flare=.065f;l.shadow=C(.025f,.09f,.1f);l.mid=C(.4f,.55f,.4f);l.air=C(.35f,.52f,.52f);break;
             case "圣诞万花镜":l.giStrength=.2f;l.grade=.18f;l.heightFog=.06f;l.postLight=.1f;l.glow=.22f;l.flare=.025f;l.shadow=C(.025f,.045f,.09f);l.mid=C(.48f,.38f,.37f);l.highlight=C(1,.93f,.7f);break;
             case "茉莉庭院":l.giStrength=.38f;l.grade=.23f;l.heightFog=.08f;l.postLight=.14f;l.glow=.22f;l.flare=.045f;l.shadow=C(.07f,.16f,.17f);l.mid=C(.48f,.65f,.59f);l.highlight=C(1,1,.88f);l.air=C(.43f,.65f,.6f);break;
-            case "六角花台绣球":l.giStrength=.5f;l.grade=.33f;l.heightFog=.28f;l.postLight=.25f;l.glow=.42f;l.flare=.025f;l.shadow=C(.025f,.02f,.075f);l.mid=C(.37f,.31f,.64f);l.highlight=C(.89f,.96f,1);l.air=C(.2f,.15f,.4f);l.reflection=.75f;break;
+            case "六角花台绣球":l.giStrength=.5f;l.grade=.33f;l.heightFog=.28f;l.postLight=.25f;l.glow=.42f;l.flare=.025f;l.shadow=C(.025f,.02f,.075f);l.mid=C(.37f,.31f,.64f);l.highlight=C(.89f,.96f,1);l.air=C(.2f,.15f,.4f);break;
             case "琉璃万花镜":l.giStrength=.26f;l.grade=.22f;l.heightFog=.14f;l.postLight=.16f;l.glow=.25f;l.flare=.04f;l.shadow=C(.015f,.03f,.09f);l.mid=C(.22f,.42f,.67f);l.highlight=C(.78f,.96f,1);l.air=C(.13f,.29f,.48f);break;
             case "古典机械剧场":l.gi="RTGI";l.giStrength=2;l.denoise=true;l.grade=.32f;l.heightFog=.18f;l.postLight=.28f;l.glow=.3f;l.flare=0;l.shadow=C(.035f,.02f,.045f);l.mid=C(.51f,.29f,.19f);l.highlight=C(1,.85f,.53f);l.air=C(.27f,.13f,.15f);break;
             case "拟花十字之棺":l.giStrength=.42f;l.grade=.34f;l.heightFog=.25f;l.postLight=.24f;l.glow=.36f;l.flare=.025f;l.shadow=C(.02f,.015f,.065f);l.mid=C(.3f,.25f,.52f);l.highlight=C(.93f,.86f,1);l.air=C(.23f,.16f,.39f);break;
@@ -159,12 +157,6 @@ public static class HoMmdStageAdvanced
         if(l.flare>0)image.layers.value.Insert(index,new ImageProcessLayer{name=Prefix+"横向镜头光晕",effect=ImageProcessEffect.LensFlare,intensity=l.flare,
             color=l.highlight,parameters0=new Vector4(l.flareSource.x,l.flareSource.y,-15,.65f),parameters1=new Vector4(.004f,.08f,.1f,4),
             parameters2=new Vector4(.03f,.9f,.02f,.25f),parameters3=new Vector4(.25f,.4f,0,0)});
-        foreach(var s in HoMmdPlrRepair.ActiveLegacySurfaces(scene).Where(x=>x.transform.IsChildOf(root.transform)))
-        {
-            var so=new SerializedObject(s);so.FindProperty("resolution").intValue=1024;so.ApplyModifiedPropertiesWithoutUndo();
-            var mr=HoMmdPlrRepair.LegacyRenderer(s);var m=mr!=null?mr.sharedMaterial:null;
-            if(m!=null&&m.HasProperty("_PlanarReflectionStrength"))m.SetFloat("_PlanarReflectionStrength",l.reflection);EditorUtility.SetDirty(m);
-        }
         EditorUtility.SetDirty(profile);EditorUtility.SetDirty(d);EditorUtility.SetDirty(gb);
         EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();File.WriteAllText(path,JsonUtility.ToJson(l,true));
         Debug.Log("MMD_ADVANCED_APPLIED "+name+" "+l.gi);

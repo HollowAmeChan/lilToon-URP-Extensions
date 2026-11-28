@@ -55,25 +55,7 @@ public static class HoMmdPlrValidation
     {
         captureCamera=camera;
         bool off=mode=="off"||mode=="scene-off";
-        var volumes=Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
-        foreach(var v in volumes)if(v.profile.TryGet<HoPlanarReflectionVolume>(out var plr))
-        {
-            plr.enable.Override(true);plr.compositeEnabled.Override(false);plr.maxSurfacesPerCamera.Override(8);
-            plr.debugMode.Override(mode=="debug"?HoPlanarReflectionDebugMode.All:HoPlanarReflectionDebugMode.Off);
-        }
-        foreach(var s in HoMmdPlrRepair.ActiveLegacySurfaces(camera.gameObject.scene))
-        {
-            if(off){s.enabled=false;continue;}
-            if(mode=="strong")
-            {
-                var r=HoMmdPlrRepair.LegacyRenderer(s);
-                if(r==null)continue;
-                var mats=r.sharedMaterials.Select(m=>m!=null?new Material(m){hideFlags=HideFlags.DontSave}:null).ToArray();
-                foreach(var m in mats.Where(m=>m!=null)){m.SetFloat("_UseReflection",1);m.SetFloat("_UsePlanarReflection",1);m.SetFloat("_PlanarReflectionStrength",1);m.SetFloat("_Smoothness",1);m.SetFloat("_Reflectance",1);m.SetFloat("_PlanarReflectionMinSmoothness",0);m.SetFloat("_PlanarReflectionEdgeFade",0);m.SetFloat("_PlanarReflectionFadeEnd",0);m.SetColor("_PlanarReflectionTint",new Color(0,4,0,1));}
-                r.sharedMaterials=mats;
-            }
-        }
-        foreach(var probe in HoMmdPlrRepair.Probes(camera.gameObject.scene).Where(x=>x.isActiveAndEnabled))
+        foreach(var probe in HoMmdPlanarProbeBindings.Probes(camera.gameObject.scene).Where(x=>x.isActiveAndEnabled))
         {
             if(off){probe.enabled=false;continue;}
             if(mode!="strong")continue;
@@ -101,26 +83,17 @@ public static class HoMmdPlrValidation
     {
         if(camera!=captureCamera||++frames!=8)return;
         var lines=new System.Text.StringBuilder();
-        lines.AppendLine("globalParams="+Shader.GetGlobalVector("_LILPBRPlanarReflectionParams"));
         var scene=camera.gameObject.scene;
-        foreach(var s in scene.GetRootGameObjects().SelectMany(x=>x.GetComponentsInChildren<HoPlanarReflectionSurface>()))
-        {
-            var r=HoMmdPlrRepair.LegacyRenderer(s);
-            if(r==null)continue;
-            var b=new MaterialPropertyBlock();r.GetPropertyBlock(b);
-            var tex=b.GetTexture("_LILPBRPlanarReflectionTexture") as RenderTexture;
-            lines.AppendLine(s.name+" enabled="+s.enabled+" params="+b.GetVector("_LILPBRPlanarReflectionParams")+" toggle="+b.GetFloat("_UsePlanarReflection")+" texture="+tex+" mat="+r.sharedMaterial?.shader?.name);
-            if(s.isActiveAndEnabled&&tex!=null&&s.name=="000_地板")SaveCapture(tex,mode);
-        }
         if(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera,out var snapshot))
-            lines.AppendLine($"probes candidates={snapshot.Candidates} selected={snapshot.Selected} captures={snapshot.CapturesThisFrame} cacheHits={snapshot.CacheHits} receiverDraws={snapshot.ReceiverDraws}");
+            lines.AppendLine($"probes candidates={snapshot.Candidates} selected={snapshot.Selected} captures={snapshot.CapturesThisFrame} cacheHits={snapshot.CacheHits} receiverDraws={snapshot.ReceiverDraws} transparentBindings={snapshot.TransparentBindings}");
         int probeIndex=0;
-        foreach(var probe in HoMmdPlrRepair.Probes(scene))
+        foreach(var probe in HoMmdPlanarProbeBindings.Probes(scene))
         {
             probeIndex++;
-            var receivers=HoMmdPlrRepair.ProbeReceivers(probe);
+            var receivers=HoMmdPlanarProbeBindings.Receivers(probe)
+                .Select(x=>$"{x.Renderer.name}[slot={x.MaterialSlot},submesh={x.Submesh}]");
             bool hasTexture=HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera,probe,out var texture);
-            lines.AppendLine($"probe[{probeIndex}] {probe.name} enabled={probe.isActiveAndEnabled} receivers={string.Join(",",receivers.Select(x=>x.name))} texture={texture}");
+            lines.AppendLine($"probe[{probeIndex}] {probe.name} enabled={probe.isActiveAndEnabled} receivers={string.Join(",",receivers)} texture={texture}");
             if(hasTexture&&probe.isActiveAndEnabled)SaveCapture(texture,mode+"-probe"+probeIndex);
         }
         File.WriteAllText(Path.Combine(root,mode+"-bindings.txt"),lines.ToString());

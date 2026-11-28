@@ -15,7 +15,6 @@ using lilToon.URP.Extensions.GTAO;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.OIT;
 using lilToon.URP.Extensions.PostProcessing;
-using lilToon.URP.Extensions.PlanarReflection;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTDI;
 using lilToon.URP.Extensions.RTGI;
@@ -44,7 +43,7 @@ public static class HoMmdSharedRenderAssets
     static readonly Type[] FeatureOrder =
     {
         typeof(HoGeometryDataRendererFeature), typeof(HoRTRendererFeature), typeof(HoCharacterShadowRendererFeature),
-        typeof(HoAtmosphereRendererFeature), typeof(HoPlanarReflectionRendererFeature),
+        typeof(HoAtmosphereRendererFeature),
         typeof(HoGeometryBufferRendererFeature), typeof(HoObjectBufferRendererFeature), typeof(HoSurfaceBufferRendererFeature),
         typeof(HoRTShadowRendererFeature), typeof(HoAttributeCompositeRendererFeature), typeof(HoGTAORendererFeature),
         typeof(HoSSGIRendererFeature), typeof(HoRTDIRendererFeature), typeof(HoRTGIRendererFeature),
@@ -181,7 +180,6 @@ public static class HoMmdSharedRenderAssets
         Ensure<HoCharacterSpecializationRendererFeature>(unique, types, renderer, "Ho-CharacterSpecialization");
         Ensure<ScreenProcessRendererFeature>(unique, types, renderer, "Ho-ScreenProcess");
         Ensure<ImageProcessRendererFeature>(unique, types, renderer, "Ho-ImageProcess");
-        Ensure<HoPlanarReflectionRendererFeature>(unique, types, renderer, "Ho-PlanarReflection");
         Ensure<HoRTGIRendererFeature>(unique, types, renderer, "Ho-RTGI");
         Ensure<HoSSGIRendererFeature>(unique, types, renderer, "Ho-SSGI");
         Ensure<HoRTDIRendererFeature>(unique, types, renderer, "Ho-RTDI");
@@ -202,11 +200,6 @@ public static class HoMmdSharedRenderAssets
         }
         ApplyFeatureOrder(renderer, ordered);
 
-        var plr = ordered.OfType<HoPlanarReflectionRendererFeature>().First();
-        plr.FeatureSettings.renderGameView = true;
-        plr.FeatureSettings.renderSceneView = true;
-        plr.FeatureSettings.maxSurfacesPerCamera = 8;
-        plr.FeatureSettings.compositeEnabled = false;
         foreach (var screen in ordered.OfType<ScreenProcessRendererFeature>()) screen.UseVolumes = true;
         foreach (var image in ordered.OfType<ImageProcessRendererFeature>()) image.UseVolumes = true;
         var rtgi = ordered.OfType<HoRTGIRendererFeature>().First();

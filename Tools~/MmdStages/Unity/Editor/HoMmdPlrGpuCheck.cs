@@ -12,23 +12,26 @@ public static class HoMmdPlrGpuCheck
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     public static string CheckPrefilter(Camera initializedCamera)
     {
-        var go = new GameObject("PLR prefilter regression") { hideFlags = HideFlags.HideAndDontSave };
+        var assembly = typeof(HoPlanarReflectionProbe).Assembly;
+        const string captureNamespace = "lilToon.URP.Extensions.PlanarReflection.";
+        var type = assembly.GetType(captureNamespace + "HoPlanarReflectionCapture", throwOnError: true);
+        var settingsType = assembly.GetType(captureNamespace + "HoPlanarReflectionCaptureSettings", throwOnError: true);
+        var settings = settingsType.GetProperty("Default", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        settingsType.GetField("resolution").SetValue(settings, 64);
+        using var capture = (IDisposable)Activator.CreateInstance(type, nonPublic: true);
         var cmd = new CommandBuffer { name = "PLR HDR regression" };
         var results = new List<string>();
         try
         {
-            var surface = go.AddComponent<HoPlanarReflectionSurface>();
-            var type = typeof(HoPlanarReflectionSurface);
-            type.GetField("resolution", Private).SetValue(surface, 64);
-            type.GetMethod("EnsureResources", Private).Invoke(surface, new object[] { initializedCamera });
-            var texture = (RenderTexture)type.GetField("reflectionTexture", Private).GetValue(surface);
+            type.GetMethod("EnsureResources", Private).Invoke(capture, new object[] { initializedCamera, settings, "PLR prefilter regression" });
+            var texture = (RenderTexture)type.GetProperty("Texture", Private).GetValue(capture);
             var expected = new Color(2f, .5f, .25f, 1f);
             for (int mip = 0; mip < texture.mipmapCount; mip++)
             {
                 cmd.SetRenderTarget(texture, mip);
                 cmd.ClearRenderTarget(false, true, mip == 0 ? expected : Color.black);
             }
-            type.GetMethod("BuildReflectionPrefilter", Private).Invoke(surface, new object[] { cmd });
+            type.GetMethod("BuildReflectionPrefilter", Private).Invoke(capture, new object[] { cmd });
             Graphics.ExecuteCommandBuffer(cmd);
             for (int mip = 1; mip < texture.mipmapCount; mip++)
             {
@@ -59,6 +62,6 @@ public static class HoMmdPlrGpuCheck
             }
             return string.Join("\n", results);
         }
-        finally { cmd.Release(); Object.DestroyImmediate(go); }
+        finally { cmd.Release(); }
     }
 }

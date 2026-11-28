@@ -18,7 +18,7 @@ python Tools~/MmdStages/stage-cli.py review --scene "Assets/00动画/MMD场景/�
 
 旧的 StageDetail/Lighting/Advanced/Remaining 会重新应用早期艺术配方，仅在明确需要重置该配方时调用。新通用入口为 HoMmdSceneWorkshop、HoMmdStageBranding，捕获底层为 HoMmdStageCapture。
 
-PLR 像素回归与当前 CLI 入口见 [PlrRegression-20261030.md](PlrRegression-20261030.md)。场景现已共用固定 PC Renderer/Pipeline；下文早期十九场景的独立 Renderer 描述已由共享方案取代，Volume/材质/模型仍按场景独立。
+平面反射通过探针显式绑定接收网格、材质槽和子网格。像素回归与当前 CLI 入口见 [PlrRegression-20261030.md](PlrRegression-20261030.md)。场景现已共用固定 PC Renderer/Pipeline，Volume、材质和模型按场景管理。
 
 `prepare-stage-sources.py` 将本机已整理的十九个 H2Cu 场景及月昔梅补回包复制到 BREAK_URP 的各场景 `Source/`。保留 PMX 相对路径和作者说明，不移动源素材，不复制压缩包、Blender 中间文件或其他工程的 `.meta`。
 

@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using Hollow.HoMmdStages;
-using lilToon.URP.Extensions.PlanarReflection;
 using lilToon.URP.Extensions.PostProcessing;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -21,9 +20,7 @@ public static class HoMmdStageRemaining
         public HoMmdStageBuilder.Recipe recipe;
         public bool day;
         public string hdr;
-        public string[] floors;
-        public float aoLevel=.15f,aoContrast=1.7f,aoDarkStrength=.85f,plrStrength=.5f,skyExposure=.2f,shadowStrength=.95f;
-        public float floorY;
+        public float aoLevel=.15f,aoContrast=1.7f,aoDarkStrength=.85f,skyExposure=.2f,shadowStrength=.95f;
         public float artLightScale=1;
     }
     [Serializable] sealed class Catalog{public Spec[] stages;}
@@ -100,7 +97,6 @@ public static class HoMmdStageRemaining
         var root=scene.GetRootGameObjects().Single(x=>x.GetComponentInChildren<HoMmdStageEnvironment>()!=null);
         var env=root.GetComponentInChildren<HoMmdStageEnvironment>();
         var camera=root.GetComponentInChildren<Camera>();var recipe=HoMmdStageBuilder.ReadRecipe(name);
-        var renderer=HoMmdStageBuilder.ResolveRenderer(folder, camera);
         if(name=="月昔梅"&&recipe.models.Length==1)Studio(root,folder);
         var meshes=root.transform.Find("01 场景模型").GetComponentsInChildren<MeshRenderer>();
         foreach(var m in meshes.Select(x=>x.sharedMaterial).Where(x=>x!=null).Distinct())
@@ -140,58 +136,10 @@ public static class HoMmdStageRemaining
             foreach(var light in rig.GetComponentsInChildren<Light>())light.intensity*=spec.artLightScale;
             camera.transform.position=recipe.camera;camera.transform.LookAt(recipe.target);camera.fieldOfView=recipe.fov;
         }
-        string[] floorNames=spec?.floors;
-        if(name=="拟花十字之棺")floorNames=new[]{"笼底"};
-        if(name=="乐园·深命")floorNames=new[]{"地板啊"};
-        if(name=="茉莉庭院")floorNames=new[]{"地砖"};
-        var floorCandidates=meshes.Where(x=>(floorNames!=null||x.bounds.size.y<Mathf.Max(.3f,x.bounds.size.x*.12f))&&x.bounds.size.x>.1f)
-            .Where(x=>floorNames!=null?floorNames.Contains(Name(x.sharedMaterial)):new[]{"地板","地面","地砖"}.Any(y=>Name(x.sharedMaterial).StartsWith(y)))
-            .OrderBy(x=>floorNames!=null?Array.IndexOf(floorNames,Name(x.sharedMaterial)):0).ThenByDescending(x=>x.bounds.size.x*x.bounds.size.z).ToArray();
-        var floor=floorCandidates.FirstOrDefault();
-        if(floor!=null)
-        {
-            var reflectionY=spec?.floorY??(name=="古典机械剧场"?floor.bounds.max.y:floor.bounds.min.y);
-            // Every explicitly named horizontal floor/water receiver gets its
-            // own PLR surface. The feature cap is raised below so this remains
-            // useful for scenes with a water sheet plus a walkable floor.
-            foreach(var candidate in floorCandidates.Take(8))
-                if(HoMmdPlrRepair.CanAuthorLegacy(scene,candidate))
-                    Reflection(candidate,renderer,spec?.plrStrength??.3f,
-                        name=="月昔梅"&&Name(candidate.sharedMaterial)=="水"?candidate.bounds.center.y:reflectionY);
-        }
-        else if(!HoMmdPlrRepair.Probes(scene).Any()) throw new Exception("No usable PLR floor in "+name);
-        // Remove a receiver left by an earlier candidate selection. A terrain or
-        // fountain bowl with several elevations is not another horizontal floor.
-        var probeReceivers=HoMmdPlrRepair.ProbeReceivers(scene);
-        foreach(var other in HoMmdPlrRepair.ActiveLegacySurfaces(scene).ToArray())
-        {
-            if(!(HoMmdPlrRepair.LegacyRenderer(other) is MeshRenderer target) ||
-                !target.transform.IsChildOf(root.transform) || floorCandidates.Contains(target) ||
-                probeReceivers.Contains(target) || HoMmdPlrRepair.HasTransparentMaterials(target))
-                continue;
-            var otherMat=target.sharedMaterial;F(otherMat,"_UsePlanarReflection",0);Object.DestroyImmediate(other);
-        }
         if(name!="月昔梅"||recipe.models.Length>1)Dapple(root,folder,env.sun,recipe.target,day?12:18);
         AddPost(root,spec,name);
-        HoMmdPlrRepair.Repair(scene);
-        env.ApplyNow();EditorUtility.SetDirty(renderer);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();
+        env.ApplyNow();EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();
         Debug.Log("MMD_REMAINING_ART "+name);
-    }
-    static void Reflection(MeshRenderer floor,UniversalRendererData renderer,float strength,float y)
-    {
-        var mat=floor.sharedMaterial;
-        HoMmdEnvironmentSurface.SelectLegacyPlanarShader(mat);
-        var f=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
-        if(f==null){f=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();f.name="Ho 地面反射";AssetDatabase.AddObjectToAsset(f,renderer);renderer.rendererFeatures.Add(f);f.Create();}
-        f.SetActive(true);f.FeatureSettings.compositeEnabled=false;f.FeatureSettings.maxSurfacesPerCamera=8;EditorUtility.SetDirty(f);
-        var surface=HoMmdPlrRepair.ActiveLegacySurfaces(floor.gameObject.scene).FirstOrDefault(x=>HoMmdPlrRepair.LegacyRenderer(x)==floor)
-            ?? floor.GetComponent<HoPlanarReflectionSurface>() ?? floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
-        var anchor=floor.transform.Find("地面反射平面");if(anchor==null){anchor=new GameObject("地面反射平面").transform;anchor.SetParent(floor.transform,false);}
-        anchor.position=new Vector3(floor.bounds.center.x,y,floor.bounds.center.z);anchor.rotation=Quaternion.identity;
-        var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=1024;so.FindProperty("reflectSceneView").boolValue=true;
-        so.FindProperty("planeTransform").objectReferenceValue=anchor;so.ApplyModifiedPropertiesWithoutUndo();
-        F(mat,"_UseReflection",1);F(mat,"_UsePlanarReflection",1);F(mat,"_PlanarReflectionStrength",strength);
-        F(mat,"_Smoothness",.78f);F(mat,"_ApplySpecular",0);F(mat,"_ApplyReflection",0);EditorUtility.SetDirty(mat);
     }
     static void HdrSky(Spec spec,HoMmdStageEnvironment env,string folder)
     {

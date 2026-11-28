@@ -22,12 +22,11 @@ using lilToon.URP.Extensions.RTGI;
 using lilToon.URP.Extensions.RTShadow;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.Shadows;
-using lilToon.URP.Extensions.PlanarReflection;
 
 public static class HoMmdStageAudit
 {
     [Serializable]sealed class Audit
-    {public string stage,scene,pipeline,renderer,profile,giMode;public int meshes,triangles,materials,lights,enabledLights,regions,modelShadowCasters,modelRenderers,lowFillPoints,exteriorLights,advancedImageLayers,advancedScreenLayers,reflectionResolution,ssgiFeatures,ssgiFeatureAssets,ssgiVolumes,aoArtMaterials,aoEligibleMaterials,plrSurfaces,plrProbes,plrProbeReceivers,reviewCameras;public string[] features,externalStageReferences,missingShaders;public bool hasCamera,postProcessing,skySphere,depthOfField,cinematicBars,centeredLogo,logoContrast,exteriorLayerIsolation,centerPostLighting,hasObjectBuffer,hasAttributeComposite,plrHasAttributeComposite,plrSourceBeforeGeometryBuffer,plrReceiversHaveIdentity,plrSceneView,plrLegacyFeatureRequired,sharedRenderAssets,canonicalFeatureOrder,disabledFeaturesPresent;}
+    {public string stage,scene,pipeline,renderer,profile,giMode;public int meshes,triangles,materials,lights,enabledLights,regions,modelShadowCasters,modelRenderers,lowFillPoints,exteriorLights,advancedImageLayers,advancedScreenLayers,reflectionResolution,ssgiFeatures,ssgiFeatureAssets,ssgiVolumes,aoArtMaterials,aoEligibleMaterials,plrProbes,plrProbeReceivers,reviewCameras;public string[] features,externalStageReferences,missingShaders;public bool hasCamera,postProcessing,skySphere,depthOfField,cinematicBars,centeredLogo,logoContrast,exteriorLayerIsolation,centerPostLighting,hasObjectBuffer,hasAttributeComposite,plrSceneView,sharedRenderAssets,canonicalFeatureOrder,disabledFeaturesPresent;}
     [Serializable]sealed class Report{public string date;public Audit[] stages;public string[] errors;}
     public static void RunBatch()
     {
@@ -79,18 +78,13 @@ public static class HoMmdStageAudit
                 bool rtgiSkyExcluded=rtgiExcluded!=null&&rtgiExcluded.Length==1&&rtgiExcluded[0]!=null&&rtgiExcluded[0].shader!=null&&rtgiExcluded[0].shader.name=="Ho/MMD/Stage/Sky Sphere";
                 var objectBuffer=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.ObjectBuffer.HoObjectBufferRendererFeature>().FirstOrDefault(x=>x.isActive);
                 var attribute=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.AttributeComposite.HoAttributeCompositeRendererFeature>().FirstOrDefault(x=>x.isActive);
-                var plrFeature=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault(x=>x.isActive);
                 var ssgiAssets=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(renderer)).OfType<ScriptableRendererFeature>().Where(x=>x.GetType().Name=="HoSSGIRendererFeature").ToArray();
                 int ssgiFeatureAssets=ssgiAssets.Length;int ssgiFeatures=ssgiAssets.Count(x=>x.isActive);
                 int ssgiVolumes=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(profile)).Count(x=>x!=null&&x.GetType().Name=="HoSSGIVolume");
                 var advanced=File.Exists(folder+"/Rendering/进阶效果.json");
                 int reflectionResolution=0;
-                var plrSurfaces=HoMmdPlrRepair.ActiveLegacySurfaces(scene).ToArray();
-                var plrProbes=HoMmdPlrRepair.Probes(scene)
-                    .Where(x=>x.isActiveAndEnabled&&HoMmdPlrRepair.ProbeReceivers(x).Any()).ToArray();
-                foreach(var surface in plrSurfaces)
-                    reflectionResolution=new SerializedObject(surface).FindProperty("resolution").intValue;
-                if(plrSurfaces.Length==0&&plrProbes.Length>0)
+                var plrProbes=HoMmdPlanarProbeBindings.Probes(scene).Where(x=>x.isActiveAndEnabled).ToArray();
+                if(plrProbes.Length>0)
                     reflectionResolution=plrProbes.Max(x=>new SerializedObject(x).FindProperty("captureSettings.resolution").intValue);
                 var eligible=roots.SelectMany(x=>x.GetComponentsInChildren<Transform>()).Where(x=>x.name=="01 场景模型")
                     .SelectMany(x=>x.GetComponentsInChildren<MeshRenderer>()).Select(x=>x.sharedMaterial).Where(x=>x!=null).Distinct().ToArray();
@@ -107,16 +101,13 @@ public static class HoMmdStageAudit
                     reviewCameras=roots.SelectMany(x=>x.GetComponentsInChildren<Camera>()).Count(),
                     centerPostLighting=screen.layers.value.Any(x=>x.enabled&&x.effect==ScreenProcessEffect.PostLighting)||image.layers.value.Any(x=>x.enabled&&x.effect==ImageProcessEffect.CenterColorCorrection),
                     hasObjectBuffer=objectBuffer!=null,hasAttributeComposite=attribute!=null,
-                    plrHasAttributeComposite=plrFeature!=null&&attribute!=null,plrLegacyFeatureRequired=plrSurfaces.Length>0,
-                    plrSourceBeforeGeometryBuffer=plrFeature!=null&&renderer.rendererFeatures.IndexOf(plrFeature)<renderer.rendererFeatures.IndexOf(renderer.rendererFeatures.OfType<lilToon.URP.Extensions.GeometryBuffer.HoGeometryBufferRendererFeature>().FirstOrDefault()),
-                    plrReceiversHaveIdentity=HoMmdPlrRepair.HaveIdentities(scene),
-                    plrSceneView=plrSurfaces.Cast<Behaviour>().Concat(plrProbes)
+                    plrSceneView=plrProbes
                         .Any(x=>new SerializedObject(x).FindProperty("reflectSceneView").boolValue),
                     lowFillPoints=lowPoints,exteriorLights=exterior.Length,exteriorLayerIsolation=layerIsolation,
                     giMode=rtgi!=null?"RTGI":"Off",advancedImageLayers=image.layers.value.Count(x=>x.name.StartsWith("进阶 · ")),
                     ssgiFeatures=ssgiFeatures,ssgiFeatureAssets=ssgiFeatureAssets,ssgiVolumes=ssgiVolumes,
-                    aoEligibleMaterials=eligible.Length,aoArtMaterials=eligible.Count(x=>x.HasProperty("_AOSource")&&x.GetFloat("_AOSource")>=2f&&x.GetFloat("_AOContrast")>=1.5f),plrSurfaces=plrSurfaces.Length,
-                    plrProbes=plrProbes.Length,plrProbeReceivers=plrProbes.Sum(x=>HoMmdPlrRepair.ProbeReceivers(x).Count()),
+                    aoEligibleMaterials=eligible.Length,aoArtMaterials=eligible.Count(x=>x.HasProperty("_AOSource")&&x.GetFloat("_AOSource")>=2f&&x.GetFloat("_AOContrast")>=1.5f),
+                    plrProbes=plrProbes.Length,plrProbeReceivers=plrProbes.Sum(x=>HoMmdPlanarProbeBindings.Receivers(x).Count()),
                     advancedScreenLayers=screen.layers.value.Count(x=>x.name.StartsWith("进阶 · ")),reflectionResolution=reflectionResolution,
                     hasCamera=camera!=null,postProcessing=camera!=null&&camera.GetUniversalAdditionalCameraData().renderPostProcessing,
                     features=renderer.rendererFeatures.Where(x=>x.isActive).Select(x=>x.GetType().Name).ToArray(),
@@ -133,19 +124,20 @@ public static class HoMmdStageAudit
                 if(unified!=null&&(!env.pipeline.supportsMainLightShadows||!env.pipeline.supportsAdditionalLightShadows||
                     env.pipeline.additionalLightsRenderingMode!=LightRenderingMode.PerPixel))
                     errors.Add(recipe.name+": native main and per-pixel additional shadows must be enabled");
-                if(audit.aoArtMaterials!=audit.aoEligibleMaterials||audit.plrSurfaces+audit.plrProbes<1)
-                    errors.Add(recipe.name+": AO art / all-floor PLR audit failed");
+                if(audit.aoArtMaterials!=audit.aoEligibleMaterials)
+                    errors.Add(recipe.name+": AO art audit failed");
+                if(plrProbes.Any(x=>!HoMmdPlanarProbeBindings.Receivers(x).Any()))
+                    errors.Add(recipe.name+": an enabled planar probe has no explicit receiver");
                 if(File.Exists(folder+"/Rendering/细节灯光.json")&&(audit.reviewCameras!=3||audit.centerPostLighting))
                     errors.Add(recipe.name+": three cameras / world-space lighting audit failed");
-                if(!audit.hasObjectBuffer||!audit.hasAttributeComposite||!audit.plrSceneView||
-                    (audit.plrLegacyFeatureRequired&&(!audit.plrSourceBeforeGeometryBuffer||!audit.plrReceiversHaveIdentity)))
-                    errors.Add(recipe.name+": OB/SB/AC/PLR dependency or SceneView reflection audit failed");
+                if(!audit.hasObjectBuffer||!audit.hasAttributeComposite)
+                    errors.Add(recipe.name+": ObjectBuffer / AttributeComposite dependency audit failed");
                 if(!audit.canonicalFeatureOrder)
                     errors.Add(recipe.name+": Ho Shadows Renderer feature order audit failed");
                 if(advanced)
                 {
-                    if(rtgi==null||ssgiFeatures!=0||ssgiVolumes!=0||audit.advancedImageLayers<2||
-                        (audit.plrLegacyFeatureRequired&&reflectionResolution>0&&reflectionResolution!=1024))errors.Add(recipe.name+": advanced feature / look audit failed");
+                    if(rtgi==null||ssgiFeatures!=0||ssgiVolumes!=0||audit.advancedImageLayers<2)
+                        errors.Add(recipe.name+": advanced feature / look audit failed");
                     if(rtgi!=null)
                     {
                         var host=renderer.rendererFeatures.OfType<HoRTRendererFeature>().SingleOrDefault(x=>x.isActive);

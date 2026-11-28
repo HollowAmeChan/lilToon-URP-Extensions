@@ -49,16 +49,6 @@ public static class HoMmdMaterialLighting
                         restore.Add(() => image.UseVolumes = previous);
                         imageProcess = true;
                     }
-                    else if (feature is lilToon.URP.Extensions.PlanarReflection.HoPlanarReflectionRendererFeature reflection)
-                    {
-                        bool previousActive = reflection.isActive;
-                        reflection.SetActive(false);
-                        restore.Add(() => reflection.SetActive(previousActive));
-                        bool previous = reflection.FeatureSettings.enabled;
-                        reflection.FeatureSettings.enabled = false;
-                        restore.Add(() => reflection.FeatureSettings.enabled = previous);
-                        planarReflection = true;
-                    }
                     else if (feature is lilToon.URP.Extensions.RTGI.HoRTGIRendererFeature gi)
                     {
                         bool previous = gi.Settings.enabled;
@@ -73,6 +63,13 @@ public static class HoMmdMaterialLighting
                         restore.Add(() => volumeLightFeature.FeatureSettings.enabled = previous);
                         volumeLight = true;
                     }
+                }
+                foreach (var probe in HoMmdPlanarProbeBindings.Probes(camera.gameObject.scene))
+                {
+                    if (!probe.isActiveAndEnabled) continue;
+                    probe.enabled = false;
+                    restore.Add(() => { if (probe != null) probe.enabled = true; });
+                    planarReflection = true;
                 }
                 if (!imageProcess || !planarReflection || !rtgi || !volumeLight)
                     throw new InvalidOperationException(
@@ -174,7 +171,6 @@ public static class HoMmdMaterialLighting
                                             clone.SetFloat("_HoAdditionalLightShadowStrength", 0);
                                             if (headroom) clone.SetFloat("_LightMaxLimit", 32);
                                             SetIfSupported(clone, "_UseReflection", 0);
-                                            SetIfSupported(clone, "_UsePlanarReflection", 0);
                                         }
                                     }
                                 }
