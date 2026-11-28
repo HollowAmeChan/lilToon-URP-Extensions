@@ -27,7 +27,7 @@ Volume 覆盖解析到逐相机运行时副本，不回写 Feature 序列化的�
 Volume 的“启用”勾选 Override、值设为关闭时，不安排 GTAO 计算或可写 AO 发布；默认实时项为白色无遮挡，`_HoAOAvailable=0`，该相机的旧时间历史失效。开始 / 结束的中性绑定同时写入 CPU 状态与渲染上下文命令流，避免 RenderGraph 结束时将纹理解绑成黑色后仍留下“有效”标记。它复用系统白纹理，不分配全分辨率回退 RT。回归与读回口径见 [Volume 关闭回归](../Tests~/GTAO/VolumeDisable/README.md)。
 
 - `_HoAOTexture` 存储 0～1 的可见度，1 表示无遮挡。材质在「表面定义 → AO」选择关闭、烘焙、实时或混合，并设置实时权重、调整和遮罩。阴影和 AO 压暗各自控制对这份 AO 的响应。
-- PLR 的 Reflection 相机没有独立 GTAO；捕获时实时 AO 使用中性值，退出后恢复外层相机的 AO，避免套用主视图的屏幕空间结果。原因与支持边界见 [PLR 相机隔离](PlanarReflection.md#gtao-相机隔离)。
+- PLR 的 Reflection 相机没有独立 GTAO；捕获时实时 AO 使用中性值，退出后恢复外层相机的 AO，避免套用主视图的屏幕空间结果。原因与支持边界见 [PLR 相机隔离](PlanarReflection.md#调试)。
 - **必须显式单采样**：`msaaSamples = None`、`bindTextureMS = false`、`filterMode = Bilinear`——发布给材质的全局纹理**不能继承相机颜色的 MSAA 描述**（4x + bindTextureMS 会让正经 `Texture2D` 采样的材质读未定义行为）。
 - **公共输出极性**：中间缓冲存“AO 量”（1−visibility），最终输出存“visibility 乘数”（1 = 无 AO）。fragment 版必须沿用这个极性约定。
 - `aointent`（意图模式）：**未做**（契约占位保留）。

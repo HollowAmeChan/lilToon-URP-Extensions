@@ -23,7 +23,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [SerializeField] private SurfaceParameters surface = new SurfaceParameters();
         [SerializeField] private ReflectionParameters reflection = new ReflectionParameters();
         [SerializeField, HideInInspector] private Material synchronizedMaterial;
-        [SerializeField, HideInInspector] private bool importedReflectionParameters;
 
         [NonSerialized] private MaterialPropertyBlock properties;
         [NonSerialized] private List<Material> sourceMaterials;
@@ -112,14 +111,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
             surface ??= new SurfaceParameters();
             reflection ??= new ReflectionParameters();
             surface.ReadFromEnvironment(material);
-            if (!importedReflectionParameters)
-            {
-                reflection = new ReflectionParameters();
-                if (material.HasProperty("_PlanarReflectionStrength"))
-                    reflection.ReadFromEnvironment(material);
-                importedReflectionParameters = true;
-            }
-
             synchronizedMaterial = material;
         }
 
@@ -326,17 +317,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
             public float fadeStart;
             public float fadeEnd;
             public bool flipY;
-
-            public void ReadFromEnvironment(Material material)
-            {
-                strength = material.GetFloat("_PlanarReflectionStrength");
-                tint = material.GetVector("_PlanarReflectionTint");
-                minimumSmoothness = material.GetFloat("_PlanarReflectionMinSmoothness");
-                edgeFade = material.GetFloat("_PlanarReflectionEdgeFade");
-                fadeStart = material.GetFloat("_PlanarReflectionFadeStart");
-                fadeEnd = material.GetFloat("_PlanarReflectionFadeEnd");
-                flipY = material.GetFloat("_PlanarReflectionFlipY") > 0.5f;
-            }
 
             public void Apply(MaterialPropertyBlock block)
             {

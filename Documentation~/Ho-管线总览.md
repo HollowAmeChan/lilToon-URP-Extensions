@@ -112,15 +112,9 @@
 | **SSGI 在角色特化之前** | 角色特化不能成为 SSGI 的输入；GI 要用角色相关的排除只能走 `gisexclude` |
 | **GB 在 OB 之前** | 这是执行顺序事实，不代表 OB 读 GB；三轴仍互不读取 |
 
-**反射相关偏序**（细节见 `ReflectionPipelineDesign.md` 与 `PlanarReflection.md`）：
+**反射相关偏序**
 
-```text
-PLR source → {OB, SB} → AC → opaque ForwardLit → SSR → OIT → PLR 透明/特殊 resolve
-```
-
-Probe/Sky 是 source miss 时的材质 fallback，不另占 fullscreen pass。`_UseReflection = 0` 时所有 reflection
-strength 归零，`_UsePlanarReflection` 只能在总开关打开时生效；`roughness = perceptualRoughness²`，
-`F0 = lerp(reflectance, saturate(baseColor), metallic)`。
+相机开始回调安排镜像源。随后进行主相机表面渲染、不透明探针叠加、透明材质内的探针取样与透明合成。透明接收按自身队列参与混合。探针接收绑定和环境反射材质分别提供输入。 [Ho 平面反射探针](PlanarReflection.md)
 
 ### 2.1 推荐 Renderer Feature 列表
 
@@ -133,7 +127,6 @@ strength 归零，`_UsePlanarReflection` 只能在总开关打开时生效；`ro
 | 3 | Ho-CharacterShadow | `BeforeRenderingShadows` | 局部栅格 Cast 在 Forward 接收前完成 |
 | 4 | Ho-ShadowCast | `BeforeRenderingPrePasses`，实际限制为不早于该事件 | 附加灯 atlas 在材质和 OIT 消费前完成 |
 | 5 | Ho-Atmosphere | 环境产品 `AfterRenderingPrePasses` | 天空 HDR / 太阳参数供后续 RTDI / RTGI / VolumeLight；具体合成按该模块的 pass |
-| 6 | Ho-PlanarReflection | source 在相机开始回调更新；可选特殊 resolve 默认 `BeforeRenderingPostProcessing` | source 在主相机材质消费前完成；特殊 resolve 在 OIT composite 后，不能把列表早放误当所有 pass 都早执行 |
 | 7 | Ho-GeometryBuffer | `BeforeRenderingOpaques` | 为 SB 关联检查、RT 主表面和 AC 等生产几何输入 |
 | 8 | Ho-ObjectBuffer | `BeforeRenderingOpaques` | 身份与覆盖先于 SB Scalar V1 关联和 AC；并不因此使普通 SB 数值面依赖 OB 纹理 |
 | 9 | Ho-SurfaceBuffer | `BeforeRenderingOpaques` | 为 RTShadow / RTDI / RTGI 和 AC 提供表面、深度与 owner；RT 当前要求与 GB 同分辨率、单采样 |
@@ -253,7 +246,6 @@ v0.1 的脚印表只写了"管线决定 / 材质轻量参数"，**没写这些�
 | 3 | Ho-SurfaceBuffer | ✅ 表面轴（五张数值图 + owner + 语义 lane；单采样） |
 | 4 | Ho-AttributeComposite | ✅ 语义遮罩与合成属性的唯一逻辑入口（Selection 池 + typed 查询门面 + runtime catalog） |
 | 5 | Ho-GTAO | ✅ 自研 AO（原 HTrace AO 占位已替换） |
-| 6 | Ho-PlanarReflection | ✅ PLR source；opaque ForwardLit 消费，特殊 composite 默认关闭 |
 | 7 | Ho-WeightedOIT | ✅ |
 | 8 | Ho-ShadowCast | ✅ 附加灯 cast 组（自带 PCSS，默认开；专用 cast 组只规划） |
 | 9 | Ho-SubsurfaceScattering | ✅ |

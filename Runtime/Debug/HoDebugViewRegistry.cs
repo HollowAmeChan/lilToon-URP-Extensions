@@ -7,7 +7,6 @@ using lilToon.URP.Extensions.SSGI;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ImageProcess;
 using lilToon.URP.Extensions.ObjectBuffer;
-using lilToon.URP.Extensions.PlanarReflection;
 using lilToon.URP.Extensions.ScreenProcess;
 using lilToon.URP.Extensions.SubsurfaceScattering;
 using lilToon.URP.Extensions.SurfaceBuffer;
@@ -27,7 +26,6 @@ namespace lilToon.URP.Extensions.Debugging
                 AddRange(views, HoObjectBufferDebugViewInfo.Views);
                 AddRange(views, HoGeometryBufferDebugViewInfo.Views);
                 AddRange(views, HoSubsurfaceScatteringDebugViewInfo.Views);
-                AddRange(views, HoPlanarReflectionDebugViewInfo.Views);
                 AddRange(views, HoSurfaceBufferDebugViewInfo.Views);
                 AddRange(views, HoSSGIDebugViewInfo.Views);
                 AddRange(views, HoGTAODebugViewInfo.Views);

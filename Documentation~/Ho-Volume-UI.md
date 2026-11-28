@@ -11,7 +11,7 @@ Ho Atmosphere                 Ho AttributeComposite
 Ho CharacterShadow            Ho CharacterSpecialization
 Ho DebugHUD                   Ho GeometryData
 Ho GTAO                       Ho ImageProcess
-Ho ObjectBuffer               Ho PlanarReflection
+Ho ObjectBuffer
 Ho RT                         Ho RTDI
 Ho RTGI                       Ho RTShadow
 Ho ScreenProcess              Ho SSGI

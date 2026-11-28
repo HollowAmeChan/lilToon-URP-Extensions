@@ -8,7 +8,7 @@ PLR 用 `UniversalRenderPipeline.RenderSingleCamera` 捕获 Reflection 相机。
 
 ## 夹具范围
 
-`PLRAOValidation.cs` 创建临时 URP 管线、相机、方块和平面，调用**生产 PLR 捕获路径**，读取生产反射 RT 的像素。`AOConsumer.shader` 按 lilToon 的公共实时 AO 契约读取全局纹理，是简单的契约消费者，不是完整 lilToon 材质。
+`PLRAOValidation.cs` 创建临时 URP 管线、相机、方块和平面，配置实际场景探针和接收绑定，调用生产 PLR 捕获路径并读回反射 RT。`AOConsumer.shader` 按 lilToon 的公共实时 AO 契约读取全局纹理，是简单的契约消费者，不是完整 lilToon 材质。
 
 - 在外层相机注入黑色、0.25 灰色、白色 AO，分别开关 oblique 裁剪，共 6 个捕获用例。
 - 修复前应逐项复现反射峰值 0 / 0.25 / 1；修复后均应为 1。
@@ -20,7 +20,7 @@ PLR 用 `UniversalRenderPipeline.RenderSingleCamera` 捕获 Reflection 相机。
 
 ## 2026-11-25 结果
 
-Unity 6000.3.15f1，URP 17.3.0：
+以下是旧捕获入口修复时的历史结果。当前夹具使用探针入口和同一套捕获代码。
 
 | 版本 | API | 反射峰值（外层 AO 为 0 / 0.25 / 1） | 检查 |
 | --- | --- | --- | --- |
@@ -43,4 +43,4 @@ unity run $project --editor-path 'C:/Program Files/Unity/Hub/Editor/6000.3.15f1/
 
 换成 `-force-d3d11` 检查另一图形 API。`-hoCsPerf` 仅用来阻止该既有隔离工程的旧编译检查入口提前退出，不是测试逻辑的依赖。图片输出在隔离项目的 `TestResults/HoPLRAOValidation/<API>`；不写入每次启动会被 Unity 清理的 `Temp` 目录。
 
-若要复现修复前结果，只在隔离工程中用 `995742bb` 的 `HoPlanarReflectionSurface.cs` 替换修复版，并额外传入 `-plrAOBaseline`；其余夹具保持一致。不要用基线模式验收修复版本，因为基线明确要求反射继承错误的 AO。
+历史基线的夹具和旧捕获代码可从当时的提交检出。当前夹具只验收探针入口的中性捕获和主相机状态恢复。

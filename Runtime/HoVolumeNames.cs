@@ -13,7 +13,6 @@ namespace lilToon.URP.Extensions
         public const string GTAO = "Ho GTAO";
         public const string ImageProcess = "Ho ImageProcess";
         public const string ObjectBuffer = "Ho ObjectBuffer";
-        public const string PlanarReflection = "Ho PlanarReflection";
         public const string RT = "Ho RT";
         public const string RTDI = "Ho RTDI";
         public const string RTGI = "Ho RTGI";

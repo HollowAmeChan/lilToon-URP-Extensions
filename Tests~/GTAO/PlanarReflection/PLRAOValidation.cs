@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using lilToon.URP.Extensions.GTAO;
 using lilToon.URP.Extensions.PlanarReflection;
 using UnityEditor;
@@ -15,14 +14,13 @@ public static class PLRAOValidation
 {
     static readonly List<Object> owned=new();
     static Camera camera;
-    static HoPlanarReflectionSurface surface;
+    static HoPlanarReflectionProbe probe;
     static HoGTAORendererFeature gtao;
     static Texture seed;
     static float available=1;
     static bool publish;
     static RenderTexture target;
     static int checks;
-    static readonly BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
     static string Output=>Path.GetFullPath(Path.Combine(Application.dataPath,"../TestResults/HoPLRAOValidation",SystemInfo.graphicsDeviceType.ToString()));
     public static void Run()
     {
@@ -42,17 +40,14 @@ public static class PLRAOValidation
             gtao.Settings.enabled=false;
             renderer.rendererFeatures.Add(gtao);
             RenderPipelineManager.beginCameraRendering+=Seed;
-            var plr=Keep(ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>());
-            plr.Create();
-            renderer.rendererFeatures.Add(plr);
             var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));
             pipeline.msaaSampleCount=1;pipeline.supportsHDR=true;
             GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
             camera=Keep(new GameObject("PLR source camera")).AddComponent<Camera>();camera.enabled=false;
-            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.black;camera.aspect=1f;
             camera.transform.position=new Vector3(0,2,-5);camera.transform.LookAt(new Vector3(0,1,0));
             camera.GetUniversalAdditionalCameraData().renderPostProcessing=false;
-            target=Keep(new RenderTexture(128,128,24,RenderTextureFormat.ARGBHalf));target.Create();
+            target=Keep(new RenderTexture(128,128,24,RenderTextureFormat.ARGBHalf));target.Create();camera.targetTexture=target;
             var actor=Keep(GameObject.CreatePrimitive(PrimitiveType.Cube));actor.name="AO consumer";
             actor.transform.position=new Vector3(0,1.1f,0);
             actor.GetComponent<Renderer>().sharedMaterial=Keep(new Material(Shader.Find("Hidden/Ho-Validation/PLRAOConsumer")));
@@ -61,30 +56,49 @@ public static class PLRAOValidation
             var floorMaterial=Keep(new Material(Shader.Find("Universal Render Pipeline/Unlit")));
             floorMaterial.SetColor("_BaseColor",Color.black);
             floor.GetComponent<Renderer>().sharedMaterial=floorMaterial;
-            surface=floor.AddComponent<HoPlanarReflectionSurface>();
-            Set("resolution",128);
-            bool baseline=Environment.CommandLine.Contains("-plrAOBaseline");
+            var probeObject=Keep(new GameObject("Authored planar probe"));
+            probeObject.SetActive(false);
+            probe=probeObject.AddComponent<HoPlanarReflectionProbe>();
+            using(var settings=new SerializedObject(probe))
+            {
+                settings.FindProperty("captureSettings.resolution").intValue=128;
+                var receivers=settings.FindProperty("receivers");
+                receivers.arraySize=1;
+                var receiver=receivers.GetArrayElementAtIndex(0);
+                receiver.FindPropertyRelative("targetRenderer").objectReferenceValue=floor.GetComponent<MeshRenderer>();
+                receiver.FindPropertyRelative("surface.environmentWeight").floatValue=1f;
+                receiver.FindPropertyRelative("reflection.strength").floatValue=.0001f;
+                receiver.FindPropertyRelative("reflection.tint").colorValue=Color.white;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            probeObject.SetActive(true);
             seed=Solid(1);Render(); // Complete renderer creation before injecting a previous camera's AO.
             foreach(bool oblique in new[]{false,true})
             foreach(float value in new[]{0f,.25f,1f})
             {
-                Set("useObliqueClipPlane",oblique);seed=Solid(value);publish=false;
+                using(var settings=new SerializedObject(probe))
+                {
+                    settings.FindProperty("captureSettings.useObliqueClipPlane").boolValue=oblique;
+                    settings.ApplyModifiedPropertiesWithoutUndo();
+                }
+                seed=Solid(value);
+                publish=false;
                 Render();
-                var reflection=(RenderTexture)typeof(HoPlanarReflectionSurface).GetField("reflectionCameraTexture",Private).GetValue(surface);
-                Require(reflection!=null,"Production PLR did not capture a reflection.");
+                HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera,out var stats);
+                Require(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera,probe,out var reflection),
+                    $"Production PLR did not supply a source. Candidates={stats.Candidates}, selected={stats.Selected}, captures={stats.CapturesThisFrame}, draws={stats.ReceiverDraws}.");
                 float peak=Peak(reflection);
                 float main=Peak(target);
-                Debug.Log($"PLR_AO_CASE baseline={baseline} oblique={oblique} seed={value} reflectedPeak={peak:R} sourcePeak={main:R}");
-                if(baseline) Require(Mathf.Abs(peak-value)<.03f,"Baseline no longer reproduces inherited AO.");
-                else Require(peak>.9f,"Reflection sampled another camera's AO.");
+                Debug.Log($"PLR_AO_CASE oblique={oblique} seed={value} reflectedPeak={peak:R} sourcePeak={main:R}");
+                Require(peak>.9f,"Reflection sampled another camera's AO.");
                 if(value<1) Require(Mathf.Abs(main-value)<.03f,"Reflection did not restore parent AO state.");
-                Save(reflection,$"{(baseline?"before":"after")}-oblique-{oblique}-seed-{value}.png");
+                Save(reflection,$"probe-oblique-{oblique}-seed-{value}.png");
             }
             available=0;seed=Solid(0);Render();
             Require(Peak(target)>.9f,"Unavailable parent AO did not retain its neutral fallback.");
             available=1;publish=true;Render();
             Require(Peak(target)>.9f,"Main camera publish-only AO no longer reaches opaque materials.");
-            Debug.Log($"PLR_AO_VALIDATION_{(baseline?"BASELINE":"PASSED")} api={SystemInfo.graphicsDeviceType} checks={checks}");
+            Debug.Log($"PLR_AO_VALIDATION_PASSED api={SystemInfo.graphicsDeviceType} checks={checks}");
         }
         catch(Exception error){Debug.LogException(error);EditorApplication.Exit(1);return;}
         finally
@@ -109,7 +123,13 @@ public static class PLRAOValidation
         CommandBufferPool.Release(command);
         gtao.Settings.enabled=publish;gtao.Settings.publishAOTextureOnly=publish;
     }
-    static void Render()=>RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest {destination=target});
+    static void Render()
+    {
+        // Each case starts with an empty camera cache and captures from its own AO input.
+        probe.enabled=false;
+        probe.enabled=true;
+        RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest {destination=target});
+    }
     static Texture Solid(float v){var t=Keep(new Texture2D(1,1,TextureFormat.RGBAFloat,false,true));t.SetPixel(0,0,new Color(v,v,v,1));t.Apply();return t;}
     static Texture2D Read(RenderTexture texture)
     {
@@ -120,6 +140,5 @@ public static class PLRAOValidation
     static float Peak(RenderTexture texture){var image=Read(texture);float max=0;foreach(var c in image.GetPixels())max=Mathf.Max(max,c.r);Object.DestroyImmediate(image);return max;}
     static void Save(RenderTexture texture,string name){Directory.CreateDirectory(Output);var image=Read(texture);File.WriteAllBytes(Path.Combine(Output,name),image.EncodeToPNG());Object.DestroyImmediate(image);}
     static T Keep<T>(T value)where T:Object{owned.Add(value);return value;}
-    static void Set(string name,object value)=>typeof(HoPlanarReflectionSurface).GetField(name,Private).SetValue(surface,value);
     static void Require(bool condition,string message){checks++;if(!condition)throw new InvalidOperationException(message);}
 }

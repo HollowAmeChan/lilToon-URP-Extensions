@@ -1,6 +1,6 @@
 # Ho PLR 探针重构执行计划
 
-立项日期 2026-11-29。P0 至 P2 已完成隔离验收。P3 已按保存机位重载验证并迁移 19 个生产场景。P4 已从普通 Cloth 和 Environment 移除旧材质取样，退役旧全屏合成。仍使用旧捕获的接收面进入独立兼容路径，按场景验收后继续转换。常用组件和迁移操作见 [PLR 使用说明](../PlanarReflection.md)。
+立项日期 2026-11-29。P0 至 P2 完成隔离验收。P3 迁移了 36 个生产场景和一份由 17 个场景共用的动画 Prefab，羽啾制作场景也切到探针。P4 移除普通材质的旧取样、旧全屏合成、旧组件和 Renderer Feature。透明水面走专用 Forward 探针接收。场景制作见 [PLR 使用说明](../PlanarReflection.md)。
 
 ## 1. 已确定的设计
 
@@ -86,7 +86,7 @@ BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Su
 - HDRP 组件注册给管线，管线按相机剔除和安排捕获。其探针容量和图集设置可作参考。Ho 的三个源和三次新捕获由相机调度器在捕获前落实。 [HDRP 反射设置](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.3/manual/HDRP-Asset.html#reflections)
 - 旧捕获重构复用了 [AO／PLR 对照](../../Tests~/GTAO/PlanarReflection/README.md) 与 [舞台反射回归](../../Tools~/MmdStages/PlrRegression-20261030.md) 的夹具。
 
-## 6. 生产切换和兼容范围
+## 6. 分批切换和阶段证据
 
 | 生产提交 | 范围 | 隔离验收 |
 | --- | --- | --- |
@@ -94,11 +94,30 @@ BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Su
 | **6108cb77** | 孔雀月令红墨、乐园·葡萄柚、乐园·西瓜霜、茉莉庭院、虫无阶梯、拟花十字之棺、丝苇楼梯 | 验证保存机位 HDR、重复关闭帧及窄补丁重载。虫无阶梯的踢面由几何法线衰减，踏面增量误差约 0.000055。茉莉庭院与丝苇楼梯以 D3D11 正常退出记录补足 D3D12 退出异常。 [验收清单](<D:/Temp/HoPLRBatchB-20261129/batch-b-ready.json>) |
 | **87e70d09** | 长门 NGT、Hiro 测试场景、云景千山水面 | 三场原始 HDR 源分别有 589,824 个像素与旧源逐值一致。重载后三场各捕获一次、绘制一次，旧捕获和 MPB 均为零。长门和 Hiro 共用的原地板材质未改。Hiro 重载用 D3D11，另一个测试平面已有的缺失 Shader 保持原样。 [验收清单](<D:/Temp/HoPLRP4Direct-20261129/NarrowPatches/direct-group-manifest.json>) |
 
-以上与首批四个场景合计停用 35 个旧 Surface。迁移场景保留原组件字段，可按生产提交回退。当前旧 Surface 统计以跟踪文件为准，启用值共有 38 处。其中 15 处来自退役 glTF 导入器，当前生产依赖下重载确认没有可解析的 Renderer／材质槽，包括 10 处恢复记录。羽啾正在制作的独立场景另有一个实际启用的旧接收，其地板沿用兼容 Shader。 [退役导入器核对](<D:/Temp/HoPLRResidualSlots-20261129/gltf-slot-audit.txt>)
+以上与首批四个场景合计停用 35 个旧 Surface。迁移场景保留原组件字段，可按生产提交回退。本批验收时的旧 Surface 统计以跟踪文件为准，启用值共有 38 处。其中 15 处来自退役 glTF 导入器，当前生产依赖下重载确认没有可解析的 Renderer／材质槽，包括 10 处恢复记录。羽啾制作中的独立场景当时仍有一个旧接收。该接收在最终批转为探针。 [退役导入器核对](<D:/Temp/HoPLRResidualSlots-20261129/gltf-slot-audit.txt>)
 
 - **普通 Environment** 由 HoShader 9294a45 切换，沿用原 Shader GUID。生产提前通过 2b415e70、959d8f0d、74fd2c3f 将仍启用或由 MPB 自动开启的真实接收绑定切入独立兼容 Shader，保留材质 GUID。普通 Forward 三个实测配置各减少一个纹理绑定，采样器数量保持。D3D11／D3D12 验证了 Cubemap、AO、透明 Forward、材质 MPB 和 Surface Buffer 读回。 [默认切换审计](<D:/Temp/HoPLRLegacyAssignments-20261129/default-activation-audit.json>) · [D3D11](<D:/Temp/HoPLREnvironmentP4-20261129/environment-planar-d3d11.log:585>) · [D3D12](<D:/Temp/HoPLREnvironmentP4-20261129/environment-planar-d3d12.log:558>)
 - **旧全屏合成** 由 Extensions 9b135e9f 退役。D3D11／D3D12 各测试 15 个组合，涵盖真实 Weighted OIT、预乘透明 Forward、旧标志设为开启的反证，以及旧反射颜色／覆盖调试。Weighted OIT 和透明 Forward 继续使用自己的积累、成像与覆盖。 [D3D11](<D:/Temp/HoPLROitRetirement-20261129/p4-d3d11-retired.log:592>) · [D3D12](<D:/Temp/HoPLROitRetirement-20261129/p4-d3d12-retired.log:634>)
 - **保留的透明与多镜面**。百鸟溯归水面仍由旧捕获提供纹理，兼容 Shader 的原始 HDR 与旧普通 Shader 逐像素一致，Forward／Ho GeometryBuffer 和原生子 Pass 的覆盖计数保持 83,451／0。秘月之泉保留两侧相互影响的旧源。兼容 Shader 保持两份捕获逐像素一致，新探针的单层测试会改变倒影。羽啾生产机位预切保留旧取样，在兼容 Shader 上最终 HDR 平均差约为 5.02×10⁻⁷，P95 为零。 [百鸟水面](<D:/Temp/HoPLRBirdsShaderBridge-20261129/split-vs-ordinary.json>) · [秘月之泉](<D:/Temp/HoPLRP4Next-20261129/OpaqueCompatibility/秘月之泉/same-opaque-legacy-routing.json>) · [羽啾](<D:/Temp/HoPLRFeatherPlaneCheck-20261129/feather-shader-parity.json>)
 - **制作入口**。Extensions 463317f8 与生产 54c758b3 将需要继续制作旧反射的入口接到兼容 Shader，并识别已有探针绑定。纯探针场景重复执行修理时不会补旧 Feature／Volume。迁移窗口验证了普通材质和兼容材质，生产制作工具验证兼容材质选择及 53 项路由断言。 [迁移窗口](<D:/Temp/HoPLRP3Migration-20261129/p4-environment-split-migration-retry.log:366>) · [生产制作工具](<D:/Temp/HoPLRFeatherP3Preview-20261129/p4-production-tool-routing-retry.log:791>)
 
-继续按保存机位迁移可独立提交的普通不透明接收。共享 Renderer 的旧捕获与 Volume 服务仍启用的兼容资产，包含旧摄影棚、动画舞台与透明水面。等实际接收改用探针、镜头通过对照后再移除对应旧生产入口。共享 Renderer 的引用和调试 ABI 在此期间保留。
+## 7. 最终切换
+
+用户确认一次性收口。生产资产全部转为探针，旧接收、捕获 Feature、Volume 和相应编辑器入口退役。没有实际网格的旧导入器占位和恢复记录只清理反射组件引用。
+
+| 提交 | 范围及实测 |
+| --- | --- |
+| **dac175af** | 圣诞万花镜、夜月蓝、古典机械剧场黑蓝白和花吐电気舞台。四个原始 HDR 源逐像素一致，稳定地板 P95 均小于 0.0005。 [重载清单](<D:/Temp/HoPLRP4Profiles-20261129/NarrowPatches/verified-profiles-manifest.json>) |
+| **caa4a730** | 百鸟溯归透明水面。生产材质槽与材质 GUID 沿用，原始 HDR 源逐像素一致，预乘排序和裁切计数 83,451／0 保持。新调度器在两台相机间保持独立源，恢复已有的逐槽 PropertyBlock。 [移除旧产物后的双相机实测](<D:/Temp/HoPLRFinal-20261129/Artifacts-Direct3D12-final-probe/birds-probe.json>) |
+| **3c162a46** | 秘月之泉、古典机械剧场。新捕获与旧单源隔离对照逐像素一致。秘月之泉水面改为单层倒影，原先多镜面互相混入的部分随切换移除。 [多探针对照](<D:/Temp/HoPLRP4Opaque-20261129/NarrowPatches/verified-group-manifest.json>) |
+| **3178e26e** | 乐园·墟实、月极蝶夜礼、芋泥咩咩、冷色古堂和月昔梅。保存的 Git 版本与作者工作区分别重载验证。冷色古堂在制作中新增的地毯接收仅保留在工作区。 [提交范围与双版本验收](<D:/Temp/HoPLRP4Dirty-20261129/IndexCandidates/index-transfer-manifest.json>) |
+| **09e90a35** | 羽啾地板使用普通 Environment。未跟踪的制作场景仅写入探针变化，继续留在作者工作区。保存机位一次捕获、一次接收，反射源逐像素一致。另一个拓宽到 30° 的测试机位在 TAA 下仍有局部取样差异。 [保存机位](<D:/Temp/HoPLRFeatherPlaneCheck-20261129/p4-feather-cutover-narrow-d3d12.log:430>) |
+| **396f021d** | 五个旧摄影棚。五个镜像源逐像素一致，保留 GTAO 后稳定地板平均误差约 0.00003～0.00018。 [摄影棚清单](<D:/Temp/HoPLRP4Studios-20261129/NarrowPatches/verified-studios-ao-manifest.json>) |
+| **19eb2c79** | 花吐电気动画共用 Prefab，17 个引用场景沿用原地址。两台保存相机视锥未包含地板，探针跳过捕获。临时露出地板后各一次捕获，原始 HDR 逐像素一致。 [两台模板相机验收](<D:/Temp/HoPLRAnimationPrefab-20261129/animation-prefab-parity.json>) |
+| **c59f5110** | 制作工具移除旧反射生产入口，保留探针绑定、调试计数及 HDR 源导出。生产工具在最终包上通过隔离 Unity 编译。 [编译日志](<D:/Temp/HoPLRFinal-20261129/production-tools-hard-cut-retry.log:5626>) |
+
+透明材质仅在专用 Shader 的原 Forward 绘制内采样。HoShader 7ed8c48 新增专用透明 Shader，122bfc8 移除旧别名与采样。普通 Lit 的变体和纹理绑定未因透明接入增加，专用透明变体增加一张探针纹理，复用原采样器。
+
+不透明接收叠加的队列序号为 2501，属于 URP 透明绘制阶段。Extensions bcb0b5e3 给 Ho GTAO 实际输出和白色发布路径登记透明读取依赖，保留原绘制顺序。实际摄影棚的 D3D11 和 D3D12 验收覆盖两种 AO 发布。最终探针的 AO 隔离另在 D3D11 和 D3D12 各过 18 项。 [D3D11 白色发布](<D:/Temp/HoPLRP4Studios-20261129/EvidenceD3D11White/NEMONEMO/verification.json>) · [D3D12 AO 隔离](<D:/Temp/HoPLRFinal-20261129/Temp~/ao-d3d12-final.log:413>)
+
+旧全屏调试随旧 Feature 退役。当前调试从探针 Inspector 按相机查看捕获、缓存、绑定和 HDR 源。Surface Buffer 的存储布局保持原有地址，探针从接收条目读取反射参数。

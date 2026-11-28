@@ -99,7 +99,7 @@ MRT 或 AC 关联协议。下文 R3 / R6 / R7 的 22 模板数量只描述当时
 | | `b` | `thickness` | | | SSS / 透射 |
 | | `a` | `meshNormalAvailable`：1 表示 Normal.BA 已写上述网格法线；旧/自定义 writer 未提供则为 0 | | | RT 读取端拒绝不完整布局 |
 | `Reflection` | `r` | `reflectance`（F0 的标量近似） | RGBA8 | 材质 | PLR / SSR / Probe |
-| | `g` | `plrStrength`（= `_PlanarReflectionStrength`，材质侧 0..1） | | | PLR |
+| | `g` | 保留 | | | |
 | | `ba` | 备用 | | | |
 | `Classification` | `r` | `sssProfileIdByte` | RGBA8 | 材质 | SSS（经 AC） |
 | | `g` | `curvature` | | | SSS |
@@ -121,7 +121,6 @@ MRT 或 AC 关联协议。下文 R3 / R6 / R7 的 22 模板数量只描述当时
 roughness = perceptualRoughness²
 F0        = lerp(reflectance, saturate(baseColor), metallic)
 _UseReflection = 0                → 所有 reflection strength 归零
-_UsePlanarReflection             → 只在总开关打开时生效
 ```
 
 ### 1.2 约束（冻结）
@@ -184,9 +183,6 @@ RenderGraph 直接借用 `HoSurfaceBufferRenderGraphResources.depthTexture`；�
 | SB 字段 | 材质侧名字 | 状态 |
 | --- | --- | --- |
 | 平滑度 / 金属度 | `_Smoothness` / `_Metallic`（及贴图） | 已有 |
-| 反射总开关 / 平面反射开关 | `_UseReflection` / `_UsePlanarReflection` | 已有 |
-| `Reflection.g` = `plrStrength` | `_PlanarReflectionStrength`（`Range(0,1)`，默认 1） | 已有 |
-| 反射其余调参 | `_PlanarReflectionMinSmoothness` / `EdgeFade` / `FadeStart` / `FadeEnd` / `Tint` / `FlipY` | 已有；**是材质轻量参数（shading 时用），不进 SB 通道** |
 | `Material.b` = `thickness` | `_SSSThicknessMap.r` 链 + `_HoSSSThicknessScale`；无贴图/非 SSS fallback 改为 `_HoSurfaceThickness`，不再读 `_HoMetadataBufferThickness` | `_HoSurfaceThickness` **新增** |
 | `Classification.r` = `sssProfileIdByte` | `_HoSSSProfileId` | 已有 |
 | `Classification.b` = `transmittanceHint` | `_HoSurfaceTransmittanceHint`；是否由 `_HoSSSTransmissionStrength/Radius` 派生作为 bridge 需单独记录 | **新增** |

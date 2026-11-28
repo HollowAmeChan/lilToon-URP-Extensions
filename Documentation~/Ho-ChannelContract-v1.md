@@ -97,7 +97,7 @@ debug:  <debug tile 名 / 直出分支>
 2. **motion**：转正占坑（RG → AOV `motion`）；先登记不实现。
 3. **编码**：`ao`/`aointent` = R8f(0..1)；`gi` = RGB hdr + `gi.gamma` R8f；`gisexclude` = 单 bit R8(1=排除)。
 4. **SurfaceColor**：producer 不钳制 RGB；需要 `[0,1]` 的消费者自行显式钳制。**A 不是 coverage**——覆盖率只有 OB/AC 一个来源。
-5. **ReflectionMaterial**：已从“MetadataBuffer Target5 迁移桥”完成迁移到 **SB `Material` / `Reflection`**；R/G/B 保持 perceptualRoughness / metallic / reflectance，A 同时服从 `_UseReflection` 与 `_UsePlanarReflection`。长期 `reflection` 字段仍按具名通道实现，不从通用 Custom0 猜参数。
+5. **ReflectionMaterial**：已从“MetadataBuffer Target5 迁移桥”完成迁移到 **SB `Material` / `Reflection`**；当前字段由 SB 表面布局定义。平面反射探针使用显式接收条目的反射配置。长期 `reflection` 字段仍按具名通道实现，不从通用 Custom0 猜参数。
 6. **emission**：所有发光材质（HDR 强度），选区在 AOV 端。
 7. **shadow 拆分**：`shadow.main`（URP 主光）+ `shadow.add0..N`（ShadowCast cast 组，N≤8，N 指组非灯；每组一张 atlas）；专用组（脸/远平面）只规划不占 AOV。
 
