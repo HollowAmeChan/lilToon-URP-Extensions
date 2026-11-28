@@ -192,6 +192,8 @@ public static class HoMmdStagePolish
                 SurfaceName(x.sharedMaterial)=="地砖"||SurfaceName(x.sharedMaterial).StartsWith("地板===")));
             if(floor!=null&&HoMmdPlrRepair.CanAuthorLegacy(scene,floor))
             {
+                var mat=floor.sharedMaterial;
+                HoMmdEnvironmentSurface.SelectLegacyPlanarShader(mat);
                 var feature=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
                 if(feature==null){feature=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();feature.name="Ho 平面反射";AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);feature.Create();}
                 feature.SetActive(true);feature.FeatureSettings.compositeEnabled=false;
@@ -199,7 +201,6 @@ public static class HoMmdStagePolish
                     ?? floor.GetComponent<HoPlanarReflectionSurface>() ?? floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
                 var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=512;so.FindProperty("reflectSceneView").boolValue=false;
                 so.ApplyModifiedPropertiesWithoutUndo();
-                var mat=floor.sharedMaterial;
                 F(mat,"_UseReflection",1);F(mat,"_ApplySpecular",0);F(mat,"_ApplySpecularFA",0);F(mat,"_ApplyReflection",0);
                 F(mat,"_UsePlanarReflection",1);F(mat,"_PlanarReflectionStrength",.85f);F(mat,"_Smoothness",.82f);F(mat,"_Reflectance",.08f);
                 EditorUtility.SetDirty(mat);EditorUtility.SetDirty(feature);EditorUtility.SetDirty(renderer);

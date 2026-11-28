@@ -179,6 +179,8 @@ public static class HoMmdStageRemaining
     }
     static void Reflection(MeshRenderer floor,UniversalRendererData renderer,float strength,float y)
     {
+        var mat=floor.sharedMaterial;
+        HoMmdEnvironmentSurface.SelectLegacyPlanarShader(mat);
         var f=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
         if(f==null){f=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();f.name="Ho 地面反射";AssetDatabase.AddObjectToAsset(f,renderer);renderer.rendererFeatures.Add(f);f.Create();}
         f.SetActive(true);f.FeatureSettings.compositeEnabled=false;f.FeatureSettings.maxSurfacesPerCamera=8;EditorUtility.SetDirty(f);
@@ -188,7 +190,7 @@ public static class HoMmdStageRemaining
         anchor.position=new Vector3(floor.bounds.center.x,y,floor.bounds.center.z);anchor.rotation=Quaternion.identity;
         var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=1024;so.FindProperty("reflectSceneView").boolValue=true;
         so.FindProperty("planeTransform").objectReferenceValue=anchor;so.ApplyModifiedPropertiesWithoutUndo();
-        var mat=floor.sharedMaterial;F(mat,"_UseReflection",1);F(mat,"_UsePlanarReflection",1);F(mat,"_PlanarReflectionStrength",strength);
+        F(mat,"_UseReflection",1);F(mat,"_UsePlanarReflection",1);F(mat,"_PlanarReflectionStrength",strength);
         F(mat,"_Smoothness",.78f);F(mat,"_ApplySpecular",0);F(mat,"_ApplyReflection",0);EditorUtility.SetDirty(mat);
     }
     static void HdrSky(Spec spec,HoMmdStageEnvironment env,string folder)

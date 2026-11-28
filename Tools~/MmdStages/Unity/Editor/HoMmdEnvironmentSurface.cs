@@ -4,6 +4,7 @@ using UnityEngine;
 internal static class HoMmdEnvironmentSurface
 {
     private const string EnvironmentShader = "Ho/Environment/URP/Lit";
+    private const string LegacyPlanarShader = "Hidden/Ho/Environment/URP/Legacy Planar Reflection";
     private const string EnvironmentMaterialUtility = "HoShader.EnvironmentURP.Editor.EnvironmentMaterialUtility, HoShader.EnvironmentURP.Editor";
     private const string EnvironmentEditor = "HoShader.EnvironmentURP.Editor.EnvironmentShaderGUI, HoShader.EnvironmentURP.Editor";
     private static readonly Lazy<Action<Material>> Sync = new(ResolveSynchronizer);
@@ -38,6 +39,23 @@ internal static class HoMmdEnvironmentSurface
     internal static bool IsEnvironment(Material material)
     {
         return material != null && material.GetTag("HoEnvironmentSurface", false) == "1";
+    }
+
+    internal static void SelectLegacyPlanarShader(Material material)
+    {
+        if (!IsEnvironment(material) || material.shader.name == LegacyPlanarShader)
+            return;
+
+        Shader compatibility = Shader.Find(LegacyPlanarShader);
+        if (compatibility == null)
+        {
+            if (material.HasProperty("_UsePlanarReflection"))
+                return;
+            throw new InvalidOperationException("旧平面反射接收需要 Environment 兼容 Shader。");
+        }
+
+        material.shader = compatibility;
+        Sync.Value(material);
     }
 
     internal static Material Create(string name, Color color, bool shadowOnly = false)
