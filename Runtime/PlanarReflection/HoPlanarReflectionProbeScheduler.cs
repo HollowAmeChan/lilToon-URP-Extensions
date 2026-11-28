@@ -10,8 +10,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
     {
         internal const int MaxProbesPerCamera = 3;
         private const int CameraCacheLifetime = 120;
-        private const float MaxCachedViewerShiftSquared = 4f;
-        private const float MinCachedViewerAlignment = 0.966f;
 
         private static readonly List<HoPlanarReflectionProbe> probes = new List<HoPlanarReflectionProbe>();
         private static readonly Dictionary<Camera, Viewer> viewers = new Dictionary<Camera, Viewer>();
@@ -80,8 +78,8 @@ namespace lilToon.URP.Extensions.PlanarReflection
             internal int frame = -1;
             internal Matrix4x4 matrix;
             internal Matrix4x4 projection;
-            internal Vector3 viewerPosition;
-            internal Vector3 viewerForward;
+            internal Matrix4x4 viewerMatrix;
+            internal float viewerAspect;
             internal Vector3 planePosition;
             internal Vector3 planeNormal;
             internal HoPlanarReflectionCaptureSettings settings;
@@ -96,11 +94,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
             internal bool HasValidData(Camera camera)
             {
                 return probe && frame >= 0 && capture.IsReady
-                    && projection == camera.nonJitteredProjectionMatrix
+                    && projection == camera.projectionMatrix
+                    && viewerMatrix == camera.worldToCameraMatrix
+                    && Mathf.Approximately(viewerAspect, camera.aspect)
                     && settings.Equals(probe.CaptureSettings)
-                    && planePosition == probe.transform.position && planeNormal == probe.transform.up
-                    && Vector3.Dot(viewerForward, camera.transform.forward) >= MinCachedViewerAlignment
-                    && (viewerPosition - camera.transform.position).sqrMagnitude <= MaxCachedViewerShiftSquared;
+                    && planePosition == probe.transform.position && planeNormal == probe.transform.up;
             }
         }
 
@@ -346,9 +344,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 if (!slot.capture.Render(context, camera, slot.planePosition, slot.planeNormal))
                     return;
                 slot.matrix = slot.capture.ViewProjection;
-                slot.projection = camera.nonJitteredProjectionMatrix;
-                slot.viewerPosition = camera.transform.position;
-                slot.viewerForward = camera.transform.forward;
+                slot.projection = camera.projectionMatrix;
+                slot.viewerMatrix = camera.worldToCameraMatrix;
+                slot.viewerAspect = camera.aspect;
                 slot.frame = frame;
             }
             catch (Exception error)

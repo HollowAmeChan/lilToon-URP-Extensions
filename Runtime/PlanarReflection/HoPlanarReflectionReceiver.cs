@@ -312,7 +312,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
         {
             [Range(0, 2)] public float strength = 1;
             [ColorUsage(true, true)] public Color tint = Color.white;
-            [Range(0, 1)] public float minimumSmoothness;
+            [Range(0, 1), InspectorName("最低光滑度"),
+             Tooltip("低于此值的表面不显示探针反射。设为 1 时仅完全光滑的镜面可见。模糊程度由来源材质的光滑度与反射 mip 决定。")]
+            public float minimumSmoothness;
             [Range(0, 32)] public float edgeFade;
             public float fadeStart;
             public float fadeEnd;

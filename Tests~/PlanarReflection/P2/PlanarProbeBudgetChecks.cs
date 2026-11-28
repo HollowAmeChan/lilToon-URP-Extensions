@@ -68,6 +68,7 @@ public static class PlanarProbeBudgetChecks
         foreach (MeshRenderer surface in surfaces)
             surface.enabled = false;
         CheckReceiverInfluence(baseMaterial, target);
+        CheckMovingView(baseMaterial);
 
         HoPlanarReflectionProbeSnapshot Render(Camera camera)
         {
@@ -134,6 +135,93 @@ public static class PlanarProbeBudgetChecks
         Require(Mathf.Abs(active[2]) < 0.003f && Mathf.Abs(active[3]) < 0.003f,
             "Out-of-thickness and steep surfaces must use their base color.");
         Debug.Log($"HO_PLR_INFLUENCE_PASSED api={SystemInfo.graphicsDeviceType}");
+    }
+
+    private static void CheckMovingView(Material baseMaterial)
+    {
+        var floor = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        floor.transform.position = new Vector3(25f, 0f, 0f);
+        floor.transform.localScale = Vector3.one * 2f;
+        var renderer = floor.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = baseMaterial;
+        var probe = CreateProbe(floor.transform.position, renderer, 1);
+        using (var serialized = new SerializedObject(probe))
+        {
+            serialized.FindProperty("influenceExtents").vector3Value = new Vector3(11f, 0.1f, 11f);
+            serialized.FindProperty("captureSettings").FindPropertyRelative("layerMask").intValue = 0;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        var camera = CreateCamera("Moving viewer");
+        camera.transform.position = floor.transform.position + Vector3.up * 5f;
+        camera.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+        camera.orthographicSize = 2.5f;
+        camera.backgroundColor = Color.white;
+
+        var square = new RenderTexture(128, 128, 24, RenderTextureFormat.ARGBHalf);
+        var wide = new RenderTexture(192, 108, 24, RenderTextureFormat.ARGBHalf);
+        square.Create();
+        wide.Create();
+        try
+        {
+            camera.targetTexture = square;
+            camera.aspect = 1f;
+            var initial = Render(square);
+            var stationary = Render(square);
+            camera.transform.position += Vector3.right * 0.4f;
+            var moved = Render(square);
+            camera.transform.Rotate(0f, 0f, 8f);
+            var rolled = Render(square);
+
+            probe.gameObject.SetActive(false);
+            probe.gameObject.SetActive(true);
+            camera.targetTexture = wide;
+            camera.aspect = wide.width / (float)wide.height;
+            var wideView = Render(wide);
+            Debug.Log($"HO_PLR_VIEW_MOTION initial={initial.edge:F5} stationary={stationary.edge:F5} " +
+                $"moved={moved.edge:F5} movedCache={moved.snapshot.CacheHits} rolled={rolled.edge:F5} " +
+                $"rollCache={rolled.snapshot.CacheHits} wide={wideView.edge:F5} center={wideView.center:F5}");
+
+            Require(initial.edge > 0.9f && stationary.snapshot.CacheHits == 1,
+                "A stationary camera should keep the existing fully covered cache.");
+            Require(moved.snapshot.CacheHits == 0 && moved.snapshot.ReceiverDraws == 1 && moved.edge > 0.9f,
+                "Translation must refresh the capture and cover the newly visible reflection edge.");
+            Require(rolled.snapshot.CacheHits == 0 && rolled.snapshot.ReceiverDraws == 1 && rolled.edge > 0.9f,
+                "Camera roll must refresh the mirror even when its forward direction stays fixed.");
+            Require(wideView.edge > 0.9f && wideView.center > 0.9f,
+                "The reflection field of view must match the source even when its 64px target is square.");
+            Debug.Log($"HO_PLR_VIEW_MOTION_PASSED api={SystemInfo.graphicsDeviceType}");
+        }
+        finally
+        {
+            probe.gameObject.SetActive(false);
+            camera.targetTexture = null;
+            UnityEngine.Object.DestroyImmediate(square);
+            UnityEngine.Object.DestroyImmediate(wide);
+        }
+
+        (HoPlanarReflectionProbeSnapshot snapshot, float edge, float center) Render(RenderTexture texture)
+        {
+            RenderPipeline.SubmitRenderRequest(camera,
+                new UniversalRenderPipeline.SingleCameraRequest { destination = texture });
+            Require(HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera, out var snapshot),
+                "Missing moving camera diagnostics.");
+            RenderTexture previous = RenderTexture.active;
+            var readback = new Texture2D(texture.width, 1, TextureFormat.RGBAFloat, false, true);
+            try
+            {
+                RenderTexture.active = texture;
+                readback.ReadPixels(new Rect(0, texture.height / 2, texture.width, 1), 0, 0, false);
+                readback.Apply();
+                return (snapshot, Mathf.Min(readback.GetPixel(2, 0).r, readback.GetPixel(texture.width - 3, 0).r),
+                    readback.GetPixel(texture.width / 2, 0).r);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(readback);
+            }
+        }
     }
 
     private static Camera CreateCamera(string name)

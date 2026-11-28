@@ -58,7 +58,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         internal RenderTexture CameraTexture => reflectionCameraTexture;
         internal RenderTexture Texture => reflectionTexture;
         internal RTHandle TextureHandle => reflectionTextureHandle;
-        internal Matrix4x4 ViewProjection => GetReflectionViewProjectionMatrix(reflectionCamera);
+        internal Matrix4x4 ViewProjection { get; private set; }
         internal bool IsReady => reflectionCamera && reflectionCameraTexture && reflectionTexture
             && reflectionCameraTexture.IsCreated() && reflectionTexture.IsCreated();
 
@@ -89,6 +89,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             }
 
             ConfigureReflectionCamera(sourceCamera, reflectionMatrix, sourcePosition, planePosition, clipNormal, distance);
+            Matrix4x4 captureViewProjection = GetReflectionViewProjectionMatrix(reflectionCamera);
             bool previousInvertCulling = GL.invertCulling;
             GL.invertCulling = !previousInvertCulling;
             IsRendering = true;
@@ -104,6 +105,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             }
 
             CopyReflectionCameraTexture(context);
+            ViewProjection = captureViewProjection;
             return true;
         }
 
@@ -284,7 +286,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             reflectionCamera.targetTexture = reflectionCameraTexture;
             reflectionCamera.rect = FullViewportRect;
             reflectionCamera.pixelRect = new Rect(0.0f, 0.0f, reflectionCameraTexture.width, reflectionCameraTexture.height);
-            reflectionCamera.aspect = reflectionCameraTexture.width / (float)Mathf.Max(1, reflectionCameraTexture.height);
+            reflectionCamera.aspect = sourceCamera.aspect;
             reflectionCamera.cullingMask = settings.layerMask;
             reflectionCamera.allowMSAA = false;
             reflectionCamera.useOcclusionCulling = false;
@@ -315,6 +317,14 @@ namespace lilToon.URP.Extensions.PlanarReflection
             Matrix4x4 worldToCamera = sourceWorldToCamera * reflectionMatrix;
             reflectionCamera.worldToCameraMatrix = worldToCamera;
 
+            // The reflection target can be rounded or clamped to a different aspect. Keep
+            // the source frustum in XYW, while the reflection camera owns its depth range.
+            Matrix4x4 sourceProjection = sourceCamera.projectionMatrix;
+            Matrix4x4 captureProjection = reflectionCamera.projectionMatrix;
+            captureProjection.SetRow(0, sourceProjection.GetRow(0));
+            captureProjection.SetRow(1, sourceProjection.GetRow(1));
+            captureProjection.SetRow(3, sourceProjection.GetRow(3));
+            reflectionCamera.projectionMatrix = captureProjection;
             if (settings.useObliqueClipPlane)
             {
                 Vector3 clipPlanePosition = planePosition;
