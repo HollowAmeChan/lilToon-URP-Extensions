@@ -20,7 +20,9 @@ public static class HoPlanarSharedProbeValidation
         public string graphics;
         public Vector2Int leftPixel, rightPixel;
         public Color leftOff, rightOff, leftOn, rightOn, leftAgain, rightAgain;
+        public Color leftFogOff, leftFogOn, leftOccludedOff, leftOccludedOn, rightMsaaOff, rightMsaaOn;
         public int candidates, selected, captures, receiverDraws, mipLevels;
+        public int msaaSamples;
         public bool passed;
     }
 
@@ -40,6 +42,10 @@ public static class HoPlanarSharedProbeValidation
         var oldDefault = GraphicsSettings.defaultRenderPipeline;
         var oldQuality = QualitySettings.renderPipeline;
         bool oldFog = RenderSettings.fog;
+        FogMode oldFogMode = RenderSettings.fogMode;
+        Color oldFogColor = RenderSettings.fogColor;
+        float oldFogStart = RenderSettings.fogStartDistance;
+        float oldFogEnd = RenderSettings.fogEndDistance;
         bool oldAsync = ShaderUtil.allowAsyncCompilation;
         var report = new Report { graphics = SystemInfo.graphicsDeviceType.ToString() };
         int exitCode = 1;
@@ -80,7 +86,8 @@ public static class HoPlanarSharedProbeValidation
             var right = Keep(new GameObject("Right opaque receiver"));
             right.AddComponent<MeshFilter>().sharedMesh = Keep(CreateQuad(0f, 3.2f));
             var rightReceiver = right.AddComponent<MeshRenderer>();
-            rightReceiver.sharedMaterial = floorMaterial;
+            var rightFloorMaterial = Keep(new Material(floorMaterial));
+            rightReceiver.sharedMaterial = rightFloorMaterial;
 
             var redMaterial = Keep(new Material(unlit));
             redMaterial.SetColor("_BaseColor", new Color(1f, 0.02f, 0.01f, 1f));
@@ -103,11 +110,15 @@ public static class HoPlanarSharedProbeValidation
             using (var settings = new SerializedObject(probe))
             {
                 settings.FindProperty("influenceExtents").vector3Value = new Vector3(3.2f, 0.15f, 4.5f);
-                settings.FindProperty("captureSettings").FindPropertyRelative("resolution").intValue = Size;
+                var captureSettings = settings.FindProperty("captureSettings");
+                captureSettings.FindPropertyRelative("resolution").intValue = Size;
+                captureSettings.FindPropertyRelative("layerMask").intValue = ~(1 << 31);
                 var receivers = settings.FindProperty("receivers");
                 receivers.arraySize = 2;
                 Bind(receivers.GetArrayElementAtIndex(0), leftReceiver);
                 Bind(receivers.GetArrayElementAtIndex(1), rightReceiver);
+                receivers.GetArrayElementAtIndex(1).FindPropertyRelative("surface")
+                    .FindPropertyRelative("metallic").floatValue = 0.65f;
                 settings.ApplyModifiedPropertiesWithoutUndo();
             }
 
@@ -156,10 +167,53 @@ public static class HoPlanarSharedProbeValidation
             Require(report.rightOn.g - report.rightOff.g > 0.25f && report.rightOn.r - report.rightOff.r < 0.15f,
                 "The right receiver did not show the green reflected object.");
             Require(leftReceiver.sharedMaterials.Length == 1 && rightReceiver.sharedMaterials.Length == 1 &&
-                leftReceiver.sharedMaterial == floorMaterial && rightReceiver.sharedMaterial == floorMaterial,
+                leftReceiver.sharedMaterial == floorMaterial && rightReceiver.sharedMaterial == rightFloorMaterial,
                 "The shared probe changed the renderer material slots.");
             Require(!leftReceiver.forceRenderingOff && !rightReceiver.forceRenderingOff,
                 "The capture did not restore a receiver's visibility.");
+
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = Color.black;
+            RenderSettings.fogStartDistance = 1f;
+            RenderSettings.fogEndDistance = 16f;
+            report.leftFogOff = Render(camera, target, "fog-off", output, report).left;
+            probeObject.SetActive(true);
+            report.leftFogOn = Render(camera, target, "fog-on", output, report).left;
+            float clearReflection = report.leftOn.r - report.leftOff.r;
+            float foggedReflection = report.leftFogOn.r - report.leftFogOff.r;
+            Require(foggedReflection > 0.02f && foggedReflection < clearReflection * 0.75f,
+                $"Linear fog must attenuate the reflection increment: clear={clearReflection}, fog={foggedReflection}.");
+            RenderSettings.fog = false;
+
+            var occluder = Keep(GameObject.CreatePrimitive(PrimitiveType.Cube));
+            occluder.name = "Opaque foreground occluder";
+            occluder.layer = 31;
+            occluder.transform.position = camera.ViewportToWorldPoint(
+                new Vector3((report.leftPixel.x + 0.5f) / Size, (report.leftPixel.y + 0.5f) / Size, 2f));
+            occluder.transform.localScale = Vector3.one * 0.25f;
+            var blueMaterial = Keep(new Material(unlit));
+            blueMaterial.SetColor("_BaseColor", Color.blue);
+            occluder.GetComponent<Renderer>().sharedMaterial = blueMaterial;
+            probeObject.SetActive(false);
+            report.leftOccludedOff = Render(camera, target, "occluded-off", output, report).left;
+            probeObject.SetActive(true);
+            report.leftOccludedOn = Render(camera, target, "occluded-on", output, report).left;
+            Require(report.leftOccludedOff.b > 0.9f && Near(report.leftOccludedOff, report.leftOccludedOn),
+                "The probe drew through the opaque foreground.");
+
+            pipeline.msaaSampleCount = 4;
+            camera.allowMSAA = true;
+            var msaa = Keep(new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGBHalf) { antiAliasing = 4 });
+            Require(msaa.Create(), "Unable to create a four-sample render target.");
+            report.msaaSamples = msaa.antiAliasing;
+            Require(report.msaaSamples == 4, "The backend did not create a four-sample render target.");
+            probeObject.SetActive(false);
+            report.rightMsaaOff = Render(camera, msaa, "msaa-off", output, report).right;
+            probeObject.SetActive(true);
+            report.rightMsaaOn = Render(camera, msaa, "msaa-on", output, report).right;
+            Require(Near(report.rightMsaaOff, report.rightOff) && Near(report.rightMsaaOn, report.rightOn),
+                $"The probe changed the interior reflection with four samples: {report.rightMsaaOff} -> {report.rightMsaaOn}.");
             report.passed = true;
             exitCode = 0;
             Debug.Log($"PLR_P1_SHARED_PROBE_PASSED api={report.graphics}");
@@ -174,6 +228,10 @@ public static class HoPlanarSharedProbeValidation
             GraphicsSettings.defaultRenderPipeline = oldDefault;
             QualitySettings.renderPipeline = oldQuality;
             RenderSettings.fog = oldFog;
+            RenderSettings.fogMode = oldFogMode;
+            RenderSettings.fogColor = oldFogColor;
+            RenderSettings.fogStartDistance = oldFogStart;
+            RenderSettings.fogEndDistance = oldFogEnd;
             ShaderUtil.allowAsyncCompilation = oldAsync;
             for (int i = owned.Count - 1; i >= 0; --i)
             {

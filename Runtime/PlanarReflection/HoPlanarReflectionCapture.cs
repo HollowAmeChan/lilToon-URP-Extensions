@@ -39,7 +39,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
     internal sealed class HoPlanarReflectionCapture : IDisposable
     {
         private static readonly int PrefilterRadiusId = Shader.PropertyToID("_HoPLRPrefilterRadius");
-        private const string PrefilterShaderName = "Hidden/lilToon/URP/PLR/Prefilter";
+        private const string PrefilterShaderResource = "HoPlanarReflectionPrefilter";
         private const float DegeneratePlaneDistance = 0.0001f;
         private static readonly Rect FullViewportRect = new Rect(0f, 0f, 1f, 1f);
 
@@ -114,8 +114,8 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 return;
             }
 
-            Shader shader = Shader.Find(PrefilterShaderName);
-            if (shader != null)
+            Shader shader = Resources.Load<Shader>(PrefilterShaderResource);
+            if (shader && shader.isSupported)
             {
                 reflectionPrefilterMaterial = CoreUtils.CreateEngineMaterial(shader);
             }
