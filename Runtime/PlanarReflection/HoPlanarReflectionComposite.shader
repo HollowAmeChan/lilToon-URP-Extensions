@@ -26,20 +26,17 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
             #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/GeometryBuffer/Shaders/HoGeometryBufferSampling.hlsl"
             #include "HoPlanarReflectionCommon.hlsl"
 
-            float _HoPlanarReflectionCompositeActive;
             float4 _HoPlanarReflectionCompositeParams;
             float4 _HoPlanarReflectionCompositeOptions;
             float4 _HoPlanarReflectionCompositeTint;
             float4 _HoPlanarReflectionPreprocessParams;
             float4 _HoPlanarReflectionDebugParams;
             float4 _HoPlanarReflectionDebugInputStatus;
-            float4 _LILPBRPlanarReflectionParams;
             float4 _HoPlanarReflectionProcessedTexture_TexelSize;
 
             // 反射用的材质数值与**遮罩**都从 AC 门面取（SB 的数值面 + OB 的覆盖率）：
             // MB 的 reflectionMaterial / surfaceColor / maskId 在这条链上全部退役。
             #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACQuery.hlsl"
-            TEXTURE2D_X(_HoSurfaceBufferColorTexture);
             TEXTURE2D_X(_HoGeometryBufferNormalDepthTexture);
             TEXTURE2D(_HoPlanarReflectionProcessedTexture);
             SAMPLER(sampler_HoPlanarReflectionProcessedTexture);
@@ -49,8 +46,8 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
                 float2 uv = input.texcoord;
-                half4 cameraColor = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
                 int debugMode = (int)round(_HoPlanarReflectionDebugParams.x);
+                if (debugMode == 0) return SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
                 if (debugMode == 1)
                 {
                     return half4(
@@ -60,8 +57,7 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                         1.0h);
                 }
 
-                // Source inspection must also work with opaque ForwardLit and multiple surfaces.
-                // The fullscreen-composite eligibility flag says nothing about source validity.
+                // Inspect the captured source even when there are no AC or surface attributes.
                 if (debugMode == 11)
                 {
                     if (_HoPlanarReflectionDebugInputStatus.x < 0.5) return half4(1, 0, 1, 1);
@@ -70,16 +66,7 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                     return half4(SAMPLE_TEXTURE2D_LOD(_HoPlanarReflectionProcessedTexture, sampler_HoPlanarReflectionProcessedTexture, sourceUv, 0).rgb, 1);
                 }
 
-                if ((debugMode == 0 && (_HoPlanarReflectionCompositeActive < 0.5 || _LILPBRPlanarReflectionParams.x < 0.5)) ||
-                    _HoACActive < 0.5)
-                {
-                    if (debugMode > 0)
-                    {
-                        return half4(1.0h, 0.0h, 1.0h, 1.0h);
-                    }
-
-                    return cameraColor;
-                }
+                if (_HoACActive < 0.5) return half4(1.0h, 0.0h, 1.0h, 1.0h);
 
                 // **兼容行**：老 `reflectionMaterial` = (perceptualRoughness, metallic, reflectance, plrStrength)，
                 // 现在由门面的两行拼出来（Material.r/.g + Reflection.r/.g）⇒ 下面的 smoothness / metallic /
@@ -87,7 +74,6 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                 half4 materialRow = (half4)HoAC_Attribute(uv, 1);
                 half4 reflectionRow = (half4)HoAC_Attribute(uv, 2);
                 half4 reflectionMaterial = half4(materialRow.r, materialRow.g, reflectionRow.r, reflectionRow.g);
-                half4 surfaceColor = SAMPLE_TEXTURE2D_X(_HoSurfaceBufferColorTexture, sampler_PointClamp, uv);
                 half4 normalDepth = SAMPLE_TEXTURE2D_X(_HoGeometryBufferNormalDepthTexture, sampler_PointClamp, uv);
 
                 // SB 的 `Color.a` 恒 1（不承载覆盖率）："有没有表面"由 owner 对齐判定（与 SSS 同一套）；
@@ -117,15 +103,7 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                 }
                 if (debugMode == 14) return reflectionMaterial;
 
-                if (centerWeight <= 0.0001h)
-                {
-                    if (debugMode > 0)
-                    {
-                        return half4(0.0h, 0.0h, 0.0h, 1.0h);
-                    }
-
-                    return cameraColor;
-                }
+                if (centerWeight <= 0.0001h) return half4(0.0h, 0.0h, 0.0h, 1.0h);
 
                 float3 normalVS = mul((float3x3)UNITY_MATRIX_V, normalWS);
                 float2 distortion = normalVS.xy * _HoPlanarReflectionCompositeParams.y;
@@ -160,39 +138,18 @@ Shader "Hidden/lilToon/URP/PlanarReflection/Composite"
                     return half4(depthGate, depthGate, depthGate, 1.0h);
                 }
 
-                float2 reflectionUv = extendedScreenUv;
-                if (_HoPlanarReflectionCompositeOptions.x > 0.5)
+                if (debugMode == 12)
                 {
-                    reflectionUv.y = 1.0 - reflectionUv.y;
+                    half compositeWeight = saturate(centerWeight * depthGate * _HoPlanarReflectionCompositeParams.x * _HoPlanarReflectionCompositeTint.a);
+                    return half4(compositeWeight, compositeWeight, compositeWeight, 1.0h);
                 }
-
-                half3 reflection = SAMPLE_TEXTURE2D(_HoPlanarReflectionProcessedTexture, sampler_HoPlanarReflectionProcessedTexture, reflectionUv).rgb;
-                reflection *= _HoPlanarReflectionCompositeTint.rgb;
-
-                half roughness = perceptualRoughness * perceptualRoughness;
-                half3 baseColor = saturate(surfaceColor.rgb / max(surfaceColor.a, 0.0001h));
-                half3 specular = lerp(reflectance.xxx, baseColor, metallic);
-                half oneMinusReflectivity = (1.0h - reflectance) * (1.0h - metallic);
-                half grazingTerm = saturate(smoothness + (1.0h - oneMinusReflectivity));
-                half nv = saturate(abs(normalVS.z));
-                half fresnelFactor = pow(1.0h - nv, 5.0h);
-                half3 fresnel = lerp(specular, grazingTerm.xxx, fresnelFactor);
-                #ifdef UNITY_COLORSPACE_GAMMA
-                    half surfaceReduction = 1.0h - 0.28h * roughness * perceptualRoughness;
-                #else
-                    half surfaceReduction = rcp(roughness * roughness + 1.0h);
-                #endif
-                half compositeWeight = saturate(centerWeight * depthGate * _HoPlanarReflectionCompositeParams.x * _HoPlanarReflectionCompositeTint.a);
-                half3 reflectionContribution = reflection * surfaceReduction * fresnel * compositeWeight;
-                if (debugMode == 12) return half4(compositeWeight, compositeWeight, compositeWeight, 1.0h);
                 if (debugMode == 15)
                 {
                     half edgeExtendDebug = saturate(edgeExtend / max(edgeExtendDistance, max(reflectionTexel.x, reflectionTexel.y)));
                     return half4(edgeExtendDebug, edgeExtendDebug, edgeExtendDebug, 1.0h);
                 }
 
-                cameraColor.rgb += reflectionContribution;
-                return cameraColor;
+                return SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
             }
             ENDHLSL
         }

@@ -52,11 +52,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [Tooltip("0 表示不限制。")]
         public ClampedIntParameter maxSurfacesPerCamera = new ClampedIntParameter(0, 0, 64);
 
-        [InspectorName("特殊全屏合成")]
-        [Tooltip("不透明地板通常保持关闭；水面/特殊透明面可在 Volume 中打开。")]
+        // Retained for serialized Volume profiles and tool callers.
+        [HideInInspector]
         public BoolParameter compositeEnabled = new BoolParameter(false);
 
-        [InspectorName("合成强度")]
+        [InspectorName("调试权重强度")]
         public ClampedFloatParameter compositeStrength = new ClampedFloatParameter(1.0f, 0.0f, 1.0f);
 
         [InspectorName("UV 扰动")]
@@ -83,7 +83,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [InspectorName("反射模糊像素")]
         public ClampedFloatParameter reflectionBlurRadiusPixels = new ClampedFloatParameter(0.0f, 0.0f, 32.0f);
 
-        [InspectorName("反射色调")]
+        [InspectorName("权重颜色 Alpha")]
         public ColorParameter tint = new ColorParameter(Color.white);
 
         [InspectorName("调试模式")]

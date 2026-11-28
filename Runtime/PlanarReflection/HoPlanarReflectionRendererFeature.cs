@@ -41,20 +41,21 @@ namespace lilToon.URP.Extensions.PlanarReflection
             [Min(0)]
             public int maxSurfacesPerCamera;
 
-            [Tooltip("Legacy/special-surface fullscreen composite. Keep disabled for opaque materials that consume PLR in ForwardLit.")]
+            // Retained for serialized RendererData and tool callers.
+            [HideInInspector]
             public bool compositeEnabled;
 
-            [Tooltip("Render pass event for the post composite. Run after water transparents and before post processing.")]
+            [Tooltip("Render pass event for collecting the legacy reflection debug views.")]
             public RenderPassEvent compositePassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
 
-            [Tooltip("Optional override shader for the composite pass.")]
+            [Tooltip("Optional override shader for the legacy reflection debug views.")]
             public Shader compositeShader;
 
-            [Tooltip("Overall composite strength multiplied with per-material planar reflection strength.")]
+            [Tooltip("Overall strength used by the legacy Composite Weight debug view.")]
             [Range(0.0f, 1.0f)]
             public float compositeStrength = 1.0f;
 
-            [Tooltip("Screen-space reflection UV distortion driven by GeometryBuffer water normal.")]
+            [Tooltip("Screen-space UV distortion shown by the legacy debug views using the GeometryBuffer normal.")]
             [Range(0.0f, 0.1f)]
             public float distortion = 0.018f;
 
@@ -63,29 +64,29 @@ namespace lilToon.URP.Extensions.PlanarReflection
             [FormerlySerializedAs("edgeFadeDistance")]
             public float edgeExtendDistance = 0.035f;
 
-            [Tooltip("Flip the reflection texture vertically during post composite.")]
+            [Tooltip("Flip the reflection source vertically in the reflection color debug view.")]
             public bool compositeFlipY;
 
-            [Tooltip("Minimum smoothness required before the composite reflection fades in.")]
+            [Tooltip("Minimum smoothness used by the legacy reflection weight diagnostics.")]
             [Range(0.0f, 1.0f)]
             public float minSmoothness = 0.65f;
 
-            [Tooltip("Enable GeometryBuffer depth rejection for distorted samples. Keep this off for large flat water surfaces.")]
+            [Tooltip("Enable legacy depth rejection for distorted samples in the diagnostics.")]
             public bool enableDepthGate;
 
             [Tooltip("Reject distorted samples whose GeometryBuffer depth differs too much from the center water pixel. 0 disables the check.")]
             [Min(0.0f)]
             public float depthTolerance = 0.0f;
 
-            [Tooltip("Exposure applied to the reflection texture before compositing, in EV stops. 0 keeps the captured reflection unchanged.")]
+            [Tooltip("Exposure applied to the diagnostic copy of the reflection, in EV stops.")]
             [Range(-4.0f, 4.0f)]
             public float reflectionExposure;
 
-            [Tooltip("Disk blur radius applied to the reflection texture before compositing, in reflection texture pixels. 0 disables the RDG preprocess pass unless exposure is non-zero.")]
+            [Tooltip("Disk blur radius applied to the diagnostic copy, in reflection texture pixels.")]
             [Range(0.0f, 32.0f)]
             public float reflectionBlurRadiusPixels;
 
-            [Tooltip("Tint multiplied onto the reflection texture before compositing.")]
+            [Tooltip("Alpha multiplier used by the legacy Composite Weight debug view.")]
             public Color tint = Color.white;
 
             [Header("Debug")]
@@ -133,7 +134,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
         {
             Settings activeSettings = ResolveSettings(renderingData.cameraData.camera);
-            if (!ShouldCompositeRender(in renderingData, activeSettings))
+            if (!ShouldRenderDebug(in renderingData, activeSettings))
             {
                 compositePass?.ReleaseCompatibilityResources();
                 return;
@@ -156,7 +157,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
             HoAttributeCompositeConsumerRegistry.Remove(this, renderingData.cameraData.camera);
             // Reflection rendering is driven from beginCameraRendering so the mirror camera renders before the source camera.
             Settings activeSettings = ResolveSettings(renderingData.cameraData.camera);
-            if (!ShouldCompositeRender(in renderingData, activeSettings))
+            if (!ShouldRenderDebug(in renderingData, activeSettings))
             {
                 compositePass?.ReleaseCompatibilityResources();
                 return;
@@ -169,13 +170,16 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 return;
             }
 
-            HoAttributeCompositeConsumerRegistry.DeclareForCamera(renderingData.cameraData.camera, this,
-                "PLR composite/debug", Array.Empty<HoACQueryDescriptor>(), null,
-                HoACDemandResources.Identity | HoACDemandResources.SurfaceAttributes | HoACDemandResources.SurfaceColor,
-                (1u << 1) | (1u << 2));
+            if (activeSettings.debugMode != HoPlanarReflectionDebugMode.ReflectionColor)
+            {
+                HoAttributeCompositeConsumerRegistry.DeclareForCamera(renderingData.cameraData.camera, this,
+                    "PLR debug", Array.Empty<HoACQueryDescriptor>(), null,
+                    HoACDemandResources.Identity | HoACDemandResources.SurfaceAttributes | HoACDemandResources.SurfaceColor,
+                    (1u << 1) | (1u << 2));
+            }
+
             compositePass?.SetupRenderGraph(activeSettings, compositeMaterial);
-            if (activeSettings.debugMode != HoPlanarReflectionDebugMode.Off) compositePass.Enqueue(renderer, renderingData.cameraData.camera, HoPlanarReflectionDebugViewInfo.Performance);
-            else HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, compositePass, HoPlanarReflectionDebugViewInfo.Performance);
+            compositePass?.Enqueue(renderer, renderingData.cameraData.camera, HoPlanarReflectionDebugViewInfo.Performance);
         }
 
         protected override void Dispose(bool disposing)
@@ -236,18 +240,13 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 HoPlanarReflectionRenderStats skippedStats = HoPlanarReflectionSurface.RenderAllSurfaces(
                     context,
                     camera,
-                    new HoPlanarReflectionRenderSettings(false, false, false, 0, false));
+                    new HoPlanarReflectionRenderSettings(false, false, false, 0));
                 HoPlanarReflectionRuntimeDiagnostics.Publish(camera, skippedStats);
                 return;
             }
 
             Settings activeSettings = feature.ResolveSettings(camera);
-            if (activeSettings != null && activeSettings.enabled && activeSettings.compositeEnabled)
-            {
-                feature.EnsureCompositeMaterial();
-            }
-
-            feature.PublishGlobalCompositeSettings(activeSettings);
+            feature.PublishGlobalDebugSettings(activeSettings);
 
             HoPlanarReflectionRenderStats stats = HoPlanarReflectionSurface.RenderAllSurfaces(
                 context,
@@ -310,7 +309,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 renderGameView = source.renderGameView,
                 renderSceneView = source.renderSceneView,
                 maxSurfacesPerCamera = source.maxSurfacesPerCamera,
-                compositeEnabled = source.compositeEnabled,
                 compositePassEvent = source.compositePassEvent,
                 compositeShader = source.compositeShader,
                 compositeStrength = source.compositeStrength,
@@ -340,7 +338,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
             if (volume.renderGameView.overrideState) resolved.renderGameView = volume.renderGameView.value;
             if (volume.renderSceneView.overrideState) resolved.renderSceneView = volume.renderSceneView.value;
             if (volume.maxSurfacesPerCamera.overrideState) resolved.maxSurfacesPerCamera = volume.maxSurfacesPerCamera.value;
-            if (volume.compositeEnabled.overrideState) resolved.compositeEnabled = volume.compositeEnabled.value;
             if (volume.compositeStrength.overrideState) resolved.compositeStrength = volume.compositeStrength.value;
             if (volume.distortion.overrideState) resolved.distortion = volume.distortion.value;
             if (volume.edgeExtendDistance.overrideState) resolved.edgeExtendDistance = volume.edgeExtendDistance.value;
@@ -362,16 +359,14 @@ namespace lilToon.URP.Extensions.PlanarReflection
         {
             activeSettings ??= settings ?? new Settings();
             ClampSettings(activeSettings);
-            bool compositeAvailable = activeSettings.compositeEnabled && compositeMaterial != null;
             return new HoPlanarReflectionRenderSettings(
                 activeSettings.enabled,
                 activeSettings.renderGameView,
                 activeSettings.renderSceneView,
-                activeSettings.maxSurfacesPerCamera,
-                compositeAvailable);
+                activeSettings.maxSurfacesPerCamera);
         }
 
-        private void PublishGlobalCompositeSettings(Settings activeSettings)
+        private void PublishGlobalDebugSettings(Settings activeSettings)
         {
             activeSettings ??= settings ?? new Settings();
             ClampSettings(activeSettings);
@@ -383,9 +378,9 @@ namespace lilToon.URP.Extensions.PlanarReflection
             Shader.SetGlobalVector(HoPlanarReflectionShaderConstants.DebugInputStatusId, Vector4.one);
         }
 
-        private bool ShouldCompositeRender(in RenderingData renderingData, Settings activeSettings)
+        private static bool ShouldRenderDebug(in RenderingData renderingData, Settings activeSettings)
         {
-            if (activeSettings == null || !activeSettings.enabled || (!activeSettings.compositeEnabled && activeSettings.debugMode == HoPlanarReflectionDebugMode.Off))
+            if (activeSettings == null || !activeSettings.enabled || activeSettings.debugMode == HoPlanarReflectionDebugMode.Off)
             {
                 return false;
             }
@@ -662,19 +657,10 @@ namespace lilToon.URP.Extensions.PlanarReflection
             ConfigurePass();
         }
 
-        public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
-        {
-            if (settings.debugMode != HoPlanarReflectionDebugMode.Off) base.OnCameraSetup(cmd, ref renderingData);
-            else if (cameraColorTarget != null)
-            {
-                ConfigureTarget(cameraColorTarget);
-                ConfigureClear(ClearFlag.None, Color.clear);
-            }
-        }
-
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
-            if (settings == null || compositeMaterial == null || cameraColorTarget == null)
+            if (settings == null || settings.debugMode == HoPlanarReflectionDebugMode.Off ||
+                compositeMaterial == null || cameraColorTarget == null || DebugTarget == null)
             {
                 return;
             }
@@ -717,17 +703,12 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 }
 
                 Blitter.BlitCameraTexture(cmd, cameraColorTarget, compositeSourceTexture, 0, true);
-                if (settings.debugMode != HoPlanarReflectionDebugMode.Off)
-                {
-                    CoreUtils.SetRenderTarget(cmd, DebugTarget);
-                    cmd.SetGlobalTexture("_BlitTexture", compositeSourceTexture.nameID);
-                    HoDebugGrid.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd), compositeMaterial, (int)settings.debugMode,
-                        HoPlanarReflectionShaderConstants.DebugParamsId, HoPlanarReflectionDebugViewInfo.Views,
-                        new Vector2Int(DebugTarget.rt.width, DebugTarget.rt.height), HoPlanarReflectionShaderParams.CreateDebugParams(settings));
-                    PublishCompatibility(renderingData.cameraData.camera);
-                }
-                else Blitter.BlitCameraTexture(cmd, compositeSourceTexture, cameraColorTarget, RenderBufferLoadAction.DontCare,
-                    RenderBufferStoreAction.Store, compositeMaterial, 0);
+                CoreUtils.SetRenderTarget(cmd, DebugTarget);
+                cmd.SetGlobalTexture("_BlitTexture", compositeSourceTexture.nameID);
+                HoDebugGrid.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd), compositeMaterial, (int)settings.debugMode,
+                    HoPlanarReflectionShaderConstants.DebugParamsId, HoPlanarReflectionDebugViewInfo.Views,
+                    new Vector2Int(DebugTarget.rt.width, DebugTarget.rt.height), HoPlanarReflectionShaderParams.CreateDebugParams(settings));
+                PublishCompatibility(renderingData.cameraData.camera);
             }
 
             context.ExecuteCommandBuffer(cmd);
@@ -737,7 +718,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             ReleaseCompatibilityResources();
-            if (settings == null || compositeMaterial == null)
+            if (settings == null || settings.debugMode == HoPlanarReflectionDebugMode.Off || compositeMaterial == null)
             {
                 return;
             }
@@ -767,8 +748,10 @@ namespace lilToon.URP.Extensions.PlanarReflection
             bool hasReflectionMaterial = reflectionMaterialTexture.IsValid();
             bool hasSurfaceColor = surfaceColorTexture.IsValid();
             bool hasNormalDepth = normalDepthTexture.IsValid();
-            bool inputStatusDebug = settings.debugMode == HoPlanarReflectionDebugMode.InputStatus || settings.debugMode == HoPlanarReflectionDebugMode.All;
-            if (!hasSource || (!inputStatusDebug && (!hasReflectionTexture || !hasMaskId || !hasReflectionMaterial || !hasSurfaceColor || !hasNormalDepth)))
+            bool needsMaterialInputs = settings.debugMode != HoPlanarReflectionDebugMode.InputStatus &&
+                settings.debugMode != HoPlanarReflectionDebugMode.All &&
+                settings.debugMode != HoPlanarReflectionDebugMode.ReflectionColor;
+            if (!hasSource || (needsMaterialInputs && (!hasReflectionTexture || !hasMaskId || !hasReflectionMaterial || !hasSurfaceColor || !hasNormalDepth)))
             {
                 return;
             }
@@ -792,12 +775,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 compositeReflectionTexture = processedReflectionTexture;
             }
 
-            TextureDesc destinationDesc = renderGraph.GetTextureDesc(source);
-            destinationDesc.name = "_HoPlanarReflectionCompositeColor";
-            destinationDesc.clearBuffer = false;
-            destinationDesc.depthBufferBits = 0;
-            TextureHandle destination = settings.debugMode == HoPlanarReflectionDebugMode.Off
-                ? renderGraph.CreateTexture(destinationDesc) : CreateDebugTarget(renderGraph, frameData);
+            TextureHandle destination = CreateDebugTarget(renderGraph, frameData);
 
             using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho-PLR Composite", out PassData passData, ProfilingSampler))
             {
@@ -914,17 +892,11 @@ namespace lilToon.URP.Extensions.PlanarReflection
                         context.cmd.SetGlobalTexture(HoGeometryBufferShaderConstants.NormalDepthTextureId, data.normalDepthTexture);
                     }
 
-                    if (data.debugParams.x > 0)
-                    {
-                        context.cmd.SetGlobalTexture("_BlitTexture", data.source);
-                        HoDebugGrid.Draw(context.cmd, data.material, (int)data.debugParams.x, HoPlanarReflectionShaderConstants.DebugParamsId,
-                            HoPlanarReflectionDebugViewInfo.Views, data.debugSize, data.debugParams);
-                    }
-                    else Blitter.BlitTexture(context.cmd, data.source, new Vector4(1, 1, 0, 0), data.material, 0);
+                    context.cmd.SetGlobalTexture("_BlitTexture", data.source);
+                    HoDebugGrid.Draw(context.cmd, data.material, (int)data.debugParams.x, HoPlanarReflectionShaderConstants.DebugParamsId,
+                        HoPlanarReflectionDebugViewInfo.Views, data.debugSize, data.debugParams);
                 });
             }
-
-            if (settings.debugMode == HoPlanarReflectionDebugMode.Off) resourceData.cameraColor = destination;
         }
 
         public void ReleaseCompatibilityResources()

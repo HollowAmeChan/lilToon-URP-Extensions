@@ -37,7 +37,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             }
 
             DrawRuntime();
-            DrawComposite();
+            DrawDebugInputs();
             DrawDebug();
             DrawAdvanced();
 
@@ -68,16 +68,13 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             }
         }
 
-        private void DrawComposite()
+        private void DrawDebugInputs()
         {
-            SerializedProperty compositeEnabled = Find("compositeEnabled");
             SerializedProperty compositeStrength = Find("compositeStrength");
             SerializedProperty distortion = Find("distortion");
-            string summary = compositeEnabled != null && compositeEnabled.boolValue
-                ? "开 " + FormatFloat(compositeStrength) + " / 扰动 " + FormatFloat(distortion)
-                : "关";
+            string summary = "权重 " + FormatFloat(compositeStrength) + " / 扰动 " + FormatFloat(distortion);
 
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showComposite, "PLR 特殊合成", summary, CompositeColor))
+            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showComposite, "旧反射调试参数", summary, CompositeColor))
             {
                 return;
             }
@@ -85,16 +82,15 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.HelpBox(
-                    "同一材质不要同时走 ForwardLit 的 PBR 响应与这条全屏路径；特殊合成只支持一个有效 surface，多平面会自动关闭。",
+                    "这些参数用于旧反射诊断图。Forward 材质的反射由材质与旧反射表面组件控制。",
                     MessageType.Info);
-                DrawProperty(compositeEnabled, "启用特殊表面后处理合成");
-                DrawProperty(compositeStrength, "合成强度");
+                DrawProperty(compositeStrength, "调试权重强度");
                 DrawProperty(distortion, "法线扰动");
                 DrawProperty(Find("reflectionExposure"), "反射曝光 EV");
                 DrawProperty(Find("reflectionBlurRadiusPixels"), "圆盘模糊半径");
                 DrawProperty(Find("edgeExtendDistance"), "屏幕边缘像素外扩");
                 DrawProperty(Find("minSmoothness"), "最小 Smoothness");
-                DrawProperty(Find("tint"), "反射 Tint");
+                DrawProperty(Find("tint"), "权重颜色 Alpha");
                 DrawProperty(Find("compositeFlipY"), "反射纹理 Flip Y");
                 DrawProperty(Find("enableDepthGate"), "启用深度门控");
 
@@ -136,8 +132,8 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty(Find("compositePassEvent"), "合成 Pass Event");
-                DrawProperty(Find("compositeShader"), "合成 Shader");
+                DrawProperty(Find("compositePassEvent"), "调试 Pass Event");
+                DrawProperty(Find("compositeShader"), "调试 Shader");
             }
         }
 

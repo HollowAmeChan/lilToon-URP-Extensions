@@ -10,20 +10,17 @@ namespace lilToon.URP.Extensions.PlanarReflection
         public readonly bool RenderGameView;
         public readonly bool RenderSceneView;
         public readonly int MaxSurfacesPerCamera;
-        public readonly bool CompositeEnabled;
 
         public HoPlanarReflectionRenderSettings(
             bool enabled,
             bool renderGameView,
             bool renderSceneView,
-            int maxSurfacesPerCamera,
-            bool compositeEnabled)
+            int maxSurfacesPerCamera)
         {
             Enabled = enabled;
             RenderGameView = renderGameView;
             RenderSceneView = renderSceneView;
             MaxSurfacesPerCamera = Mathf.Max(0, maxSurfacesPerCamera);
-            CompositeEnabled = compositeEnabled;
         }
     }
 
@@ -224,22 +221,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 isRenderingReflection = false;
             }
 
-            bool compositeReady = activeSurfaceCount == 1 && settings.CompositeEnabled;
-            SetCompositeGlobalState(compositeReady);
-
-            string reason;
-            if (activeSurfaceCount <= 0)
-            {
-                reason = "没有可渲染的 PLR 表面。";
-            }
-            else if (settings.CompositeEnabled && activeSurfaceCount > 1)
-            {
-                reason = "多平面 ForwardLit 输入有效；特殊 fullscreen 合成需要唯一 source，已自动关闭。";
-            }
-            else
-            {
-                reason = "PLR 输入有效。";
-            }
+            string reason = activeSurfaceCount > 0 ? "PLR 输入有效。" : "没有可渲染的 PLR 表面。";
 
             return new HoPlanarReflectionRenderStats(
                 ActiveSurfaces.Count,
@@ -264,11 +246,6 @@ namespace lilToon.URP.Extensions.PlanarReflection
             Shader.SetGlobalTexture(HoPlanarReflectionShaderConstants.ProcessedReflectionTextureId, Texture2D.blackTexture);
             Shader.SetGlobalMatrix(ReflectionTextureMatrixId, Matrix4x4.identity);
             Shader.SetGlobalVector(ReflectionParamsId, Vector4.zero);
-        }
-
-        private static void SetCompositeGlobalState(bool compositeActive)
-        {
-            Shader.SetGlobalFloat(HoPlanarReflectionShaderConstants.CompositeActiveId, compositeActive ? 1.0f : 0.0f);
         }
 
         private void Register()

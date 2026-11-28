@@ -9,14 +9,14 @@ namespace lilToon.URP.Extensions.Editor
     internal sealed class HoPlanarReflectionVolumeEditor : HoVolumeComponentEditor
     {
         private readonly Dictionary<string, SerializedDataParameter> parameters = new Dictionary<string, SerializedDataParameter>();
-        private bool showComposite, showAdvanced, showDebug;
+        private bool showDebugInputs, showAdvanced, showDebug;
 
         public override void OnEnable()
         {
             parameters.Clear();
             foreach (string name in new[] {
                 "enable", "renderGameView", "renderSceneView", "maxSurfacesPerCamera",
-                "compositeEnabled", "compositeStrength", "distortion", "edgeExtendDistance", "compositeFlipY",
+                "compositeStrength", "distortion", "edgeExtendDistance", "compositeFlipY",
                 "minSmoothness", "enableDepthGate", "depthTolerance", "reflectionExposure", "reflectionBlurRadiusPixels", "tint",
                 "debugMode", "debugDepthFar", "debugDistortionScale" })
                 parameters.Add(name, Unpack(serializedObject.FindProperty(name)));
@@ -25,9 +25,9 @@ namespace lilToon.URP.Extensions.Editor
         public override void OnInspectorGUI()
         {
             Draw("enable", "renderSceneView", "renderGameView", "maxSurfacesPerCamera");
-            if (HoVolumeEditorGUI.Section(ref showComposite, "合成"))
-                Draw("compositeEnabled", "compositeStrength", "distortion", "edgeExtendDistance", "tint");
-            if (HoVolumeEditorGUI.Section(ref showAdvanced, "高级"))
+            if (HoVolumeEditorGUI.Section(ref showDebugInputs, "旧反射调试参数"))
+                Draw("compositeStrength", "distortion", "edgeExtendDistance", "tint");
+            if (HoVolumeEditorGUI.Section(ref showAdvanced, "高级调试参数"))
                 Draw("minSmoothness", "enableDepthGate", "depthTolerance", "reflectionExposure", "reflectionBlurRadiusPixels", "compositeFlipY");
             if (HoVolumeEditorGUI.Section(ref showDebug, "调试"))
                 Draw("debugMode", "debugDepthFar", "debugDistortionScale");
