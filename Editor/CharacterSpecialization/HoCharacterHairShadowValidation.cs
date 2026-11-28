@@ -66,6 +66,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                     new Vector2(100,100), 1.2f, 1, ref cases, ref maxError);
                 Check(material, target, read, Vector4.one, Vector3.zero, new Vector4(1, 1, -1, 1), Matrix4x4.identity,
                     new Vector2(100,100), 1.2f, 1, ref cases, ref maxError);
+                ValidateLightOrbit(material, target, read, camera, ref cases, ref maxError);
                 var production = new Material(Shader.Find("Hidden/lilToon-HoCharacterSpecialization/URP/Composite"));
                 try
                 {
@@ -84,7 +85,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             }
         }
 
-        private static void Check(Material material, RenderTexture target, Texture2D read, Vector4 origin, Vector3 normal,
+        private static Vector2 Check(Material material, RenderTexture target, Texture2D read, Vector4 origin, Vector3 normal,
             Vector4 light, Matrix4x4 worldToClip, Vector2 size, float angle, float influence, ref int cases, ref float maxError)
         {
             material.SetVector("_TestOrigin", origin); material.SetVector("_TestNormal", normal);
@@ -95,8 +96,51 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             Vector3 expected = Reference(origin, normal, light, worldToClip, size, angle, influence);
             float error = Mathf.Max(Mathf.Abs(actual.r - expected.x), Mathf.Abs(actual.g - expected.y), Mathf.Abs(actual.b - expected.z));
             Require(!float.IsNaN(error) && error < .004f, "GPU direction differs from projected finite-difference reference: " + error);
-            Require(new Vector2(actual.r,actual.g).sqrMagnitude <= 1.001f, "Mixed offset exceeded authored distance.");
+            var offset = new Vector2(actual.r, actual.g);
+            Require(offset.sqrMagnitude <= 1.001f, "Mixed offset exceeded authored distance.");
             maxError = Mathf.Max(maxError,error); cases++;
+            return offset;
+        }
+
+        private static void ValidateLightOrbit(Material material, RenderTexture target, Texture2D read, Camera camera,
+            ref int cases, ref float maxError)
+        {
+            var size = new Vector2(1920, 1080);
+            var origin = new Vector4(0, 0, 0, 1);
+            const float manualAngle = 263.5f * Mathf.Deg2Rad;
+            var manual = new Vector2(Mathf.Cos(manualAngle), Mathf.Sin(manualAngle));
+            // A tight portrait lens used to compress the head-on direction reversal into less than one degree.
+            camera.orthographic = false;
+            camera.fieldOfView = 9.084f;
+            camera.aspect = size.x / size.y;
+            camera.transform.SetPositionAndRotation(new Vector3(0, 0, -3), Quaternion.identity);
+            Matrix4x4 matrix = GL.GetGPUProjectionMatrix(camera.projectionMatrix, true) * camera.worldToCameraMatrix;
+            float maximumStep = 0;
+            foreach (float elevation in new[] { 0f, 0.35f })
+            {
+                Vector2 previous = default;
+                for (int degree = 0; degree <= 360; degree++)
+                {
+                    float angle = degree * Mathf.Deg2Rad;
+                    var light = new Vector4(Mathf.Sin(angle), elevation, -Mathf.Cos(angle), 1);
+                    Vector2 offset = Check(material, target, read, origin, Vector3.back, light, matrix,
+                        size, manualAngle, 1f, ref cases, ref maxError);
+                    if (degree > 0)
+                        maximumStep = Mathf.Max(maximumStep, Vector2.Distance(previous, offset));
+                    if (degree >= 90 && degree <= 270)
+                        Require(offset.sqrMagnitude < 1e-8f, "Full follow retained a lateral or rear offset.");
+                    if (degree == 45 || degree == 315)
+                        Require(offset.sqrMagnitude > 0.99f, "Full follow lost its frontal oblique offset.");
+                    if (elevation == 0f && (degree == 0 || degree == 360))
+                        Require(offset.sqrMagnitude < 1e-8f, "Direct frontal light has no tangent offset.");
+                    previous = offset;
+                }
+            }
+            Require(maximumStep < .11f, "A one-degree sun step moved more than 11% of the authored distance.");
+            Vector2 halfRear = Check(material, target, read, origin, Vector3.back, new Vector4(0, 0, 1, 1),
+                matrix, size, manualAngle, .5f, ref cases, ref maxError);
+            Require(Vector2.Distance(halfRear, manual * .5f) < 1e-4f, "Partial follow must retain only its manual share in backlight.");
+            Debug.Log($"HO_CHARACTER_HAIR_SHADOW_ORBIT_PASSED maxOneDegreeStep={maximumStep:R} rearOffset=0");
         }
 
         private static Vector3 Reference(Vector4 origin, Vector3 normal, Vector4 lightData, Matrix4x4 matrix, Vector2 size, float angle, float influence)
@@ -112,14 +156,14 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             Vector4 a = matrix * new Vector4(point.x-tangent.x*epsilon,point.y-tangent.y*epsilon,point.z-tangent.z*epsilon,1);
             Vector4 b = matrix * new Vector4(point.x+tangent.x*epsilon,point.y+tangent.y*epsilon,point.z+tangent.z*epsilon,1);
             if (a.w < .0001f || b.w < .0001f) return fallback;
+            float follow = Mathf.Clamp01(influence);
             Vector2 projected = new Vector2(b.x/b.w-a.x/a.w,b.y/b.w-a.y/a.w)/(2*epsilon);
             projected *= (a.w+b.w)*.5f;
             if (SystemInfo.graphicsUVStartsAtTop) projected.y = -projected.y;
             projected = Vector2.Scale(projected,size)/Mathf.Max(size.x,size.y);
             float length = projected.magnitude;
-            if (length < .0001f) return fallback;
-            float applied = Mathf.Clamp01(influence)*Smooth(.02f,.25f,front)*Smooth(.001f,.03f,length);
-            Vector2 offset = Vector2.Lerp(manual,projected/length,applied);
+            float applied = follow * Smooth(0f,.5f,front) * Smooth(0f,.35f,tangent.magnitude) * Smooth(.001f,.03f,length);
+            Vector2 offset = manual * (1f - follow) + projected * (applied / Mathf.Max(length,.0001f));
             return new Vector3(offset.x,offset.y,applied);
         }
 
@@ -183,7 +227,13 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 Require(below<above-10,"Vertical main-light shadow offset was reversed.");
                 float missing=RenderCentroid(1,Vector4.zero).x;
                 Require(Mathf.Abs(missing-manual)<.1f,"Missing main light changed production manual mask.");
-                Debug.Log($"HO_CHARACTER_HAIR_SHADOW_PRODUCTION_PASSED manualX={manual:R} lightRightX={left:R} lightLeftX={right:R} lightAboveY={below:R} lightBelowY={above:R} missingLightX={missing:R}");
+                Vector2 rear = RenderCentroid(1, new Vector4(0, 0, 1, 1));
+                Vector2 rearOblique = RenderCentroid(1, new Vector4(.8f, .3f, 1, 1));
+                material.SetVector("_HoCharacterHairShadowParams", new Vector4(1, 0, 0, 0));
+                Vector2 center = RenderCentroid(0, Vector4.zero);
+                Require(Vector2.Distance(rear, center) < .1f && Vector2.Distance(rearOblique, center) < .1f,
+                    "Backlight must produce the same mask position as zero distance.");
+                Debug.Log($"HO_CHARACTER_HAIR_SHADOW_PRODUCTION_PASSED manualX={manual:R} lightRightX={left:R} lightLeftX={right:R} lightAboveY={below:R} lightBelowY={above:R} missingLightX={missing:R} rearX={rear.x:R} rearY={rear.y:R}");
             }
             finally
             {
@@ -283,7 +333,8 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 object geometry=GetFrame(frame,"GeometryBuffer.HoGeometryBufferRenderGraphResources");
                 geometry.GetType().GetField("normalDepthTexture").SetValue(geometry,input);
                 var settings=Disabled(); settings.debugMode=mode;
-                PassType.GetMethod("SetupRenderGraph").Invoke(pass,new object[] {settings,material,null,null,null,semantic});
+                PassType.GetMethod("SetupRenderGraph").Invoke(pass,
+                    new object[] { settings, material, null, null, null, semantic, false, null, null });
                 pass.RecordRenderGraph(graph,frame);
                 var passes=(IList)typeof(RenderGraph).GetField("m_RenderPasses",Private).GetValue(graph);
                 Require(passes.Count==2,"Direction/angle-only mode scheduled capture or extra passes: "+mode+" count="+passes.Count);

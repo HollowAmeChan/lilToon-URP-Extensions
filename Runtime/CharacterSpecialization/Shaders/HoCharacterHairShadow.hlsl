@@ -21,6 +21,12 @@ float2 HoCharacterResolveHairShadowDirection(
     float3 normal = frame.forward.xyz / normalLength;
     float3 light = surfaceToLight.xyz / lightLength;
     float frontLight = dot(normal, light);
+    float follow = saturate(influence);
+    float2 manualOffset = manual * (1.0 - follow);
+    // Retract from 60 to 90 degrees off the face axis. The rear hemisphere contributes no displacement.
+    float frontWeight = smoothstep(0.0, 0.5, frontLight);
+    if (frontWeight <= 0.0) return manualOffset;
+
     float3 shadowOnFace = -light + normal * frontLight;
     // Project a tangent at the face origin, including off-axis perspective, camera roll and XR view.
     float4 originClip = mul(worldToClip, float4(frame.originValid.xyz, 1.0));
@@ -33,14 +39,10 @@ float2 HoCharacterResolveHairShadowDirection(
 #endif
     projected *= screenSize / max(max(screenSize.x, screenSize.y), 1.0);
     float projectedLength = length(projected);
-    if (projectedLength <= 0.0001)
-        return manual;
-
-    float2 automatic = projected / projectedLength;
-    appliedInfluence = saturate(influence) * smoothstep(0.02, 0.25, frontLight)
+    // The head-on tangent also shrinks smoothly before its direction reverses.
+    appliedInfluence = follow * frontWeight * smoothstep(0.0, 0.35, length(shadowOnFace))
         * smoothstep(0.001, 0.03, projectedLength);
-    // Blend offsets without renormalizing: opposing directions meet at zero instead of flipping.
-    return lerp(manual, automatic, appliedInfluence);
+    return manualOffset + projected * (appliedInfluence / max(projectedLength, 0.0001));
 }
 
 #endif

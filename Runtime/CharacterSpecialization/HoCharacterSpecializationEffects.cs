@@ -113,7 +113,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [InspectorName("投影角度"), Tooltip("投影方向，单位为角度。")]
         public float hairShadowAngleDegrees = 240.0f;
 
-        [InspectorName("主光方向影响度"), Tooltip("把固定投影角度向主方向光投到角色面部平面的方向混合。需要对象有 GD ReferenceFrame；没有主光或有效参考系时回退到固定角度。0 保持固定角度。")]
+        [InspectorName("主光方向影响度"), Tooltip("混合固定偏移与主光驱动的偏移。为 1 时，从斜侧光转到背光的过程中偏移会收至零。0 使用固定角度。缺少主光或 GD 头部参考系时使用固定角度。")]
         [Range(0.0f, 1.0f)]
         public float hairShadowMainLightInfluence = 0.0f;
 

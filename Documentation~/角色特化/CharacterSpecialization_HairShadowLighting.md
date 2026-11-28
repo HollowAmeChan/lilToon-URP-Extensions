@@ -7,12 +7,12 @@
 在 `Ho CharacterSpecialization` 的「前发投影」展开后调整 **主光方向影响度**：
 
 - `0`：沿用已有投影角度，新旧 Profile 默认均不改变既有画面。
-- `1`：在有效范围内跟随当前相机的 URP 主方向光。对象需要关联 GD ReferenceFrame，前轴应指向脸的正前方。
-- 中间值：混合固定方向与受光方向的偏移向量。相反方向会经过短偏移，不做会翻转的角度插值。
+- `1`：跟随当前相机的 URP 主方向光。主光从偏离脸部正前方 60° 转向 90° 时，投影偏移平滑缩到零，背光期间偏移为零。对象需要关联 GD ReferenceFrame，前轴应指向脸的正前方。
+- 中间值：按比例保留固定偏移，其余部分由主光驱动。背光只剩保留的固定偏移。例如 `0.75` 在背光时使用原固定偏移的四分之一。
 
 光线先投影到角色面部朝向平面，再用当前视图的 VP 矩阵转换为屏幕像素方向，因此会响应转头、相机绕行、侧视、相机滚转和宽高比。投影距离、透视衰减、颜色、柔化及扩散仍使用原有控制，不根据掠射角无限拉长。
 
-主光来自当前相机的 `mainLightIndex / visibleLights`，不延迟查询全局 Sun。背光、接近切线、正对光源的退化投影会平滑减小自动影响；没有主方向光、有效 GD 身份或朝向时回退固定角度。这仍是屏幕空间艺术化模拟，没有使用真实头发到脸部的间距。
+主光来自当前相机的 `mainLightIndex / visibleLights`。正对光源时，面部平面内的自动偏移也平滑缩短，经过正前方时可连续换边。没有主方向光、有效 GD 身份或朝向时回退固定角度。收回的是投影距离，原有柔化和扩散仍按各自的像素值计算。
 
 ## 调试与资源
 
@@ -26,8 +26,10 @@ RendererFeature 原有调试下拉新增 **前发投影方向**（枚举值 22�
 
 ## 验证
 
-隔离图形 batch editor 入口：`lilToon.URP.Extensions.Editor.CharacterSpecialization.HoCharacterHairShadowValidation.ValidateGpu`。包含投影有限差分 CPU 参考与生产 HLSL 的 GPU 对照、透视/正交、横竖屏、滚转、头朝向、主光/退化回退；并用正式合成 Shader 验证真实遮罩的左右/上下位移。
+隔离图形 batch editor 入口为 `lilToon.URP.Extensions.Editor.CharacterSpecialization.HoCharacterHairShadowValidation.ValidateGpu`。包括有限差分 CPU 参考与 GPU 对照，覆盖透视、正交、宽高比、滚转、头部朝向和缺输入回退。主光绕头一周检查逐度连续性、背光零偏移和部分手动偏移，正式合成 Shader 验证实际遮罩居中及左右、上下位移。
 
 同时检查所有调试枚举的捕获需求、兼容 RT 的开关释放，以及 Off/方向/角度/参考系视图实际记录的 RenderGraph pass 与捕获句柄。既有叠加顺序 GPU 回归仍需通过。以上不替代完整角色场景的视觉、XR 或性能验收。
 
-Unity 6000.3.15f1 的 D3D11 与 D3D12 均已通过：每个 API 1010 组方向 GPU 对照、正式合成 Shader 的左右/上下遮罩位移，以及 1440 组原有叠加回归。结果摘要与源文件 SHA256 记录在 `Tests~/CharacterSpecialization/HairShadowLighting-20261124/`。
+2026-11-24 的基线结果与源文件 SHA256 记录在 `Tests~/CharacterSpecialization/HairShadowLighting-20261124/`。
+
+2026-11-28 使用 Unity 6000.3.15f1，在 D3D11 和 D3D12 各通过 1733 组方向对照。9.084° 窄视角下按 1° 步进转灯，两轮的最大单步偏移变化为设定距离的 7.35%。正式合成 Shader 的背光遮罩中心与距离设为零时一致。D3D11 同时通过 1440 组叠加回归。
