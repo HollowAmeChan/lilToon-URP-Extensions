@@ -40,42 +40,52 @@ public static class HoMmdFeatureRepair
         string folder=HoMmdStageBuilder.Root+name;
         var renderer=HoMmdStageBuilder.ResolveRenderer(folder);
         if(renderer==null)throw new InvalidOperationException("Missing renderer "+name);
+        var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(folder+"/"+name+".unity",UnityEditor.SceneManagement.OpenSceneMode.Single);
+        var legacySurfaces=HoMmdPlrRepair.ActiveLegacySurfaces(scene).ToArray();
         Ensure<HoGeometryDataRendererFeature>(renderer,"Ho-GeometryData");
         Ensure<HoGeometryBufferRendererFeature>(renderer,"Ho-GeometryBuffer");
         Ensure<HoObjectBufferRendererFeature>(renderer,"Ho-ObjectBuffer");
         Ensure<HoSurfaceBufferRendererFeature>(renderer,"Ho-SurfaceBuffer");
         Ensure<HoAttributeCompositeRendererFeature>(renderer,"Ho-AttributeComposite");
-        var plr=Ensure<HoPlanarReflectionRendererFeature>(renderer,"Ho-PlanarReflection");
-        plr.FeatureSettings.renderGameView=true;plr.FeatureSettings.renderSceneView=true;plr.FeatureSettings.maxSurfacesPerCamera=8;
+        if(legacySurfaces.Length>0)
+        {
+            var plr=Ensure<HoPlanarReflectionRendererFeature>(renderer,"Ho-PlanarReflection");
+            plr.SetActive(true);
+            plr.FeatureSettings.renderGameView=true;plr.FeatureSettings.renderSceneView=true;plr.FeatureSettings.maxSurfacesPerCamera=8;
+        }
         bool unified = HoMmdSharedRenderAssets.ActiveHoShadows(renderer) != null;
         var ordered = HoMmdSharedRenderAssets.OrderFeatures(renderer.rendererFeatures, unified);
         HoMmdSharedRenderAssets.ApplyFeatureOrder(renderer, ordered);
-        var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(folder+"/"+name+".unity",UnityEditor.SceneManagement.OpenSceneMode.Single);
         var sky=scene.GetRootGameObjects().SelectMany(x=>x.GetComponentsInChildren<MeshRenderer>(true)).FirstOrDefault(x=>x.name=="天空球")?.sharedMaterial;
-        foreach(var root in scene.GetRootGameObjects())foreach(var surface in root.GetComponentsInChildren<HoPlanarReflectionSurface>())
+        foreach(var surface in legacySurfaces)
         {
             var so=new SerializedObject(surface);var prop=so.FindProperty("reflectSceneView");if(prop!=null)prop.boolValue=true;so.ApplyModifiedPropertiesWithoutUndo();EditorUtility.SetDirty(surface);
         }
         HoMmdPlrRepair.Repair(scene);
         UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
-        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);
-        EnsurePlanarVolume(folder,sky);
+        RepairVolume(folder,sky,legacySurfaces.Length>0);
         renderer=HoMmdStageBuilder.ResolveRenderer(folder);
         EditorUtility.SetDirty(renderer);Debug.Log("MMD_FEATURE_REPAIRED "+name+" order="+string.Join(",",ordered.Select(x=>x.GetType().Name)));
     }
 
-    static void EnsurePlanarVolume(string folder,Material sky)
+    static void RepairVolume(string folder,Material sky,bool hasLegacySurfaces)
     {
         var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(folder+"/Rendering/后处理.asset");
         if(profile==null)return;
-        if(!profile.TryGet<HoPlanarReflectionVolume>(out var planar))
+        if(hasLegacySurfaces)
         {
-            planar=profile.Add<HoPlanarReflectionVolume>(true);planar.name="HoPlanarReflectionVolume";
-            AssetDatabase.AddObjectToAsset(planar,profile);
+            if(!profile.TryGet<HoPlanarReflectionVolume>(out var planar))
+            {
+                planar=profile.Add<HoPlanarReflectionVolume>(true);planar.name="HoPlanarReflectionVolume";
+                AssetDatabase.AddObjectToAsset(planar,profile);
+            }
+            planar.enable.Override(true);planar.renderGameView.Override(true);planar.renderSceneView.Override(true);
+            planar.maxSurfacesPerCamera.Override(8);planar.compositeEnabled.Override(false);
+            EditorUtility.SetDirty(planar);EditorUtility.SetDirty(profile);
         }
-        planar.enable.Override(true);planar.renderGameView.Override(true);planar.renderSceneView.Override(true);
-        planar.maxSurfacesPerCamera.Override(8);planar.compositeEnabled.Override(false);
-        if(sky!=null&&profile.TryGet<HoRTGIVolume>(out var rtgi))rtgi.excludedRayMaterials.Override(new[]{sky});
-        EditorUtility.SetDirty(planar);EditorUtility.SetDirty(profile);
+        if(sky!=null&&profile.TryGet<HoRTGIVolume>(out var rtgi))
+        {
+            rtgi.excludedRayMaterials.Override(new[]{sky});EditorUtility.SetDirty(rtgi);EditorUtility.SetDirty(profile);
+        }
     }
 }

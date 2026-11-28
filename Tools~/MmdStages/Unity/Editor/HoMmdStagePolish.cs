@@ -190,12 +190,13 @@ public static class HoMmdStagePolish
         {
             var floor=renderers.FirstOrDefault(x=>x.sharedMaterial!=null&&(SurfaceName(x.sharedMaterial)=="地面"||SurfaceName(x.sharedMaterial)=="地板"||
                 SurfaceName(x.sharedMaterial)=="地砖"||SurfaceName(x.sharedMaterial).StartsWith("地板===")));
-            if(floor!=null)
+            if(floor!=null&&HoMmdPlrRepair.CanAuthorLegacy(scene,floor))
             {
                 var feature=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
                 if(feature==null){feature=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();feature.name="Ho 平面反射";AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);feature.Create();}
                 feature.SetActive(true);feature.FeatureSettings.compositeEnabled=false;
-                var surface=floor.GetComponent<HoPlanarReflectionSurface>()??floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
+                var surface=HoMmdPlrRepair.ActiveLegacySurfaces(scene).FirstOrDefault(x=>HoMmdPlrRepair.LegacyRenderer(x)==floor)
+                    ?? floor.GetComponent<HoPlanarReflectionSurface>() ?? floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
                 var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=512;so.FindProperty("reflectSceneView").boolValue=false;
                 so.ApplyModifiedPropertiesWithoutUndo();
                 var mat=floor.sharedMaterial;

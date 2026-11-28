@@ -14,6 +14,46 @@ using Object = UnityEngine.Object;
 /// <summary>Repair authored H2Cu receivers without rebuilding lights, profiles or renderer assets.</summary>
 public static class HoMmdPlrRepair
 {
+    internal static IEnumerable<HoPlanarReflectionSurface> ActiveLegacySurfaces(Scene scene) =>
+        scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HoPlanarReflectionSurface>())
+            .Where(surface => surface.isActiveAndEnabled);
+
+    internal static Renderer LegacyRenderer(HoPlanarReflectionSurface surface) =>
+        new SerializedObject(surface).FindProperty("targetRenderer").objectReferenceValue as Renderer
+        ?? surface.GetComponent<Renderer>();
+
+    internal static IEnumerable<HoPlanarReflectionProbe> Probes(Scene scene) =>
+        scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<HoPlanarReflectionProbe>(true));
+
+    internal static IEnumerable<MeshRenderer> ProbeReceivers(HoPlanarReflectionProbe probe)
+    {
+        var receivers = new SerializedObject(probe).FindProperty("receivers");
+        for (int i = 0; i < receivers.arraySize; i++)
+        {
+            var entry = receivers.GetArrayElementAtIndex(i);
+            var renderer = entry.FindPropertyRelative("targetRenderer").objectReferenceValue as MeshRenderer;
+            if (renderer != null && renderer.gameObject.scene == probe.gameObject.scene)
+                yield return renderer;
+        }
+    }
+
+    internal static HashSet<MeshRenderer> ProbeReceivers(Scene scene) =>
+        Probes(scene).SelectMany(ProbeReceivers).ToHashSet();
+
+    internal static bool CanAuthorLegacy(Scene scene, MeshRenderer renderer)
+    {
+        // The old property block covers the renderer, including every material slot.
+        var probes = Probes(scene).ToArray();
+        return !probes.SelectMany(ProbeReceivers).Contains(renderer) &&
+            (probes.Length == 0 || ActiveLegacySurfaces(scene).Any());
+    }
+
+    internal static bool HasTransparentMaterials(Renderer renderer) =>
+        renderer != null && renderer.sharedMaterials.Any(material => material != null &&
+            (material.renderQueue >= (int)UnityEngine.Rendering.RenderQueue.Transparent ||
+             material.GetTag("RenderType", false) == "Transparent" ||
+             (material.HasProperty("_Surface") && material.GetFloat("_Surface") > .5f)));
+
     public static void RunBatch()
     {
         for (int i = 0; i < SceneManager.sceneCount; i++)
@@ -45,9 +85,7 @@ public static class HoMmdPlrRepair
     public static int Repair(Scene scene)
     {
         var roots = scene.GetRootGameObjects();
-        var receivers = roots.SelectMany(x => x.GetComponentsInChildren<HoPlanarReflectionSurface>(true))
-            .Select(x => (new SerializedObject(x).FindProperty("targetRenderer").objectReferenceValue as Renderer)
-                ?? x.GetComponent<Renderer>()).Where(x => x != null).Distinct().ToArray();
+        var receivers = ActiveLegacySurfaces(scene).Select(LegacyRenderer).Where(x => x != null).Distinct().ToArray();
         if (receivers.Length == 0) return 0;
         var assigned = new HashSet<Renderer>();
         var list = new List<Renderer>();
@@ -84,8 +122,6 @@ public static class HoMmdPlrRepair
                 group.GetAssignedRenderers(list);
                 foreach (var renderer in list) assigned.Add(renderer);
             }
-        return scene.GetRootGameObjects().SelectMany(x => x.GetComponentsInChildren<HoPlanarReflectionSurface>())
-            .All(x => assigned.Contains((new SerializedObject(x).FindProperty("targetRenderer").objectReferenceValue as Renderer)
-                ?? x.GetComponent<Renderer>()));
+        return ActiveLegacySurfaces(scene).All(x => assigned.Contains(LegacyRenderer(x)));
     }
 }

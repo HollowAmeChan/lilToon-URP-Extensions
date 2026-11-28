@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Hollow.HoMmdStages;
+using lilToon.URP.Extensions.PlanarReflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -69,7 +70,7 @@ public static class HoMmdStageCapture
         private Texture2D readback;
         private AsyncGPUReadbackRequest gpuReadback;
         private bool asyncReadback, changedScene, disposed;
-        private int stageReflectionSurfaces;
+        private int stageReflectionSurfaces, stageReflectionProbes;
         private Phase phase;
         private int ticks, frames, lastFrame = -1;
         private string renderError;
@@ -99,7 +100,9 @@ public static class HoMmdStageCapture
             if (!captureScene.IsValid() || !captureScene.isLoaded || SceneManager.GetActiveScene() != captureScene)
                 throw new InvalidOperationException("无法激活截帧场景：" + scenePath);
             var roots = captureScene.GetRootGameObjects();
-            stageReflectionSurfaces=roots.SelectMany(x=>x.GetComponentsInChildren<lilToon.URP.Extensions.PlanarReflection.HoPlanarReflectionSurface>()).Count(x=>x.enabled);
+            stageReflectionSurfaces = HoMmdPlrRepair.ActiveLegacySurfaces(captureScene).Count();
+            stageReflectionProbes = HoMmdPlrRepair.Probes(captureScene)
+                .Count(x => x.isActiveAndEnabled && HoMmdPlrRepair.ProbeReceivers(x).Any());
             environment = roots.SelectMany(x => x.GetComponentsInChildren<HoMmdStageEnvironment>(true)).FirstOrDefault(x => x.isActiveAndEnabled);
             camera = roots.SelectMany(x => x.GetComponentsInChildren<Camera>(true))
                 .Where(x => x.gameObject.activeInHierarchy)
@@ -180,14 +183,7 @@ public static class HoMmdStageCapture
                             "{\"bloom\":"+bloom.intensity.value.ToString(System.Globalization.CultureInfo.InvariantCulture)+
                             ",\"exposure\":"+adjustments.postExposure.value.ToString(System.Globalization.CultureInfo.InvariantCulture)+
                             ",\"postProcessing\":"+camera.GetUniversalAdditionalCameraData().renderPostProcessing.ToString().ToLowerInvariant()+"}");
-                        var plr=lilToon.URP.Extensions.PlanarReflection.HoPlanarReflectionRuntimeDiagnostics.CurrentSnapshot;
-                        File.WriteAllText(Path.Combine(HoMmdStageWork.Work,"reflection-status.json"),
-                            "{\"ready\":"+plr.Ready.ToString().ToLowerInvariant()+",\"reason\":\""+plr.Reason+"\",\"surfaceCount\":"+plr.SurfaceCount+"}");
-                        File.WriteAllText(Path.Combine(HoMmdStageWork.Work,Path.GetFileNameWithoutExtension(scenePath)+"-render-state.json"),
-                            "{\"reflectionReady\":"+(stageReflectionSurfaces>0&&plr.Ready).ToString().ToLowerInvariant()+",\"reason\":\""+(stageReflectionSurfaces>0?plr.Reason:"本场景未配置地面反射")+
-                            "\",\"surfaces\":"+stageReflectionSurfaces+",\"targetSrgb\":"+target.sRGB.ToString().ToLowerInvariant()+
-                            ",\"exposure\":"+adjustments.postExposure.value.ToString(System.Globalization.CultureInfo.InvariantCulture)+
-                            ",\"bloom\":"+bloom.intensity.value.ToString(System.Globalization.CultureInfo.InvariantCulture)+"}");
+                        RecordReflectionStatus(bloom.intensity.value,adjustments.postExposure.value);
                         }
                         if (renderError != null) throw new InvalidOperationException("渲染报告错误：" + renderError);
                         status = "预热 " + (++frames) + "/" + warmupFrames;
@@ -238,6 +234,54 @@ public static class HoMmdStageCapture
                 Pump();
             }
             catch (Exception error) { Finish(error); }
+        }
+
+        [Serializable]
+        private struct ReflectionStatus
+        {
+            public bool ready;
+            public string reason;
+            public int surfaceCount, probeCount, probeReceiverDraws;
+        }
+
+        [Serializable]
+        private struct RenderState
+        {
+            public bool reflectionReady, targetSrgb;
+            public string reason;
+            public int surfaces, probes, probeReceiverDraws;
+            public float exposure, bloom;
+        }
+
+        private void RecordReflectionStatus(float bloom, float exposure)
+        {
+            var legacy = HoPlanarReflectionRuntimeDiagnostics.CurrentSnapshot;
+            bool hasLegacySnapshot = stageReflectionSurfaces > 0 && legacy.IsValid &&
+                legacy.CameraName == camera.name && legacy.FrameCount == Time.frameCount;
+            int probeDraws = stageReflectionProbes > 0 &&
+                HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera, out var probe)
+                ? probe.ReceiverDraws : 0;
+            bool ready = probeDraws > 0 || (hasLegacySnapshot && legacy.Ready);
+            string reason;
+            if (probeDraws > 0) reason = "探针已绘制接收面";
+            else if (hasLegacySnapshot) reason = legacy.Reason;
+            else if (stageReflectionProbes > 0) reason = "当前相机未绘制探针接收面";
+            else if (stageReflectionSurfaces > 0) reason = "当前相机没有旧表面诊断";
+            else reason = "本场景未配置地面反射";
+
+            File.WriteAllText(Path.Combine(HoMmdStageWork.Work, "reflection-status.json"),
+                JsonUtility.ToJson(new ReflectionStatus
+                {
+                    ready = ready, reason = reason, surfaceCount = hasLegacySnapshot ? legacy.SurfaceCount : 0,
+                    probeCount = stageReflectionProbes, probeReceiverDraws = probeDraws
+                }));
+            File.WriteAllText(Path.Combine(HoMmdStageWork.Work, Path.GetFileNameWithoutExtension(scenePath) + "-render-state.json"),
+                JsonUtility.ToJson(new RenderState
+                {
+                    reflectionReady = ready, reason = reason, surfaces = stageReflectionSurfaces,
+                    probes = stageReflectionProbes, probeReceiverDraws = probeDraws, targetSrgb = target.sRGB,
+                    exposure = exposure, bloom = bloom
+                }));
         }
 
         private static void Pump()

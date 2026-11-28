@@ -154,14 +154,23 @@ public static class HoMmdStageRemaining
             // Every explicitly named horizontal floor/water receiver gets its
             // own PLR surface. The feature cap is raised below so this remains
             // useful for scenes with a water sheet plus a walkable floor.
-            foreach(var candidate in floorCandidates.Take(8))Reflection(candidate,renderer,spec?.plrStrength??.3f,
-                name=="月昔梅"&&Name(candidate.sharedMaterial)=="水"?candidate.bounds.center.y:reflectionY);
+            foreach(var candidate in floorCandidates.Take(8))
+                if(HoMmdPlrRepair.CanAuthorLegacy(scene,candidate))
+                    Reflection(candidate,renderer,spec?.plrStrength??.3f,
+                        name=="月昔梅"&&Name(candidate.sharedMaterial)=="水"?candidate.bounds.center.y:reflectionY);
         }
-        else throw new Exception("No usable PLR floor in "+name);
+        else if(!HoMmdPlrRepair.Probes(scene).Any()) throw new Exception("No usable PLR floor in "+name);
         // Remove a receiver left by an earlier candidate selection. A terrain or
         // fountain bowl with several elevations is not another horizontal floor.
-        foreach(var other in root.GetComponentsInChildren<HoPlanarReflectionSurface>().Where(x=>!floorCandidates.Contains(x.GetComponent<MeshRenderer>())).ToArray())
-        {var otherMat=other.GetComponent<MeshRenderer>()?.sharedMaterial;F(otherMat,"_UsePlanarReflection",0);Object.DestroyImmediate(other);}
+        var probeReceivers=HoMmdPlrRepair.ProbeReceivers(scene);
+        foreach(var other in HoMmdPlrRepair.ActiveLegacySurfaces(scene).ToArray())
+        {
+            if(!(HoMmdPlrRepair.LegacyRenderer(other) is MeshRenderer target) ||
+                !target.transform.IsChildOf(root.transform) || floorCandidates.Contains(target) ||
+                probeReceivers.Contains(target) || HoMmdPlrRepair.HasTransparentMaterials(target))
+                continue;
+            var otherMat=target.sharedMaterial;F(otherMat,"_UsePlanarReflection",0);Object.DestroyImmediate(other);
+        }
         if(name!="月昔梅"||recipe.models.Length>1)Dapple(root,folder,env.sun,recipe.target,day?12:18);
         AddPost(root,spec,name);
         HoMmdPlrRepair.Repair(scene);
@@ -173,7 +182,8 @@ public static class HoMmdStageRemaining
         var f=renderer.rendererFeatures.OfType<HoPlanarReflectionRendererFeature>().FirstOrDefault();
         if(f==null){f=ScriptableObject.CreateInstance<HoPlanarReflectionRendererFeature>();f.name="Ho 地面反射";AssetDatabase.AddObjectToAsset(f,renderer);renderer.rendererFeatures.Add(f);f.Create();}
         f.SetActive(true);f.FeatureSettings.compositeEnabled=false;f.FeatureSettings.maxSurfacesPerCamera=8;EditorUtility.SetDirty(f);
-        var surface=floor.GetComponent<HoPlanarReflectionSurface>()??floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
+        var surface=HoMmdPlrRepair.ActiveLegacySurfaces(floor.gameObject.scene).FirstOrDefault(x=>HoMmdPlrRepair.LegacyRenderer(x)==floor)
+            ?? floor.GetComponent<HoPlanarReflectionSurface>() ?? floor.gameObject.AddComponent<HoPlanarReflectionSurface>();
         var anchor=floor.transform.Find("地面反射平面");if(anchor==null){anchor=new GameObject("地面反射平面").transform;anchor.SetParent(floor.transform,false);}
         anchor.position=new Vector3(floor.bounds.center.x,y,floor.bounds.center.z);anchor.rotation=Quaternion.identity;
         var so=new SerializedObject(surface);so.FindProperty("resolution").intValue=1024;so.FindProperty("reflectSceneView").boolValue=true;

@@ -159,10 +159,10 @@ public static class HoMmdStageAdvanced
         if(l.flare>0)image.layers.value.Insert(index,new ImageProcessLayer{name=Prefix+"横向镜头光晕",effect=ImageProcessEffect.LensFlare,intensity=l.flare,
             color=l.highlight,parameters0=new Vector4(l.flareSource.x,l.flareSource.y,-15,.65f),parameters1=new Vector4(.004f,.08f,.1f,4),
             parameters2=new Vector4(.03f,.9f,.02f,.25f),parameters3=new Vector4(.25f,.4f,0,0)});
-        foreach(var s in root.GetComponentsInChildren<HoPlanarReflectionSurface>())
+        foreach(var s in HoMmdPlrRepair.ActiveLegacySurfaces(scene).Where(x=>x.transform.IsChildOf(root.transform)))
         {
             var so=new SerializedObject(s);so.FindProperty("resolution").intValue=1024;so.ApplyModifiedPropertiesWithoutUndo();
-            var mr=s.GetComponent<MeshRenderer>();var m=mr!=null?mr.sharedMaterial:null;
+            var mr=HoMmdPlrRepair.LegacyRenderer(s);var m=mr!=null?mr.sharedMaterial:null;
             if(m!=null&&m.HasProperty("_PlanarReflectionStrength"))m.SetFloat("_PlanarReflectionStrength",l.reflection);EditorUtility.SetDirty(m);
         }
         EditorUtility.SetDirty(profile);EditorUtility.SetDirty(d);EditorUtility.SetDirty(gb);

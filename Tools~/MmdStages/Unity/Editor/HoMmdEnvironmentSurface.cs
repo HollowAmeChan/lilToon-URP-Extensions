@@ -4,6 +4,7 @@ using UnityEngine;
 internal static class HoMmdEnvironmentSurface
 {
     private const string EnvironmentShader = "Ho/Environment/URP/Lit";
+    private const string EnvironmentMaterialUtility = "HoShader.EnvironmentURP.Editor.EnvironmentMaterialUtility, HoShader.EnvironmentURP.Editor";
     private const string EnvironmentEditor = "HoShader.EnvironmentURP.Editor.EnvironmentShaderGUI, HoShader.EnvironmentURP.Editor";
     private static readonly Lazy<Action<Material>> Sync = new(ResolveSynchronizer);
 
@@ -93,7 +94,7 @@ internal static class HoMmdEnvironmentSurface
 
     private static Action<Material> ResolveSynchronizer()
     {
-        Type type = Type.GetType(EnvironmentEditor);
+        Type type = Type.GetType(EnvironmentMaterialUtility) ?? Type.GetType(EnvironmentEditor);
         var method = type?.GetMethod("SyncMaterial", new[] { typeof(Material) });
         if (method == null)
             throw new InvalidOperationException("Environment_URP 的材质编辑器未加载。");
