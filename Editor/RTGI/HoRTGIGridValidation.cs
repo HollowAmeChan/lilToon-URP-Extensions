@@ -163,6 +163,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
         static void Max(ref double maximum,double value){if(!double.IsFinite(value))throw new Exception("Nonfinite coordinate audit");maximum=Math.Max(maximum,value);}
     }
 
+    [SupportedOnRenderer()]
     internal sealed class HoRTGIGridProbeFeature:ScriptableRendererFeature
     {
         internal ComputeShader shader;internal HoRTGIGrid grid,previousGrid;internal Matrix4x4 previousView,previousProjection;

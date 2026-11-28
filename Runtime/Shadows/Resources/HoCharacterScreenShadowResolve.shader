@@ -98,9 +98,8 @@ Shader "Hidden/HoShadows/CharacterResolve"
                 int slice = (int)_HoCSGroupSlices[group / 4u][group % 4u] - 1;
                 if (slice < 0 || slice >= min(_HoCSCount, HO_CS_FIXED_MAX_SLICES))
                     return float4(1, 0, 0, 0);
-                float radiusTexels = _HoCharacterScreenSoft > 0.5 ? 1.5 : 1.0;
                 HoCharacterShadowLocalSample result = HoCSFixedEvaluate(positionWS, dx, dy, owner,
-                    _HoCharacterScreenSoft > 0.5, radiusTexels);
+                    _HoCharacterScreenSoft > 0.5, _HoCharacterScreenSoft);
                 return result.valid != 0u ? float4(result.localVisibility, result.blend, group, owner & 255u) : float4(1, 0, 0, 0);
             }
             ENDHLSL

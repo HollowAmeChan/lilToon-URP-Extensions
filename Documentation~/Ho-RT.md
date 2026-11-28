@@ -1,6 +1,6 @@
 # Ho-RT：公共底座与 RTShadow
 
-> 当前镜头入口。受管 Renderer 的 RT 阴影经 `Ho Shadows` 调度，总开关默认关闭。具名镜头用专属 Renderer 和已启用的 RT Shadow Volume，并在 Full 材质上核验。本文的独立 Feature 与直接接收步骤保留在各自的历史实验版本中。[Ho Shadows 使用说明](Ho-Shadows.md)
+> 受管 Renderer 的 RT 阴影由 `Ho-Shadows` 调度，生产开关默认关闭。具名镜头在专属 Renderer 启用 RT 生产，在 **Ho Shadows Volume → 光追阴影** 中设置相机覆盖，再用 Full 材质核验。调试主光及逐灯结果也在同一 Volume。本文后续保留历史实验记录。[Ho Shadows 使用说明](Ho-Shadows.md)
 
 > 状态：**现行实现 / 设计总入口**，2026-10-29。按用户要求，生产代码已完整回到曲面修正前的 `c4840135` 行为：恢复 RTShadow 生产、接收及调试，撤出后加的主表面追踪、曲面位移与对应 UI / payload。保留此前数值自相交保护、逐灯 / SIGMA / UI / 排序检查。**这次回退不代表真实角色的面片感、细条和运动稳定性已经解决**；回退范围、验证和研究取舍见 §8.8、§9。实验分支不合入，用户场景及参数资产不改。旧阶段记录只证明当时受测范围。
 

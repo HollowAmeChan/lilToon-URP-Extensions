@@ -33,7 +33,7 @@ namespace lilToon.URP.Extensions.RTShadow
         public override void Interp(HoRTShadowDebugMode from, HoRTShadowDebugMode to, float t) => value = t > 0 ? to : from;
     }
 
-    [Serializable, VolumeComponentMenu(HoVolumeNames.RTShadow)]
+    [Serializable, HideInInspector, VolumeComponentMenu(HoVolumeNames.RTShadow)]
     [SupportedOnRenderPipeline(typeof(UniversalRenderPipelineAsset))]
 #if UNITY_6000_3_OR_NEWER
     [DisplayInfo(name = HoVolumeNames.RTShadow)]

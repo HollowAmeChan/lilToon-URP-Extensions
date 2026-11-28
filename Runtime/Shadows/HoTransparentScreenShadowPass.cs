@@ -155,8 +155,9 @@ namespace lilToon.URP.Extensions.Shadows
                 && main.shadowStrength > 0 && shadows.supportsMainLightShadows && resources.mainShadowsTexture.IsValid()
                 && frameData.Get<UniversalRenderingData>().cullResults.GetShadowCasterBounds(mainIndex, out _);
             TextureHandle native = nativeValid ? resources.mainShadowsTexture : TextureHandle.nullHandle;
-            TextureHandle character = frameData.Contains<HoCharacterShadowResources>()
-                ? frameData.Get<HoCharacterShadowResources>().atlas : TextureHandle.nullHandle;
+            var characterProduct = frameData.Contains<HoCharacterShadowResources>()
+                ? frameData.Get<HoCharacterShadowResources>() : null;
+            TextureHandle character = characterProduct?.atlas ?? TextureHandle.nullHandle;
             var additional = additionalMaterial != null && frameData.Contains<HoAdditionalShadowFrameData>()
                 ? frameData.Get<HoAdditionalShadowFrameData>() : null;
             bool additionalValid = additional != null && additional.CameraInstanceId == camera.GetInstanceID()
@@ -165,7 +166,8 @@ namespace lilToon.URP.Extensions.Shadows
                 return default;
 
             var configuration = new Vector4(native.IsValid() ? shadows.mainLightShadowCascadesCount : 0,
-                character.IsValid() ? 1 : 0, main != null && main.shadows == LightShadows.Soft && shadows.supportsSoftShadows ? 1 : 0, 0);
+                character.IsValid() ? 1 : 0, main != null && main.shadows == LightShadows.Soft && shadows.supportsSoftShadows ? 1 : 0,
+                characterProduct?.pcfRadiusTexels ?? HoShadowsCharacterSettings.DefaultPcfRadius);
             string marker = scope == HoLayeredShadowScope.OpaqueQueue ? "Ho Early Screen Shadow Layer " : "Ho Screen Shadow Layer ";
             TextureHandle first = RecordResolve(graph, surface0, native, character, configuration, marker + "1");
             TextureHandle second = RecordResolve(graph, surface1, native, character, configuration, marker + "2");

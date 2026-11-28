@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.RT;
+using lilToon.URP.Extensions.Shadows;
 using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -57,6 +58,7 @@ namespace lilToon.URP.Extensions.RTShadow
         }
     }
 
+    [SupportedOnRenderer()]
     [DisallowMultipleRendererFeature("Ho-RTShadow")]
     public sealed class HoRTShadowRendererFeature : ScriptableRendererFeature
     {
@@ -229,7 +231,7 @@ namespace lilToon.URP.Extensions.RTShadow
         {
             ClearManagedPlan();
             ReleaseOutputs();
-            DisposeManagedVolumeStack();
+            managedVolumeStack = null;
         }
 
         internal sealed class Output : IDisposable
@@ -298,11 +300,12 @@ namespace lilToon.URP.Extensions.RTShadow
             var stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             return HoRTShadowVolume.Resolve(settings, stack?.GetComponent<HoRTShadowVolume>(), out overrides);
         }
-        internal void OnCameraPreCull(ScriptableRenderer renderer, in CameraData data)
+        internal void OnCameraPreCull(ScriptableRenderer renderer, in CameraData data, VolumeStack volumeStack = null)
         {
             if (managed)
             {
                 ClearManagedPlan();
+                managedVolumeStack = volumeStack;
                 if (!settings.enabled || managedMaximumLights == 0)
                 {
                     if (outputs.Count != 0 || managedVolumeStack != null)
@@ -353,50 +356,11 @@ namespace lilToon.URP.Extensions.RTShadow
             VolumeOverrideCount = 0;
         }
 
-        private void DisposeManagedVolumeStack()
+        private HoRTShadowSettings ResolveManagedSettings(out int overrides)
         {
-            if (managedVolumeStack == null) return;
-            VolumeManager.instance.DestroyStack(managedVolumeStack);
-            managedVolumeStack = null;
-        }
-
-        private HoRTShadowSettings ResolveManagedSettings(CameraData data, out int overrides)
-        {
-            var manager = VolumeManager.instance;
-            var camera = data.camera;
-            VolumeStack stack = null;
-            var updateMode = camera.GetVolumeFrameworkUpdateMode();
-            if (updateMode == VolumeFrameworkUpdateMode.UsePipelineSettings && UniversalRenderPipeline.asset != null)
-                updateMode = UniversalRenderPipeline.asset.volumeFrameworkUpdateMode;
-            bool useCachedStack = updateMode == VolumeFrameworkUpdateMode.ViaScripting && camera.cameraType != CameraType.SceneView;
-#if UNITY_EDITOR
-            useCachedStack &= Application.isPlaying;
-#endif
-            if (useCachedStack && camera.TryGetComponent<UniversalAdditionalCameraData>(out var additionalData)
-                && additionalData.volumeStack?.isValid == true)
-                stack = additionalData.volumeStack;
-
-            if (stack == null)
-            {
-                if (managedVolumeStack != null && !managedVolumeStack.isValid)
-                    DisposeManagedVolumeStack();
-                managedVolumeStack ??= manager.CreateStack();
-                LayerMask mask = data.volumeLayerMask;
-                Transform trigger = data.volumeTrigger != null ? data.volumeTrigger : camera.transform;
-                if (camera.cameraType == CameraType.SceneView && Camera.main != null
-                    && Camera.main.TryGetComponent<UniversalAdditionalCameraData>(out var mainData))
-                {
-                    mask = mainData.volumeLayerMask;
-                    if (mainData.volumeTrigger != null)
-                        trigger = mainData.volumeTrigger;
-                }
-
-                // SingleCameraRequest can leave the pipeline's global stack on another camera.
-                manager.Update(managedVolumeStack, trigger, mask);
-                stack = managedVolumeStack;
-            }
-
-            return HoRTShadowVolume.Resolve(settings, stack.GetComponent<HoRTShadowVolume>(), out overrides);
+            var resolved = HoRTShadowVolume.Resolve(settings, managedVolumeStack?.GetComponent<HoRTShadowVolume>(), out overrides);
+            HoShadowsVolume.GetActive(managedVolumeStack)?.ApplyRayTracedSettings(resolved, ref overrides);
+            return resolved;
         }
 
         private bool CanTrace() => HoRTScene.IsSupported && SystemInfo.supportsRayTracing
@@ -418,7 +382,7 @@ namespace lilToon.URP.Extensions.RTShadow
             if (!settings.enabled || managedMaximumLights == 0)
                 return null;
 
-            lastEffective = ResolveManagedSettings(cameraData, out int overrides);
+            lastEffective = ResolveManagedSettings(out int overrides);
             VolumeOverrideCount = overrides;
             if (!CameraSupported(cameraData, lastEffective))
             {

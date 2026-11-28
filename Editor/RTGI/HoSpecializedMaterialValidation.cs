@@ -315,6 +315,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
             Object.DestroyImmediate(camera.gameObject);Object.DestroyImmediate(pipeline);Object.DestroyImmediate(feature);Object.DestroyImmediate(data);
         }
     }
+    [SupportedOnRenderer()]
     internal sealed class HoSpecializedNormalFeature:ScriptableRendererFeature
     {
         public CapturePass Active;

@@ -38,7 +38,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
     /// The RendererFeature keeps the fallback values (used when a field here is not overridden) and the
     /// structural settings (timing, shader); receiver declarations stay on the HoCharacterShadow component.
     /// </summary>
-    [Serializable]
+    [Serializable, HideInInspector]
     [VolumeComponentMenu(HoVolumeNames.CharacterShadow)]
     [SupportedOnRenderPipeline(typeof(UniversalRenderPipelineAsset))]
 #if UNITY_6000_3_OR_NEWER

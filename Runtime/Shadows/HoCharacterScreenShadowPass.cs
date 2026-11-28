@@ -25,7 +25,7 @@ namespace lilToon.URP.Extensions.Shadows
             internal Material material;
             internal TextureHandle atlas, cameraDepth, surfaceDepth, owner;
             internal Vector4 rasterSize;
-            internal bool soft;
+            internal float softRadius;
         }
 
         internal HoCharacterScreenShadowPass(Material material)
@@ -44,7 +44,8 @@ namespace lilToon.URP.Extensions.Shadows
 
             var product = frameData.Get<HoNativeMainShadowFrameData>();
             var surfaces = frameData.Get<HoSurfaceBufferRenderGraphResources>();
-            TextureHandle atlas = frameData.Get<HoCharacterShadowResources>().atlas;
+            var character = frameData.Get<HoCharacterShadowResources>();
+            TextureHandle atlas = character.atlas;
             if (!product.IsValid || !atlas.IsValid() || !surfaces.depthTexture.IsValid() || !surfaces.ownerTexture.IsValid())
                 return;
 
@@ -66,7 +67,8 @@ namespace lilToon.URP.Extensions.Shadows
             pass.surfaceDepth = surfaces.depthTexture;
             pass.owner = surfaces.ownerTexture;
             pass.rasterSize = new Vector4(desc.width, desc.height, 1f / desc.width, 1f / desc.height);
-            pass.soft = main.shadows == LightShadows.Soft && frameData.Get<UniversalShadowData>().supportsSoftShadows;
+            pass.softRadius = main.shadows == LightShadows.Soft && frameData.Get<UniversalShadowData>().supportsSoftShadows
+                ? character.pcfRadiusTexels : 0;
             builder.UseTexture(pass.atlas, AccessFlags.Read);
             builder.UseTexture(pass.cameraDepth, AccessFlags.Read);
             builder.UseTexture(pass.surfaceDepth, AccessFlags.Read);
@@ -80,7 +82,7 @@ namespace lilToon.URP.Extensions.Shadows
                 properties.SetTexture(SurfaceDepthId, (Texture)data.surfaceDepth);
                 properties.SetTexture(OwnerId, (Texture)data.owner);
                 properties.SetVector(RasterSizeId, data.rasterSize);
-                properties.SetFloat(SoftId, data.soft ? 1 : 0);
+                properties.SetFloat(SoftId, data.softRadius);
                 CoreUtils.DrawFullScreen(context.cmd, data.material, properties);
             });
 

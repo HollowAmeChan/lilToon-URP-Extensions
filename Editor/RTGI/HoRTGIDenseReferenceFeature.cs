@@ -17,6 +17,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
 {
     // Diagnostic only: a sample lattice over selected receivers, after the same
     // full-resolution primary/scene/light production. No reusable GI history.
+    [SupportedOnRenderer()]
     internal sealed class HoRTGIDenseReferenceFeature:ScriptableRendererFeature
     {
         [StructLayout(LayoutKind.Sequential)]internal struct PrimaryProbe{internal Vector4 originalWorld,rabWorld,normalDepth,albedo,errors0,errors1;}

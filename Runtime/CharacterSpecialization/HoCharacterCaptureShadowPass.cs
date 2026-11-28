@@ -49,6 +49,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         {
             if (inputs == null || !inputs.FaceSurface.IsValid())
                 return;
+            if (frame.Contains<HoShadowsRendererFeature.CaptureSuppressed>() && frame.Get<HoShadowsRendererFeature.CaptureSuppressed>().Value)
+                return;
 
             var camera = frame.Get<UniversalCameraData>().camera;
             if (camera == null || camera.GetInstanceID() != inputs.CameraInstanceId)
@@ -67,13 +69,15 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 && main.shadowStrength > 0 && shadows.supportsMainLightShadows && resources.mainShadowsTexture.IsValid()
                 && frame.Get<UniversalRenderingData>().cullResults.GetShadowCasterBounds(mainIndex, out _);
             TextureHandle native = nativeValid ? resources.mainShadowsTexture : TextureHandle.nullHandle;
-            TextureHandle character = frame.Contains<HoCharacterShadowResources>()
-                ? frame.Get<HoCharacterShadowResources>().atlas : TextureHandle.nullHandle;
+            var characterProduct = frame.Contains<HoCharacterShadowResources>()
+                ? frame.Get<HoCharacterShadowResources>() : null;
+            TextureHandle character = characterProduct?.atlas ?? TextureHandle.nullHandle;
             if (!native.IsValid() && !character.IsValid())
                 return;
 
             var configuration = new Vector4(nativeValid ? shadows.mainLightShadowCascadesCount : 0,
-                character.IsValid() ? 1 : 0, main != null && main.shadows == LightShadows.Soft && shadows.supportsSoftShadows ? 1 : 0, 0);
+                character.IsValid() ? 1 : 0, main != null && main.shadows == LightShadows.Soft && shadows.supportsSoftShadows ? 1 : 0,
+                characterProduct?.pcfRadiusTexels ?? HoShadowsCharacterSettings.DefaultPcfRadius);
             inputs.FaceVisibility = RecordResolve(graph, material, inputs.FaceSurface, native, character, configuration,
                 FaceVisibilityId, "Ho Capture Face Shadow Resolve");
             if (inputs.EyeSurface.IsValid())

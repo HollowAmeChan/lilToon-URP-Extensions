@@ -85,7 +85,7 @@ Shader "Hidden/HoShadows/CharacterCaptureResolve"
                     float3 dx = SurfaceDelta(pixel + int2(1, 0), owner, eyeDepth, world);
                     float3 dy = SurfaceDelta(pixel + int2(0, 1), owner, eyeDepth, world);
                     bool soft = _HoCaptureShadowResolveConfiguration.z > 0;
-                    HoCharacterShadowLocalSample local = HoCSFixedEvaluate(world, dx, dy, owner, soft, soft ? 1.5 : 1.0);
+                    HoCharacterShadowLocalSample local = HoCSFixedEvaluate(world, dx, dy, owner, soft, _HoCaptureShadowResolveConfiguration.w);
                     result.gb = float2(local.localVisibility, local.blend);
                 }
                 return result;

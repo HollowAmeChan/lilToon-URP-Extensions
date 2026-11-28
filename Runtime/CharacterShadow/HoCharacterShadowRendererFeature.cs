@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Unity.Collections;
 using lilToon.URP.Extensions.Debugging;
+using lilToon.URP.Extensions.Shadows;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -10,6 +11,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.CharacterShadow
 {
+    [SupportedOnRenderer()]
     [DisallowMultipleRendererFeature("Ho-CharacterShadow")]
     public sealed class HoCharacterShadowRendererFeature : ScriptableRendererFeature
     {
@@ -65,15 +67,19 @@ namespace lilToon.URP.Extensions.CharacterShadow
             pass?.DisableLocalLight();
         }
 
-        internal void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData, HoCharacterShadowSettings settings)
+        internal void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData, HoCharacterShadowSettings settings,
+            HoCharacterShadowVolume cameraVolume = null, HoShadowsVolume managedVolume = null,
+            float pcfRadiusTexels = HoShadowsCharacterSettings.DefaultPcfRadius)
         {
             ref string status = ref HoCharacterShadowRendererFeature.LastCullStatus;
             status = "add:";
             if (settings == null || pass == null) { status += "noSettings"; return; }
             // Per-camera overrides live in Ho-CharacterShadow Volume; an un-overridden field keeps the
             // RendererFeature value as its fallback.
-            HoCharacterShadowVolume volume = HoCharacterShadowVolume.Resolve();
-            bool enabled = volume != null && volume.enable.overrideState ? volume.enable.value : settings.enabled;
+            HoCharacterShadowVolume volume = cameraVolume ?? HoCharacterShadowVolume.Resolve();
+            if (volume != null && !volume.active) volume = null;
+            bool enabled = HoShadowsVolume.Value(managedVolume?.characterShadows,
+                HoShadowsVolume.Value(volume?.enable, settings.enabled));
             if (!enabled) { status += "disabled"; return; }
             Camera camera = renderingData.cameraData.camera;
             if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) { status += "camType"; return; }
@@ -83,13 +89,16 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 || !renderingData.shadowData.supportsMainLightShadows || HoCharacterShadow.Active.Count == 0)
             { status += $"light(main={main},null={light == null},dir={(light != null && light.type == LightType.Directional)},shadows={(light != null && light.shadows != LightShadows.None)},supports={renderingData.shadowData.supportsMainLightShadows},active={HoCharacterShadow.Active.Count})"; return; }
             var config = HoCharacterShadowRenderConfig.Resolve(settings, volume);
+            config.resolution = (int)HoShadowsVolume.Value(managedVolume?.characterResolution,
+                (HoCharacterShadowResolution)config.resolution);
             config.filterPaddingTexels = filterPaddingTexels;
             var frame = pass.BuildFrame(camera, light, renderingData.cameraData.GetViewMatrix(),
                 renderingData.cameraData.GetProjectionMatrix(), config);
             if (frame.slices.Count == 0) { status += "noSlices"; return; }
-            pass.Setup(frame);
+            pass.Setup(frame, HoShadowsVolume.Value(managedVolume?.characterSoftnessRadius, pcfRadiusTexels));
             HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, pass, HoCharacterShadowDebugViewInfo.Performance);
 
+            if (managedVolume?.HasDebugOverride == true) return;
             HoCharacterShadowDebugMode debugMode = volume != null && volume.debugMode.overrideState ? volume.debugMode.value : settings.debugMode;
             if (debugMode == HoCharacterShadowDebugMode.Off) return;
             bool debugInSceneView = volume != null && volume.debugInSceneView.overrideState ? volume.debugInSceneView.value : settings.debugInSceneView;
@@ -123,7 +132,12 @@ namespace lilToon.URP.Extensions.CharacterShadow
     internal sealed class HoCharacterShadowResources : ContextItem
     {
         internal TextureHandle atlas;
-        public override void Reset() { atlas = TextureHandle.nullHandle; }
+        internal float pcfRadiusTexels = HoShadowsCharacterSettings.DefaultPcfRadius;
+        public override void Reset()
+        {
+            atlas = TextureHandle.nullHandle;
+            pcfRadiusTexels = HoShadowsCharacterSettings.DefaultPcfRadius;
+        }
     }
 
     internal sealed class HoCharacterShadowPass : ScriptableRenderPass
@@ -132,6 +146,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
         private static readonly GlobalKeyword Punctual = GlobalKeyword.Create("_CASTING_PUNCTUAL_LIGHT_SHADOW");
         internal static readonly int AtlasId = Shader.PropertyToID("_HoCSAtlas");
         private HoCharacterShadowFrame frame;
+        private float pcfRadiusTexels;
         private RTHandle compatibilityAtlas;
         private RTHandle persistentAtlas;
         private sealed class CameraResources
@@ -153,7 +168,11 @@ namespace lilToon.URP.Extensions.CharacterShadow
         // 所以不会和 URP 的相机级联抢同一个光源的 shadow renderer list；这里保留早于阴影阶段的时机，
         // 与 CS 最初的行为一致。
         internal HoCharacterShadowPass() { renderPassEvent = RenderPassEvent.BeforeRenderingShadows; }
-        internal void Setup(HoCharacterShadowFrame value) { frame = value; }
+        internal void Setup(HoCharacterShadowFrame value, float radius)
+        {
+            frame = value;
+            pcfRadiusTexels = Mathf.Clamp(radius, 1, 2);
+        }
         internal HoCharacterShadowFrame BuildFrame(Camera camera, Light light, Matrix4x4 cameraView,
             Matrix4x4 cameraProjection, HoCharacterShadowRenderConfig config)
         {
@@ -443,7 +462,9 @@ namespace lilToon.URP.Extensions.CharacterShadow
                     RestoreAndPublish(cmd, d.frame);
                 });
             }
-            data.GetOrCreate<HoCharacterShadowResources>().atlas = atlas;
+            var product = data.GetOrCreate<HoCharacterShadowResources>();
+            product.atlas = atlas;
+            product.pcfRadiusTexels = pcfRadiusTexels;
         }
 
         public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)

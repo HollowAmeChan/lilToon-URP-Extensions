@@ -25,7 +25,7 @@ namespace lilToon.URP.Extensions.Shadows
         }
     }
 
-    [DisallowMultipleRendererFeature("Ho Shadows")]
+    [DisallowMultipleRendererFeature("Ho-Shadows")]
     public sealed class HoShadowsRendererFeature : ScriptableRendererFeature
     {
         [SerializeField, Range(0, 16)] private int additionalLightBudget = 4;
@@ -64,6 +64,12 @@ namespace lilToon.URP.Extensions.Shadows
         private HoWeightedOitShadowSetupPass weightedOitSetup;
         private HoCharacterShadowAtlasProducer characterProducer;
         private HoCharacterShadowSettings characterProducerSettings;
+        private VolumeStack ownedVolumeStack;
+        private VolumeStack preCullVolumeStack;
+        private Camera preCullCamera;
+        private DisableCaptureShadowPass disableCapturePass;
+        private Material debugMaterial;
+        private HoShadowsDebugPass debugPass;
 
         public bool RayTracedShadowsEnabled
         {
@@ -115,23 +121,33 @@ namespace lilToon.URP.Extensions.Shadows
             additionalPass = additionalMaterial != null ? new HoAdditionalScreenShadowPass(additionalMaterial) : null;
             bindOpaque = new HoOpaqueScreenShadowBindingPass(false);
             clearOpaque = new HoOpaqueScreenShadowBindingPass(true);
+            disableCapturePass = new DisableCaptureShadowPass();
             ReleaseRayTracedShadows();
             ReleaseLayeredShadows();
             ReleaseCharacterProducer();
+            ReleaseVolumeStack();
+            ReleaseDebug();
         }
 
         public override void OnCameraPreCull(ScriptableRenderer renderer, in CameraData cameraData)
         {
+            preCullCamera = null;
+            preCullVolumeStack = null;
             if (!rayTracedShadows || rayTracedShadowSettings == null || !rayTracedShadowSettings.enabled)
-            {
                 ReleaseRayTracedShadows();
+            if (!SupportsOpaqueCamera(renderer, cameraData))
                 return;
-            }
-            if (!SystemInfo.supportsRayTracing || !SupportsOpaqueCamera(renderer, cameraData))
+
+            preCullVolumeStack = ResolveVolumeStack(cameraData);
+            preCullCamera = cameraData.camera;
+            if (!rayTracedShadows || rayTracedShadowSettings == null || !rayTracedShadowSettings.enabled
+                || !SystemInfo.supportsRayTracing)
                 return;
 
             if (rayProducer == null)
             {
+                if (!HoShadowsVolume.ResolveRayTracedEnable(preCullVolumeStack, rayTracedShadowSettings.enabled))
+                    return;
                 Shader shader = Resources.Load<Shader>("HoRayTracedScreenShadowResolve");
                 if (shader == null)
                     return;
@@ -142,13 +158,26 @@ namespace lilToon.URP.Extensions.Shadows
                 rayProducer.ConfigureManagedShaders(rayTracedShadowProgram, rayVisibilityMaterial, rayShadowReconstruction,
                     rayShadowReconstructionPasses, rayShadowDebugShader);
             }
-            rayProducer.OnCameraPreCull(renderer, in cameraData);
+            rayProducer.OnCameraPreCull(renderer, in cameraData, preCullVolumeStack);
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             if (!SupportsOpaqueCamera(renderer, renderingData.cameraData))
                 return;
+
+            var cameraData = renderingData.cameraData;
+            VolumeStack stack = preCullCamera == cameraData.camera ? preCullVolumeStack : ResolveVolumeStack(cameraData);
+            preCullCamera = null;
+            preCullVolumeStack = null;
+            HoShadowsVolume volume = HoShadowsVolume.GetActive(stack);
+            if (!HoShadowsVolume.Value(volume?.enable, true))
+            {
+                renderer.EnqueuePass(disableCapturePass);
+                rayProducer?.AddRenderPasses(renderer, ref renderingData);
+                EnqueueDebug(renderer, cameraData.camera, volume);
+                return;
+            }
 
             if (managedCharacterShadows && characterSettings != null)
             {
@@ -161,7 +190,8 @@ namespace lilToon.URP.Extensions.Shadows
                         characterProducer.Create();
                     }
                     characterSettings.SetAtlasSettings(characterProducerSettings);
-                    characterProducer.AddRenderPasses(renderer, ref renderingData, characterProducerSettings);
+                    characterProducer.AddRenderPasses(renderer, ref renderingData, characterProducerSettings,
+                        stack?.GetComponent<HoCharacterShadowVolume>(), volume, characterSettings.softnessRadius);
                 }
             }
             else
@@ -174,9 +204,10 @@ namespace lilToon.URP.Extensions.Shadows
                 if (characterPass != null)
                     renderer.EnqueuePass(characterPass);
             }
-            if (additionalPass != null && additionalLightBudget > 0 && renderingData.shadowData.supportsAdditionalLightShadows)
+            int budget = HoShadowsVolume.Value(volume?.additionalLightBudget, additionalLightBudget);
+            if (additionalPass != null && budget > 0 && renderingData.shadowData.supportsAdditionalLightShadows)
             {
-                additionalPass.Budget = Mathf.Min(additionalLightBudget, 16);
+                additionalPass.Budget = Mathf.Min(budget, 16);
                 renderer.EnqueuePass(additionalPass);
             }
             if (rayTracedShadows && rayProducer != null)
@@ -191,9 +222,11 @@ namespace lilToon.URP.Extensions.Shadows
                 renderer.EnqueuePass(clearOpaque);
             }
             var universal = (UniversalRenderer)renderer;
-            bool early = earlyTransparentShadows
+            bool early = earlyTransparentShadows && HoShadowsVolume.Value(volume?.earlyTransparentShadows, true)
                 && universal.TryGetEarlyTransparentShadowLayerMask(in renderingData.cameraData, out _);
-            if ((early || transparentEyeShadows || weightedOitShadows) && universal.shadowTransparentReceive && SetupLayeredShadows())
+            bool transparent = transparentEyeShadows && HoShadowsVolume.Value(volume?.transparentEyeShadows, true);
+            bool oit = weightedOitShadows && HoShadowsVolume.Value(volume?.weightedOitShadows, true);
+            if ((early || transparent || oit) && universal.shadowTransparentReceive && SetupLayeredShadows())
             {
                 if (early)
                 {
@@ -201,14 +234,15 @@ namespace lilToon.URP.Extensions.Shadows
                     renderer.EnqueuePass(earlyTransparentResolve);
                     renderer.EnqueuePass(clearEarlyTransparent);
                 }
-                if (weightedOitShadows) renderer.EnqueuePass(weightedOitSetup);
-                if (transparentEyeShadows)
+                if (oit) renderer.EnqueuePass(weightedOitSetup);
+                if (transparent)
                 {
                     renderer.EnqueuePass(transparentSurface);
                     renderer.EnqueuePass(transparentResolve);
                     renderer.EnqueuePass(clearTransparent);
                 }
             }
+            EnqueueDebug(renderer, cameraData.camera, volume);
         }
 
         protected override void Dispose(bool disposing)
@@ -224,9 +258,92 @@ namespace lilToon.URP.Extensions.Shadows
             additionalPass = null;
             bindOpaque = null;
             clearOpaque = null;
+            disableCapturePass = null;
             ReleaseRayTracedShadows();
             ReleaseLayeredShadows();
             ReleaseCharacterProducer();
+            ReleaseVolumeStack();
+            ReleaseDebug();
+        }
+
+        private VolumeStack ResolveVolumeStack(CameraData data)
+        {
+            var manager = VolumeManager.instance;
+            var camera = data.camera;
+            var updateMode = camera.GetVolumeFrameworkUpdateMode();
+            if (updateMode == VolumeFrameworkUpdateMode.UsePipelineSettings && UniversalRenderPipeline.asset != null)
+                updateMode = UniversalRenderPipeline.asset.volumeFrameworkUpdateMode;
+            bool useCachedStack = updateMode == VolumeFrameworkUpdateMode.ViaScripting && camera.cameraType != CameraType.SceneView;
+#if UNITY_EDITOR
+            useCachedStack &= Application.isPlaying;
+#endif
+            if (useCachedStack && camera.TryGetComponent<UniversalAdditionalCameraData>(out var additionalData)
+                && additionalData.volumeStack?.isValid == true)
+                return additionalData.volumeStack;
+
+            if (ownedVolumeStack != null && !ownedVolumeStack.isValid)
+                ReleaseVolumeStack();
+            ownedVolumeStack ??= manager.CreateStack();
+            LayerMask mask = data.volumeLayerMask;
+            Transform trigger = data.volumeTrigger != null ? data.volumeTrigger : camera.transform;
+            if (camera.cameraType == CameraType.SceneView && Camera.main != null
+                && Camera.main.TryGetComponent<UniversalAdditionalCameraData>(out var mainData))
+            {
+                mask = mainData.volumeLayerMask;
+                if (mainData.volumeTrigger != null)
+                    trigger = mainData.volumeTrigger;
+            }
+
+            // A SingleCameraRequest can bypass the pipeline's global stack update.
+            manager.Update(ownedVolumeStack, trigger, mask);
+            return ownedVolumeStack;
+        }
+
+        private void ReleaseVolumeStack()
+        {
+            preCullCamera = null;
+            preCullVolumeStack = null;
+            if (ownedVolumeStack == null) return;
+            VolumeManager.instance.DestroyStack(ownedVolumeStack);
+            ownedVolumeStack = null;
+        }
+
+        private void EnqueueDebug(ScriptableRenderer renderer, Camera camera, HoShadowsVolume volume)
+        {
+            var mode = HoShadowsVolume.Value(volume?.debugMode, HoShadowsDebugMode.Off);
+            if (mode == HoShadowsDebugMode.Off) return;
+            bool show = camera.cameraType == CameraType.SceneView ? HoShadowsVolume.Value(volume?.debugInSceneView, true)
+                : camera.cameraType == CameraType.Game && HoShadowsVolume.Value(volume?.debugInGameView, false);
+            if (!show) return;
+            if (debugPass == null)
+            {
+                var shader = Resources.Load<Shader>(HoShadowsDebugViewInfo.ShaderResource);
+                if (shader == null) return;
+                debugMaterial = CoreUtils.CreateEngineMaterial(shader);
+                debugPass = new HoShadowsDebugPass(debugMaterial);
+            }
+            debugPass.Enqueue(renderer, camera, mode, HoShadowsVolume.Value(volume?.debugLightSlot, 0));
+        }
+
+        private void ReleaseDebug()
+        {
+            debugPass?.ReleaseDebugResources();
+            debugPass = null;
+            CoreUtils.Destroy(debugMaterial);
+            debugMaterial = null;
+        }
+
+        internal sealed class CaptureSuppressed : ContextItem
+        {
+            internal bool Value;
+            public override void Reset() => Value = false;
+        }
+
+        private sealed class DisableCaptureShadowPass : ScriptableRenderPass
+        {
+            internal DisableCaptureShadowPass() => renderPassEvent = RenderPassEvent.BeforeRenderingShadows;
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData) =>
+                frameData.GetOrCreate<CaptureSuppressed>().Value = true;
         }
 
         private static bool SupportsOpaqueCamera(ScriptableRenderer renderer, CameraData cameraData)

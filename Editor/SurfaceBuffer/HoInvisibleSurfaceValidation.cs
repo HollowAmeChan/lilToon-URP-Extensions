@@ -100,6 +100,7 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
         private static T Keep<T>(T value)where T:Object{owned.Add(value);return value;}
         private static Material Mat(string name){var shader=Shader.Find(name);if(shader==null)throw new Exception("Missing shader "+name);return Keep(new Material(shader));}
     }
+    [SupportedOnRenderer()]
     internal sealed class HoInvisibleSurfaceProbe:ScriptableRendererFeature
     {
         internal Material material;internal readonly RTHandle[] outputs=new RTHandle[6];private ProbePass pass;

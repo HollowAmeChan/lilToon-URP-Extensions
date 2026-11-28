@@ -32,6 +32,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
         }
         internal GraphicsBuffer EndpointRecords=>endpoint?records:throw new InvalidOperationException("Endpoint scope required");
         internal BindingFeature MakeBinding(){var b=ScriptableObject.CreateInstance<BindingFeature>();b.owner=this;return b;}
+        [SupportedOnRenderer()]
         internal sealed class BindingFeature:ScriptableRendererFeature
         {
             internal HoRTGISelectionLineageAudit owner;public override void Create(){}

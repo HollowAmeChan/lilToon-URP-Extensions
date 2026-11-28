@@ -6,10 +6,10 @@
 
 ## 设置角色
 
-1. 在相机的 `Ho Shadows` Feature 中启用角色局部阴影。确认场景主方向光和 URP 主光阴影已启用。[Ho Shadows 使用说明](Ho-Shadows.md)
+1. 在相机的 `Ho-Shadows` Feature 中启用角色局部阴影。确认场景主方向光和 URP 主光阴影已启用。[Ho Shadows 使用说明](Ho-Shadows.md)
 2. 在角色根部添加 `Rendering/Ho-CharacterShadow`，指定已有的 ObjectBuffer 组。接收范围默认为整组。使用指定部件时，至少选中一个实际接收部件。
 3. 使用「从接收对象计算包围盒」取得当前姿态的范围，再为动作调整 Anchor、Center 和 Size。较大的接收盒覆盖更多动作，也会减少每米的图集 texel 数。
-4. 需要逐镜头调整时，在 `Ho-CharacterShadow Volume` 覆盖角色是否参与、期望分辨率或选择相应的调试视图。
+4. 需要逐镜头调整时，在 **Ho Shadows Volume → 主光与角色** 覆盖角色局部阴影、期望分辨率或固定 PCF 半径。
 
 ## 分辨率与偏移
 
@@ -24,6 +24,6 @@
 
 ## 调试
 
-Volume 的 Atlas 视图显示整张图集，Character 视图放大角色图块，All 使用公共平铺。Scene View 和 Game View 各有独立显示开关。先确认角色盒和接收组，再观察贴面投影、相邻角色和角色盒边界。图集生成的 GPU 标记与屏幕解析分别计时。整帧开销还取决于相机数、接收覆盖率和参与投影的几何。
+在 **Ho Shadows Volume → 调试** 选择主光阴影来源。橙色表示角色局部贡献，蓝色表示原生主光。在主光实时可见度视图检查贴面投影、相邻角色和接收盒边界。场景视图和游戏视图各有独立显示开关。图集生成的 GPU 标记与屏幕解析分别计时。
 
 `lilToon.URP.Extensions.Editor.CharacterShadow.HoCharacterShadowValidation.ValidatePcf` 可在隔离 Unity 工程验证固定滤波、核心可见度和图块边界。旧滤波的基线和运行说明保留在当时的版本中，供退役前后的对照重放。[历史对照片段](../Tests~/CharacterShadow/Optimization-20261123/README.md)

@@ -172,6 +172,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             catch (Exception error) { Debug.LogException(error); EditorApplication.Exit(1); }
         }
         // Editor-only fake producer publishes real borrowed resources, never globals as a substitute for RG handles.
+        [SupportedOnRenderer()]
         sealed class Publisher : ScriptableRendererFeature
         {
             internal static readonly Vector3 Diffuse = new Vector3(.35f, .12f, .07f), Specular = new Vector3(.04f, .08f, .12f), Indirect = new Vector3(.18f, .07f, .03f);
