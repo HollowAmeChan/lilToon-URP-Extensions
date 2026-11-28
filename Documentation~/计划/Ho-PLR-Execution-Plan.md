@@ -121,3 +121,5 @@ BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Su
 不透明接收叠加的队列序号为 2501，属于 URP 透明绘制阶段。Extensions bcb0b5e3 给 Ho GTAO 实际输出和白色发布路径登记透明读取依赖，保留原绘制顺序。实际摄影棚的 D3D11 和 D3D12 验收覆盖两种 AO 发布。最终探针的 AO 隔离另在 D3D11 和 D3D12 各过 18 项。 [D3D11 白色发布](<D:/Temp/HoPLRP4Studios-20261129/EvidenceD3D11White/NEMONEMO/verification.json>) · [D3D12 AO 隔离](<D:/Temp/HoPLRFinal-20261129/Temp~/ao-d3d12-final.log:413>)
 
 旧全屏调试随旧 Feature 退役。当前调试从探针 Inspector 按相机查看捕获、缓存、绑定和 HDR 源。Surface Buffer 的存储布局保持原有地址，探针从接收条目读取反射参数。
+
+生产提交 1a5ff110 清理 83 个跟踪资产，另同步三个已有制作工作区资产。四份 Renderer Data 的旧条目及序列化映射一并移除。生产 HEAD 和工作区的旧 Surface、Feature、Volume、兼容 Shader GUID 均为零。Extensions bcc61a78 退役旧代码和编辑器入口。
