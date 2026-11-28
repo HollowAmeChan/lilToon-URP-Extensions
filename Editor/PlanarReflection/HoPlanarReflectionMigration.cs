@@ -289,6 +289,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
                     receiver.FindPropertyRelative("targetRenderer").objectReferenceValue = plan.Renderer;
                     receiver.FindPropertyRelative("sourceMaterialIndex").intValue = plan.Slot;
                     receiver.FindPropertyRelative("submeshIndex").intValue = plan.Submesh;
+                    receiver.FindPropertyRelative("includeInCapture").boolValue = plan.Destination != null;
                     receiver.FindPropertyRelative("synchronizedMaterial").objectReferenceValue = null;
                     receiver.FindPropertyRelative("importedReflectionParameters").boolValue = false;
                     serialized.ApplyModifiedPropertiesWithoutUndo();

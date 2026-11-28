@@ -19,6 +19,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
         private static readonly List<Candidate> candidates = new List<Candidate>();
         private static readonly Plane[] frustum = new Plane[6];
         private static readonly List<(Renderer renderer, bool previous)> hidden = new List<(Renderer, bool)>();
+        private static readonly HashSet<MeshRenderer> visibleDuringCapture = new HashSet<MeshRenderer>();
         private static readonly HashSet<(MeshRenderer renderer, int submesh)> submitted =
             new HashSet<(MeshRenderer, int)>();
         private static Material receiverMaterial;
@@ -268,9 +269,12 @@ namespace lilToon.URP.Extensions.PlanarReflection
                 if (probe.HideReceiversInCapture)
                 {
                     foreach (HoPlanarReflectionReceiver receiver in probe.Receivers)
+                        if (receiver != null && receiver.Renderer && receiver.IncludeInCapture)
+                            visibleDuringCapture.Add(receiver.Renderer);
+                    foreach (HoPlanarReflectionReceiver receiver in probe.Receivers)
                     {
                         MeshRenderer renderer = receiver?.Renderer;
-                        if (renderer && !renderer.forceRenderingOff)
+                        if (renderer && !renderer.forceRenderingOff && !visibleDuringCapture.Contains(renderer))
                         {
                             hidden.Add((renderer, renderer.forceRenderingOff));
                             renderer.forceRenderingOff = true;
@@ -301,6 +305,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
                     if (entry.renderer)
                         entry.renderer.forceRenderingOff = entry.previous;
                 hidden.Clear();
+                visibleDuringCapture.Clear();
             }
         }
 

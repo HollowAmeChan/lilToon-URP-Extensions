@@ -112,6 +112,9 @@ public static class HoPlanarMigrationChecks
             Require(configured.FindProperty("receivers").arraySize == 1 &&
                 configured.FindProperty("receivers").GetArrayElementAtIndex(0).FindPropertyRelative("targetRenderer")
                     .objectReferenceValue == rendererB, "Explicit group contains the intended receiver.");
+            Require(configured.FindProperty("receivers").GetArrayElementAtIndex(0)
+                .FindPropertyRelative("includeInCapture").boolValue,
+                "Appending a receiver preserves its base geometry in the established capture.");
             Require(configured.FindProperty("influenceExtents").vector3Value == needed &&
                 configured.FindProperty("captureSettings").FindPropertyRelative("resolution").intValue == 640 &&
                 configured.FindProperty("frameInterval").intValue == 7 &&
@@ -193,6 +196,7 @@ public static class HoPlanarMigrationChecks
         Require(receivers.arraySize == 1 && receiver.FindPropertyRelative("targetRenderer").objectReferenceValue == renderer &&
             receiver.FindPropertyRelative("sourceMaterialIndex").intValue == 0 &&
             receiver.FindPropertyRelative("submeshIndex").intValue == 0 &&
+            !receiver.FindPropertyRelative("includeInCapture").boolValue &&
             receiver.FindPropertyRelative("synchronizedMaterial").objectReferenceValue == material &&
             Mathf.Approximately(receiver.FindPropertyRelative("reflection").FindPropertyRelative("strength").floatValue, 1.67f),
             "Correct source slot and submesh are synchronized.");

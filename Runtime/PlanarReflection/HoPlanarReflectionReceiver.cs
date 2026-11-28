@@ -14,6 +14,8 @@ namespace lilToon.URP.Extensions.PlanarReflection
         [SerializeField] private MeshRenderer targetRenderer;
         [SerializeField, Min(0)] private int sourceMaterialIndex;
         [SerializeField, Min(0)] private int submeshIndex;
+        [SerializeField, InspectorName("捕获时保留底网格"), Tooltip("仅影响镜像相机中的底材质。多个子网格绑定到同一个 Renderer 时，任一条目开启即可保留整个 Renderer。")]
+        private bool includeInCapture;
         [SerializeField] private SurfaceParameters surface = new SurfaceParameters();
         [SerializeField] private ReflectionParameters reflection = new ReflectionParameters();
         [SerializeField, HideInInspector] private Material synchronizedMaterial;
@@ -24,6 +26,7 @@ namespace lilToon.URP.Extensions.PlanarReflection
 
         internal MeshRenderer Renderer => targetRenderer;
         internal int SubmeshIndex => submeshIndex;
+        internal bool IncludeInCapture => includeInCapture;
 
         internal bool TryGetMesh(out Mesh mesh)
         {

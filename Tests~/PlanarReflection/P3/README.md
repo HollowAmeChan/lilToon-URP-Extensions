@@ -12,4 +12,4 @@
 unity run 'D:/Temp/HoPLRP3Migration-20261129/Project' --editor-path 'C:/Program Files/Unity/Hub/Editor/6000.3.15f1/Editor/Unity.exe' --timeout 300 --no-tail -- -nographics -executeMethod HoPlanarMigrationChecks.Run
 ```
 
-隔离测试在 Unity `6000.3.15f1` 以退出码 0 完成，记录 `HO_PLR_MIGRATION_PASSED 35 checks`。覆盖预检无写入、旧材质开关拦截、镜面与捕获参数保留、影响范围、原材质不变、重复转换、显式追加及范围变更、Undo／Redo、透明及多槽拦截。检查仅涉及编辑器和场景数据。首次无图形导入报告了其他 Shader 的采样资源提示，退出时记录四项未定位的原生持久分配。 [隔离运行日志](<D:/Temp/HoPLRP3Migration-20261129/p3-migration-01.log:4886>)
+隔离测试在 Unity `6000.3.15f1` 以退出码 0 完成，记录 `HO_PLR_MIGRATION_PASSED 36 checks`。覆盖预检无写入、旧材质开关拦截、镜面与捕获参数保留、影响范围、原材质不变、重复转换、显式追加及范围变更、追加时保留接收者的底网格、Undo／Redo、透明及多槽拦截。检查涉及编辑器和场景数据。首次无图形导入报告了其他 Shader 的采样资源提示，退出时记录四项未定位的原生持久分配。 [隔离运行日志](<D:/Temp/HoPLRP3Migration-20261129/p3-migration-visibility.log:421>)

@@ -20,7 +20,7 @@ public static class HoPlanarSharedProbeValidation
         public string graphics;
         public Vector2Int leftPixel, rightPixel;
         public Color leftOff, rightOff, leftOn, rightOn, leftAgain, rightAgain;
-        public Color leftFogOff, leftFogOn, leftOccludedOff, leftOccludedOn, rightMsaaOff, rightMsaaOn;
+        public Color rightWithCaptureHidden, leftFogOff, leftFogOn, leftOccludedOff, leftOccludedOn, rightMsaaOff, rightMsaaOn;
         public int candidates, selected, captures, receiverDraws, mipLevels;
         public int msaaSamples;
         public bool passed;
@@ -114,11 +114,13 @@ public static class HoPlanarSharedProbeValidation
                 captureSettings.FindPropertyRelative("resolution").intValue = Size;
                 captureSettings.FindPropertyRelative("layerMask").intValue = ~(1 << 31);
                 var receivers = settings.FindProperty("receivers");
-                receivers.arraySize = 2;
+                receivers.arraySize = 3;
                 Bind(receivers.GetArrayElementAtIndex(0), leftReceiver);
                 Bind(receivers.GetArrayElementAtIndex(1), rightReceiver);
                 receivers.GetArrayElementAtIndex(1).FindPropertyRelative("surface")
                     .FindPropertyRelative("metallic").floatValue = 0.65f;
+                Bind(receivers.GetArrayElementAtIndex(2), green.GetComponent<MeshRenderer>());
+                receivers.GetArrayElementAtIndex(2).FindPropertyRelative("includeInCapture").boolValue = true;
                 settings.ApplyModifiedPropertiesWithoutUndo();
             }
 
@@ -171,6 +173,16 @@ public static class HoPlanarSharedProbeValidation
                 "The shared probe changed the renderer material slots.");
             Require(!leftReceiver.forceRenderingOff && !rightReceiver.forceRenderingOff,
                 "The capture did not restore a receiver's visibility.");
+
+            SetCaptureVisibility(probe, 2, false);
+            probeObject.SetActive(true);
+            report.rightWithCaptureHidden = Render(camera, target, "reflected-mesh-hidden", output, report).right;
+            Require(Near(report.rightWithCaptureHidden, report.rightOff),
+                "The probe still reflected a bound mesh after hiding it from the mirror camera.");
+            Require(!green.GetComponent<MeshRenderer>().forceRenderingOff,
+                "The hidden mesh was not restored to the main view.");
+            probeObject.SetActive(false);
+            SetCaptureVisibility(probe, 2, true);
 
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -254,6 +266,14 @@ public static class HoPlanarSharedProbeValidation
         var reflection = binding.FindPropertyRelative("reflection");
         reflection.FindPropertyRelative("strength").floatValue = 1f;
         reflection.FindPropertyRelative("tint").colorValue = Color.white;
+    }
+
+    private static void SetCaptureVisibility(HoPlanarReflectionProbe probe, int index, bool visible)
+    {
+        using var settings = new SerializedObject(probe);
+        settings.FindProperty("receivers").GetArrayElementAtIndex(index)
+            .FindPropertyRelative("includeInCapture").boolValue = visible;
+        settings.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static Mesh CreateQuad(float minX, float maxX)
