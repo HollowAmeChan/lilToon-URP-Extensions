@@ -35,3 +35,9 @@ unity run $project --editor-path 'C:/Program Files/Unity/Hub/Editor/6000.3.15f1/
 | D3D12 | `(.751,.100,.100)` / `(.100,.100,.100)` | `(.100,.100,.100)` / `(.100,.602,.100)` |
 
 原始试验用相同的三份夹具文件，挂载本机 HoURP 工作区。两个 API 均正常退出。Shader 仅覆盖静态不透明网格的叠加时序和数据绑定。旧捕获、AO 隔离和生产 HDR 画面分别记录。 [D3D11 原始日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d11.log:351>) · [D3D12 原始日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d12.log:3479>)
+
+## 旧捕获和羽啾画面
+
+- 旧捕获使用独立工程和提交归档，按 [AO／PLR 对照](../../GTAO/PlanarReflection/README.md) 复跑。D3D11 与 D3D12 各通过 18 项检查。两种斜裁剪状态下反射 AO 均为 1，主相机读回原有的 0、0.25 和 1。两个进程退出时各报告四份尚未定位的持久分配。 [旧捕获复跑记录](D:/Temp/HoPlanar-P0-AOReplay-20261129/p0-ao-baseline-report.json)
+- 隔离工程复制羽啾保存的场景、Renderer 与 550 个依赖文件，固定包提交。保存机位 D3D12、TAA、640×360、每组预热 8 帧，在内存关闭性能 HUD 并统一读回方向。旧路由关闭／开启／再次关闭时，捕获和材质有效状态均为 0／1／0。捕获 1024×576，共 11 级 mip。地板掩码内每像素最大 RGB 通道的平均变化为 0.03544581，关闭重复对照为 0.000009968。此机位镜像源是约 0.03549 的清屏灰色，可验收接收开关。把隔离相机对准角色脚下并拓宽到 30° 后，可以读回角色倒影和非均匀 HDR mip，作为投影和反射几何对照。
+- 生产场景和当前工作区 Renderer 配置是按文件指纹重放的。场景引用的 Ho Shadows Volume 脚本尚在并行工作区，提交归档中的渲染包未加载该脚本；PLR 的 Volume、Feature 与 Floor 材质均已解析。幅度与耗时以同一隔离输入 A/B 对照，迁移前再核对当前生产包图。 [生产依赖快照](D:/Temp/HoPLRP0Feather-20261129/asset-manifest.json) · [未提交输入清单](D:/Temp/HoPLRP0Feather-20261129/dirty-saved-inputs.json) · [羽啾 HDR 基线](D:/Temp/HoPLRP0Feather-20261129/Artifacts-Direct3D12-saved-camera-clean/feather-plr-baseline.json)
