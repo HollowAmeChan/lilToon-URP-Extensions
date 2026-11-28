@@ -1,0 +1,37 @@
+# PLR 实施基线
+
+执行分支从扩展仓库的 `41dc59c600e243079685a179de5d17450bde0e25` 开始。阶段和生产验收见 [执行计划](../../../Documentation~/计划/Ho-PLR-Execution-Plan.md)。
+
+| 依赖 | 基线提交 |
+| --- | --- |
+| HoUrp17.3.0 | `f86e12c26fbbd51923d1a04065f3094fee3b5351` |
+| HoUrpConfig17.0.3 | `c4f66e2d52bbad3f477a1db0256d67807a10e5cf` |
+| HoShader | `9f66e22e256221b59096d7d02aa17daaeac772a3` |
+| BREAK_URP | `d12fc6a096666c39b70d538004187e821d2d6d7e` |
+
+BREAK_URP 的生产画面基线使用当前保存的工作区资产。开工时有未提交的生产资产，场景试验需要额外保存实际复制到隔离工程的依赖清单和文件指纹。提交号用于定位来源版本。
+
+## 无材质槽绘制夹具
+
+在 Unity `6000.3.15f1` 的隔离 URP 工程中安装上述 HoURP 和 HoURPConfig，将本目录三个源码复制到工程的 `Assets/Editor`。夹具现场创建 Renderer 和两个测试相机，以两张固定的线性纹理模拟每台相机各自的捕获源。
+
+```powershell
+$project = 'D:/Temp/HoPLRImplicitDraw/Project'
+$editor = Join-Path $project 'Assets/Editor'
+New-Item -ItemType Directory -Force -Path $editor | Out-Null
+Copy-Item -LiteralPath 'Tests~/PlanarReflection/P0/ImplicitPlanarReceiverWitness.cs' -Destination $editor
+Copy-Item -LiteralPath 'Tests~/PlanarReflection/P0/ImplicitPlanarBase.shader' -Destination $editor
+Copy-Item -LiteralPath 'Tests~/PlanarReflection/P0/ImplicitPlanarOverlay.shader' -Destination $editor
+unity run $project --editor-path 'C:/Program Files/Unity/Hub/Editor/6000.3.15f1/Editor/Unity.exe' `
+  --timeout 180 --log-file (Join-Path $project 'plr-implicit-d3d12.log') --no-tail -- `
+  -force-d3d12 -executeMethod ImplicitPlanarReceiverWitness.Run
+```
+
+换成 `-force-d3d11` 和独立日志复跑。成功标记为 `IMPLICIT_PLR_DRAW_PASSED`，日志应有四次提交。检查相机 A 指定左子网格、相机 B 指定右子网格、A→B→A 的纹理隔离、关闭后的无残留、底层深度不存在时的拒绝，以及原材质槽引用。
+
+| 2026-11-29 原始试验 | 相机 A 左／右 RGB | 相机 B 左／右 RGB |
+| --- | --- | --- |
+| D3D11 | `(.751,.100,.100)` / `(.100,.100,.100)` | `(.100,.100,.100)` / `(.100,.602,.100)` |
+| D3D12 | `(.751,.100,.100)` / `(.100,.100,.100)` | `(.100,.100,.100)` / `(.100,.602,.100)` |
+
+原始试验用相同的三份夹具文件，挂载本机 HoURP 工作区。两个 API 均正常退出。Shader 仅覆盖静态不透明网格的叠加时序和数据绑定。旧捕获、AO 隔离和生产 HDR 画面分别记录。 [D3D11 原始日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d11.log:351>) · [D3D12 原始日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d12.log:3479>)
