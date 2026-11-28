@@ -1,6 +1,6 @@
 # Ho PLR 探针重构执行计划
 
-立项日期 2026-11-29。状态为待实施。本页记录执行与验收，[现行 PLR 使用说明](../PlanarReflection.md)对应旧路径，随生产切换再更新。
+立项日期 2026-11-29。P0 至 P2 已完成隔离验收，P3 进行代表场景与迁移工具验证。本页记录执行与验收，[现行 PLR 使用说明](../PlanarReflection.md)对应旧路径，随生产切换再更新。
 
 ## 1. 已确定的设计
 
@@ -69,6 +69,7 @@ BREAK_URP 的初始文本盘点记录为 45 个场景及一个 Prefab 中 75 个
 
 ## 5. 已有依据与待补证据
 
+- [P0 基线](../../Tests~/PlanarReflection/P0/README.md)记录旧捕获的双 API 回归和羽啾 HDR／性能。 [P1 共享探针](../../Tests~/PlanarReflection/P1/README.md)验证一个真实镜像源的两个无材质槽接收面。 [P2 预算与厚度](../../Tests~/PlanarReflection/P2/README.md)验证四选三、相机隔离、缓存、厚度淡出及法线门控。
 - Unity 6000.3.15f1 的隔离 HoURP 小样已在 D3D11／D3D12 通过。它在 `beginCameraRendering` 按相机提交静态网格指定子网格，分别绑定不同纹理，检查深度匹配、关闭回退、相机隔离和原材质槽。真实镜像捕获、完整 PBR 和生产透明场景由后续阶段验收。 [D3D11 试验日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d11.log:351>) · [D3D12 试验日志](<D:/Temp/HoPlanarImplicitDraw-20261129/witness-d3d12.log:3479>)
 - HDRP 组件注册给管线，管线按相机剔除和安排捕获。其探针容量和图集设置可作参考。Ho 的三个源和三次新捕获由相机调度器在捕获前落实。 [HDRP 反射设置](https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.3/manual/HDRP-Asset.html#reflections)
 - 旧路径的 [AO／PLR 对照](../../Tests~/GTAO/PlanarReflection/README.md) 与 [舞台反射回归](../../Tools~/MmdStages/PlrRegression-20261030.md) 可复用。舞台旧工具通过旧 Surface 的私有纹理字段导出指定地板，改造时补逐相机、逐探针 HDR 读回。
