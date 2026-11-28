@@ -61,6 +61,7 @@ namespace lilToon.URP.Extensions.GTAO
                 clearColor = Color.white
             };
             TextureHandle target = graph.CreateTexture(desc);
+            frameData.GetOrCreate<HoTransparentShadowDrawData>().RegisterTexture(target);
             using (var builder = graph.AddRasterRenderPass<PublishData>("Ho-GTAO Publish White AO", out _))
             {
                 builder.SetRenderAttachment(target, 0, AccessFlags.Write);

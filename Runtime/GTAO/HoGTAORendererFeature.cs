@@ -1468,6 +1468,7 @@ namespace lilToon.URP.Extensions.GTAO
                 output.canAppend = true;
                 output.cameraId = camera.camera.GetInstanceID();
                 output.size = new Vector2Int(destinationDesc.width, destinationDesc.height);
+                frameData.GetOrCreate<HoTransparentShadowDrawData>().RegisterTexture(destination);
             }
 
             using (var builder = renderGraph.AddRasterRenderPass<BlitData>(passName, out BlitData data, ProfilingSampler))
