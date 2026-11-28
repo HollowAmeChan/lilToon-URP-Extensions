@@ -1,6 +1,6 @@
 # Ho PLR 探针重构执行计划
 
-立项日期 2026-11-29。P0 至 P2 已完成隔离验收。P3 的可撤销迁移工具已通过隔离验证，代表场景仍在回归。常用组件和迁移操作见 [PLR 使用说明](../PlanarReflection.md)。
+立项日期 2026-11-29。P0 至 P2 已完成隔离验收。P3 的可撤销迁移工具已通过隔离验证，孔雀月令完成首个生产试切。P4 先收口无现役接收资产的 Cloth，再按场景迁移仍依赖旧路径的 Environment。常用组件和迁移操作见 [PLR 使用说明](../PlanarReflection.md)。
 
 ## 1. 已确定的设计
 
@@ -73,6 +73,7 @@ BREAK_URP 的文本盘点记录为 45 个场景及一个 Prefab 中 75 个旧 Su
 - P1 新增线性雾、主视图前景遮挡、4× MSAA 检查，D3D11／D3D12 均通过。无 Renderer Feature 的 Win64 Player 在两种 API 均能加载接收与预过滤 Shader 并读回 HDR mip 2。 [合成与构建回归](../../Tests~/PlanarReflection/P1/README.md)
 - P3 羽啾的保存机位，使用各路线自己的重复关闭帧作为对照，230,400 个像素的新旧 HDR 增量逐像素一致。倒影机位的原始捕获平均 RGB 误差约 `5.46×10⁻⁷`，最终增量全屏平均误差 `0.000660`，倒影区域 `0.01597`，关闭 TAA 后该区域 `0.00321`。探针选择、捕获、接收绘制均为 1。 [羽啾 D3D12 对照](<D:/Temp/HoPLRFeatherP3Preview-20261129/preview-summary.json>)
 - P3 孔雀月令的八个绑定均在同一镜面。保留其他七个底网格时，原始 HDR 捕获相对主地板旧源的平均最大通道误差为 `0.000079`。主地板网格低于镜面约 6～22 mm。沿当前视线投到镜面并用原捕获 VP 取样后，地板反射增量的平均最大通道误差从 `0.00914` 降为 `0.000248`，P95 为 `0.000977`。旧路线捕获 8 次，共用路线捕获 1 次并提交 8 个接收面。 [孔雀月令 D3D12 对照](<D:/Temp/HoPLRPeacockP3-20261129/Artifacts-Direct3D12-authored-camera-uv-experiment-ray-plane-uv-mapping/peacock-plr-p3.json>)
+- P3 孔雀月令试切 `11627e36` 只提交一份场景和八份材质。原共享 Renderer 的旧 Feature 继续启用，保存重载后该场景实测旧捕获和 MPB 源均为 0，新捕获 1 次，接收绘制 8 次。89,599 个地板投影像素的反射增量平均最大通道误差为 `0.0001553`，P95 为 `0.0004883`，重复帧噪声约 `0.000094`。试切可用独立生产提交回退。 [部署前字节与 HDR 验证](<D:/Temp/HoPLRPeacockP3-20261129/Artifacts-Direct3D12-narrow-feature-on/narrow-verification.json>)
 - P3 虫染阶梯在保存机位验证一次捕获和一次接收提交。缩短最大接收距离后，入选与接收均归零，原捕获纹理失效。月昔梅-WTD 的三个显式绑定分别在 Y=0、0、−0.84 m，保存机位和切镜各渲染两份有效纹理，相机资源独立。厚度和立面衰减由 P2 夹具量化。 [两个原场景的隔离验证](<D:/Temp/HoPLRStagesP3-20261129/stages-d3d12.log:8799>)
 - P3 百鸟溯归固定旧捕获并用 PropertyBlock 对照水材质的反射强度，三张 HDR 源图哈希一致。水面有 5,846 个像素的反射增量超过 `0.002`，平均差 `0.00233`，同状态重复噪声 `0.0000562`，Alpha 最大差 `0.000488`。真实材质的 Forward／Ho GeometryBuffer 采用 `0.001` 裁切，Native DepthNormals 仍采用 `0.5`，覆盖像素数分别为 83,451、0。该水面走预乘 Forward，Renderer 上的 Weighted OIT 不会调用它。 [百鸟溯归 D3D12 对照](<D:/Temp/HoPLRBirdsTransparent-20261129/Artifacts-Direct3D12-receiver-mpb-pair/birds-legacy-transparent.json>)
 - P4 Cloth 已单独移除旧 PLR。D3D11／D3D12 通过真实 Cubemap、旧全局属性、直接高光、预乘透明和裁切检查。选取的四个 D3D 片元配置中，Forward 纹理绑定 25 → 24，HoOIT 26 → 25，采样器均为 7。Environment 旧消费者和共享 Surface Buffer 布局仍有生产用途。 [Cloth 字节码资源对照](<D:/Temp/HoPLRClothP4-20261129/resource-comparison.json>)

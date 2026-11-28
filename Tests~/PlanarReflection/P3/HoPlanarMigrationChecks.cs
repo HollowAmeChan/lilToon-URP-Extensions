@@ -136,6 +136,11 @@ public static class HoPlanarMigrationChecks
         object ambiguousPlan = Analyze(legacyD, null, false);
         Require(!Flag(ambiguousPlan, "CanApply") && Field<string>(ambiguousPlan, "Message").Contains("多个"),
             "Ambiguous source slots are rejected.");
+        var legacyE = MakeSurface("Static batching surface", material, new Vector3(3, 0, 1), out MeshRenderer batched);
+        GameObjectUtility.SetStaticEditorFlags(batched.gameObject, StaticEditorFlags.BatchingStatic);
+        object batchedPlan = Analyze(legacyE, null, false);
+        Require(!Flag(batchedPlan, "CanApply") && Field<string>(batchedPlan, "Message").Contains("Batching Static"),
+            "Migration reports static batching before a Player combines the mesh.");
 
         Debug.Log($"HO_PLR_MIGRATION_PASSED {checks} checks");
     }

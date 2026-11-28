@@ -63,6 +63,8 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             if (!(renderer is MeshRenderer meshRenderer) || meshRenderer.gameObject.scene != scene ||
                 meshRenderer.isPartOfStaticBatch || !meshRenderer.TryGetComponent(out MeshFilter filter))
                 return result.Block("目标必须是同一场景中未合批且带 MeshFilter 的 MeshRenderer。");
+            if (GameObjectUtility.AreStaticEditorFlagsSet(meshRenderer.gameObject, StaticEditorFlags.BatchingStatic))
+                return result.Block("目标启用了 Batching Static。请关闭该项后再迁移，以保留 Player 中的反射接收。");
 
             Mesh mesh = filter.sharedMesh;
             if (mesh == null || mesh.subMeshCount == 0)

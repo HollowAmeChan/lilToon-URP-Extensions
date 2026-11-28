@@ -23,6 +23,13 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
 
             if (targets.Length != 1)
                 return;
+            var probeTarget = (HoPlanarReflectionProbe)target;
+            foreach (HoPlanarReflectionReceiver receiver in probeTarget.Receivers)
+            {
+                MeshRenderer renderer = receiver?.Renderer;
+                if (renderer && GameObjectUtility.AreStaticEditorFlagsSet(renderer.gameObject, StaticEditorFlags.BatchingStatic))
+                    EditorGUILayout.HelpBox($"「{renderer.name}」启用了 Batching Static，构建后可能失去探针接收。", MessageType.Warning);
+            }
             var sceneView = SceneView.lastActiveSceneView;
             Camera camera = Application.isPlaying ? Camera.main : sceneView ? sceneView.camera : Camera.main;
             if (!HoPlanarReflectionRuntimeDiagnostics.TryGetProbeSnapshot(camera, out var snapshot))
@@ -33,7 +40,7 @@ namespace lilToon.URP.Extensions.Editor.PlanarReflection
             EditorGUILayout.LabelField("候选 / 入选", $"{snapshot.Candidates} / {snapshot.Selected}");
             EditorGUILayout.LabelField("本帧捕获 / 缓存命中", $"{snapshot.CapturesThisFrame} / {snapshot.CacheHits}");
             EditorGUILayout.LabelField("接收绘制", snapshot.ReceiverDraws.ToString());
-            if (HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera, (HoPlanarReflectionProbe)target, out var texture))
+            if (HoPlanarReflectionRuntimeDiagnostics.TryGetProbeTexture(camera, probeTarget, out var texture))
             {
                 Rect rect = GUILayoutUtility.GetAspectRect(texture.width / (float)texture.height);
                 EditorGUI.DrawPreviewTexture(rect, texture);
