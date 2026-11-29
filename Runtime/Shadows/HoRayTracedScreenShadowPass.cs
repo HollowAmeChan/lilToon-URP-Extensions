@@ -52,7 +52,8 @@ namespace lilToon.URP.Extensions.Shadows
         internal HoRayTracedScreenShadowPass(Material material)
         {
             this.material = material;
-            renderPassEvent = RenderPassEvent.BeforeRenderingOpaques;
+            // Record after either RT producer, regardless of renderer feature order.
+            renderPassEvent = RenderPassEvent.BeforeRenderingOpaques + 1;
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
 

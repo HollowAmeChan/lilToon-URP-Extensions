@@ -35,7 +35,8 @@ namespace lilToon.URP.Extensions.Shadows
         internal HoOpaqueScreenShadowBindingPass(bool clear)
         {
             this.clear = clear;
-            renderPassEvent = clear ? RenderPassEvent.AfterRenderingOpaques : RenderPassEvent.BeforeRenderingOpaques;
+            // Bind after the RT resolve and before URP draws opaque objects.
+            renderPassEvent = clear ? RenderPassEvent.AfterRenderingOpaques : RenderPassEvent.BeforeRenderingOpaques + 2;
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)

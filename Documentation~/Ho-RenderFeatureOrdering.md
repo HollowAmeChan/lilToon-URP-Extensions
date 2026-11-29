@@ -9,7 +9,7 @@ RendererFeature 的顺序由两级键决定：
 1. `RenderPassEvent` 决定管线大阶段；
 2. 同一事件内，`ScriptableRenderer.EnqueuePass` 的调用序号决定先后。
 
-Renderer Feature 列表顺序会决定 `AddRenderPasses` 的调用顺序，因此会直接决定同事件 pass 的入队序号。未来插入一个 Feature 时，应通过调整 Renderer Data 的列表位置表达依赖，不使用 `250 + 1` 这类隐藏事件偏移。
+Renderer Feature 列表顺序会决定 `AddRenderPasses` 的调用顺序，因此会直接决定同事件 pass 的入队序号。同阶段的常规输入依赖由 Renderer Data 列表表达。Ho Shadows 对可替换 RT 来源的解析和绑定采用下文规定的不透明绘制前子阶段。
 
 ## HoUrp 实现
 
@@ -23,7 +23,7 @@ HoUrp 的 `ScriptableRenderer` 在每帧开始清空 active pass queue，并给�
 
 ## 资源依赖规则
 
-`Ho-Shadows` 依赖原生主光与逐灯图集、相机深度，以及需要的 Geometry、Object 和 Surface 通道。把 `Ho-Shadows` 排在这些输入 Feature 后，把 Weighted OIT 与角色 Capture 放在其对应输入生产之后。开启 RT 的专属 Renderer 还需把 `Ho-RT` 排在 `Ho-Shadows` 前。受管 Renderer 使用一份 `Ho-Shadows`，由它选择局部角色阴影及可选 RT 生产器。
+`Ho-Shadows` 依赖原生主光与逐灯图集、相机深度，以及需要的 Geometry、Object 和 Surface 通道。把 `Ho-Shadows` 排在这些输入 Feature 后，把 Weighted OIT 与角色 Capture 放在其对应输入生产之后。启用 RT 时，把 `Ho-RT` 和 SurfaceBuffer 排在对应的 RT 生产 Feature 前。
 
 同事件顺序只保证 RenderGraph 的记录顺序。真正的 GPU 依赖仍必须声明：
 
@@ -31,7 +31,11 @@ HoUrp 的 `ScriptableRenderer` 在每帧开始清空 active pass queue，并给�
 - 消费者：`UseTexture` 或明确的全局纹理声明；
 - 跨 Feature 的资源不得依赖未声明的全局状态。
 
-如果消费者在生产者之前入队，资源句柄可能在 `RecordRenderGraph` 时无效；应修正 Renderer Feature 列表顺序，而不是把消费者改到下一个事件。
+同一事件内，先入队的消费者可能在 `RecordRenderGraph` 时读不到资源句柄。应检查 Renderer Feature 的列表顺序与生产依赖。
+
+### Ho Shadows RT 解析
+
+独立与托管 RT 在 `BeforeRenderingOpaques` 发布当前相机的逐灯产品。Ho Shadows 在该事件加 `1` 解析 RT 候选，加 `2` 绑定不透明接收纹理，随后 URP 绘制不透明表面。独立 `Ho-RTShadow` 与 `Ho-Shadows` 的相对顺序可互换。RT 生产端仍须遵守上游输入顺序。
 
 ### RT producer / ScreenProcess consumer
 

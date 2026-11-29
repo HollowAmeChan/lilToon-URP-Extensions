@@ -123,6 +123,9 @@ namespace lilToon.URP.Extensions.Shadows
             clearOpaque = new HoOpaqueScreenShadowBindingPass(true);
             disableCapturePass = new DisableCaptureShadowPass();
             ReleaseRayTracedShadows();
+            Shader rayResolveShader = Resources.Load<Shader>("HoRayTracedScreenShadowResolve");
+            rayResolveMaterial = rayResolveShader != null ? CoreUtils.CreateEngineMaterial(rayResolveShader) : null;
+            rayResolvePass = rayResolveMaterial != null ? new HoRayTracedScreenShadowPass(rayResolveMaterial) : null;
             ReleaseLayeredShadows();
             ReleaseCharacterProducer();
             ReleaseVolumeStack();
@@ -134,7 +137,7 @@ namespace lilToon.URP.Extensions.Shadows
             preCullCamera = null;
             preCullVolumeStack = null;
             if (!rayTracedShadows || rayTracedShadowSettings == null || !rayTracedShadowSettings.enabled)
-                ReleaseRayTracedShadows();
+                ReleaseRayTracedProducer();
             if (!SupportsOpaqueCamera(renderer, cameraData))
                 return;
 
@@ -148,11 +151,8 @@ namespace lilToon.URP.Extensions.Shadows
             {
                 if (!HoShadowsVolume.ResolveRayTracedEnable(preCullVolumeStack, rayTracedShadowSettings.enabled))
                     return;
-                Shader shader = Resources.Load<Shader>("HoRayTracedScreenShadowResolve");
-                if (shader == null)
+                if (rayResolvePass == null)
                     return;
-                rayResolveMaterial = CoreUtils.CreateEngineMaterial(shader);
-                rayResolvePass = new HoRayTracedScreenShadowPass(rayResolveMaterial);
                 rayProducer = new HoRTShadowProducer(this);
                 rayProducer.ConfigureForManaged(rayTracedShadowSettings);
                 rayProducer.ConfigureManagedShaders(rayTracedShadowProgram, rayVisibilityMaterial, rayShadowReconstruction,
@@ -211,11 +211,10 @@ namespace lilToon.URP.Extensions.Shadows
                 renderer.EnqueuePass(additionalPass);
             }
             if (rayTracedShadows && rayProducer != null)
-            {
                 rayProducer.AddRenderPasses(renderer, ref renderingData);
-                if (rayProducer.ScheduledLightCount > 0)
-                    renderer.EnqueuePass(rayResolvePass);
-            }
+            // A standalone producer can publish the same camera resources without a managed request.
+            if (rayResolvePass != null && HoShadowsVolume.Value(volume?.rayTracedShadows, true))
+                renderer.EnqueuePass(rayResolvePass);
             if (bindOpaque != null)
             {
                 renderer.EnqueuePass(bindOpaque);
@@ -361,14 +360,16 @@ namespace lilToon.URP.Extensions.Shadows
 
         private void ReleaseRayTracedShadows()
         {
-            if (rayProducer != null)
-            {
-                rayProducer.Dispose();
-                rayProducer = null;
-            }
+            ReleaseRayTracedProducer();
             CoreUtils.Destroy(rayResolveMaterial);
             rayResolveMaterial = null;
             rayResolvePass = null;
+        }
+
+        private void ReleaseRayTracedProducer()
+        {
+            rayProducer?.Dispose();
+            rayProducer = null;
         }
 
         private bool SetupLayeredShadows()

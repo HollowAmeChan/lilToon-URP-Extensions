@@ -68,10 +68,10 @@ namespace lilToon.URP.Extensions.Editor.Shadows
                     Draw(characterSettings.FindPropertyRelative("resolution"), "单角色分辨率");
                     Draw(characterSettings.FindPropertyRelative("softnessRadius"), "固定 PCF 半径（纹素）", "以角色图集纹素为单位，适用于软阴影，范围为 1 到 2。");
                 }
-                Draw(rayTracedShadows, "允许 RT 阴影", "Renderer 总开关关闭时，Volume 无法启动 RT 阴影生产。");
+                Draw(rayTracedShadows, "允许托管 RT 生产", "允许 Ho-Shadows 启动自己的 RT 生产。同相机的独立 Ho-RTShadow 产品由 Full 自动接收。");
                 using (new EditorGUI.DisabledScope(IsOff(rayTracedShadows)))
                 {
-                    Draw(raySettings.FindPropertyRelative("enabled"), "启用 RT 生产资源", "需要同时打开 Renderer 的允许 RT 阴影，Volume 才能控制镜头的 RT 请求。");
+                    Draw(raySettings.FindPropertyRelative("enabled"), "启用 RT 生产资源", "需要同时打开「允许托管 RT 生产」，Volume 才能控制托管 RT 请求。");
                     Draw(raySettings.FindPropertyRelative("reconstruction"), "阴影重建");
                     Draw(raySettings.FindPropertyRelative("angularDiameter"), "默认光源角直径（度）");
                     Draw(raySettings.FindPropertyRelative("samplesPerPixel"), "原始参考样本数");

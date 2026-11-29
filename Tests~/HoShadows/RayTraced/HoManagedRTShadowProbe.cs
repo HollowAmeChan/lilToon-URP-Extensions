@@ -25,6 +25,8 @@ public static class HoManagedRTShadowProbe
     const BindingFlags InstanceInternal = BindingFlags.Instance | BindingFlags.NonPublic;
     const BindingFlags StaticInternal = BindingFlags.Static | BindingFlags.NonPublic;
 
+    enum ProducerOrder { Managed, StandaloneBeforeShadows, StandaloneAfterShadows }
+
     [Serializable]
     sealed class LocalWitness
     {
@@ -42,6 +44,7 @@ public static class HoManagedRTShadowProbe
         public int hostViews;
         public int hostRequests;
         public bool unifiedOwnsRequest;
+        public bool standaloneOwnsRequest;
         public long companionLifetime;
         public bool companionAcquired;
         public bool hasProducer;
@@ -77,11 +80,15 @@ public static class HoManagedRTShadowProbe
         public List<Case> cases = new();
     }
 
-    public static void Run()
+    public static void Run() => Run(standalone: false);
+
+    public static void RunStandalone() => Run(standalone: true);
+
+    static void Run(bool standalone)
     {
         var folder = Environment.GetEnvironmentVariable("HO_SHADOWS_MANAGED_RT_OUTPUT");
         Require(Directory.Exists(folder), "Create an isolated output directory and set HO_SHADOWS_MANAGED_RT_OUTPUT.");
-        string output = Path.Combine(folder, "managed-rt-shadow-report.json");
+        string output = Path.Combine(folder, standalone ? "standalone-rt-shadow-report.json" : "managed-rt-shadow-report.json");
         Require(!File.Exists(output), "The output directory already has a report.");
         var report = new Report { unity = Application.unityVersion, graphics = SystemInfo.graphicsDeviceType.ToString(), device = SystemInfo.graphicsDeviceName };
         try
@@ -89,7 +96,12 @@ public static class HoManagedRTShadowProbe
             Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12 && SystemInfo.supportsRayTracing
                 && SystemInfo.supportsInlineRayTracing && SystemInfo.supportsGraphicsFence, "D3D12 native and inline RT with a graphics fence required.");
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Verify(report);
+            if (standalone)
+            {
+                Verify(report, ProducerOrder.StandaloneBeforeShadows);
+                Verify(report, ProducerOrder.StandaloneAfterShadows);
+            }
+            else Verify(report, ProducerOrder.Managed);
             report.passed = true;
         }
         catch (Exception error)
@@ -98,10 +110,10 @@ public static class HoManagedRTShadowProbe
             throw;
         }
         finally { File.WriteAllText(output, JsonUtility.ToJson(report, true)); }
-        Debug.Log("HO_SHADOWS_P4A_MANAGED_OK");
+        Debug.Log(standalone ? "HO_SHADOWS_STANDALONE_RT_OK" : "HO_SHADOWS_P4A_MANAGED_OK");
     }
 
-    static void Verify(Report report)
+    static void Verify(Report report, ProducerOrder order)
     {
         var oldGraphics = GraphicsSettings.defaultRenderPipeline;
         var oldQuality = QualitySettings.renderPipeline;
@@ -119,6 +131,9 @@ public static class HoManagedRTShadowProbe
             var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
             var surface = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
             var shadows = Keep(ScriptableObject.CreateInstance<HoShadowsRendererFeature>());
+            var standalone = order == ProducerOrder.Managed ? null : Keep(ScriptableObject.CreateInstance<HoRTShadowRendererFeature>());
+            if (standalone != null)
+                standalone.SetActive(false);
             var candidateProbe = Keep(ScriptableObject.CreateInstance<CandidateProbeFeature>());
             var productProbe = Keep(ScriptableObject.CreateInstance<ProductProbeFeature>());
             geometry.Settings.layerMask = ~(1 << CameraOnlyLayer);
@@ -129,7 +144,11 @@ public static class HoManagedRTShadowProbe
             data.rendererFeatures.Add(companion);
             data.rendererFeatures.Add(geometry);
             data.rendererFeatures.Add(surface);
+            if (order == ProducerOrder.StandaloneBeforeShadows)
+                data.rendererFeatures.Add(standalone);
             data.rendererFeatures.Add(shadows);
+            if (order == ProducerOrder.StandaloneAfterShadows)
+                data.rendererFeatures.Add(standalone);
             data.rendererFeatures.Add(candidateProbe);
             data.rendererFeatures.Add(productProbe);
             candidateTarget = RTHandles.Alloc(new RenderTextureDescriptor(Size, Size)
@@ -229,8 +248,9 @@ public static class HoManagedRTShadowProbe
             front.gameObject.SetActive(false);
 
             Case Render(string name, bool expectProducer, bool expectOutput, bool expectNoReceivers = false,
-                bool expectDepthRejection = false, bool expectLocal = false)
+                bool expectDepthRejection = false, bool expectLocal = false, bool suppressComposition = false)
             {
+                if (standalone != null) name = $"{order}/{name}";
                 var sample = new Case { name = name };
                 report.cases.Add(sample);
                 productProbe.Current = sample;
@@ -240,15 +260,22 @@ public static class HoManagedRTShadowProbe
                 RenderPipeline.SubmitRenderRequest(camera, request);
                 productProbe.Current = null;
                 candidateProbe.Current = null;
-                object producer = typeof(HoShadowsRendererFeature).GetField("rayProducer", InstanceInternal).GetValue(shadows);
+                object managedProducer = typeof(HoShadowsRendererFeature).GetField("rayProducer", InstanceInternal).GetValue(shadows);
+                object producer = standalone == null ? managedProducer
+                    : typeof(HoRTShadowRendererFeature).GetField("producer", InstanceInternal).GetValue(standalone);
                 Type producerType = producer?.GetType();
                 sample.hostViews = (int)typeof(HoRTRendererFeature).GetProperty("ViewCount", InstanceInternal).GetValue(host);
-                sample.hostRequests = HostRequestCount(host, camera, shadows, out sample.unifiedOwnsRequest);
+                sample.hostRequests = HostRequestCount(host, camera, shadows, standalone,
+                    out sample.unifiedOwnsRequest, out sample.standaloneOwnsRequest);
                 sample.companionAcquired = companion.Acquired;
                 sample.companionLifetime = companion.Lifetime;
-                sample.hasProducer = producer != null;
-                sample.outputs = producer == null ? 0 : (int)producerType.GetProperty("ActiveOutputCount", InstanceInternal).GetValue(producer);
-                sample.scheduled = producer == null ? 0 : (int)producerType.GetProperty("ScheduledLightCount", InstanceInternal).GetValue(producer);
+                sample.hasProducer = managedProducer != null;
+                bool standaloneActive = standalone != null && standalone.isActive;
+                if (producer != null && (standalone == null || standaloneActive))
+                {
+                    sample.outputs = (int)producerType.GetProperty("ActiveOutputCount", InstanceInternal).GetValue(producer);
+                    sample.scheduled = (int)producerType.GetProperty("ScheduledLightCount", InstanceInternal).GetValue(producer);
+                }
                 sample.legacyAlias = Shader.GetGlobalFloat("_HoRTShadowActive");
                 Color header = ReadPixel(candidateTarget.rt, 0, 0);
                 sample.candidateActive = Mathf.RoundToInt(header.r);
@@ -259,18 +286,22 @@ public static class HoManagedRTShadowProbe
                 sample.spot.raySlot = Mathf.RoundToInt(header.a);
                 sample.point.candidate = ReadPixel(candidateTarget.rt, 1, 0);
                 sample.spot.candidate = ReadPixel(candidateTarget.rt, 2, 0);
-                int expectedClients = expectOutput ? 2 : 1;
+                bool expectUnifiedRequest = standalone == null && expectOutput;
+                int expectedClients = expectUnifiedRequest || standaloneActive ? 2 : 1;
                 Require(sample.companionAcquired && sample.companionLifetime != 0 && sample.hostViews == expectedClients
                     && sample.hostRequests == expectedClients, name + " companion/Shadow host requests and views.");
-                Require(!(producer is Object) && sample.unifiedOwnsRequest == expectOutput,
-                    name + " plain RT producer must key the host request by its unified renderer feature.");
+                Require(!(producer is Object) && sample.unifiedOwnsRequest == expectUnifiedRequest &&
+                    sample.standaloneOwnsRequest == standaloneActive,
+                    name + " host requests must use the feature that owns RT production.");
                 int expectedOutputs = expectLocal ? 3 : expectOutput ? 1 : 0;
                 Require(sample.hasProducer == expectProducer && sample.outputs == expectedOutputs
                     && sample.scheduled == expectedOutputs, name + " outputs and scheduling.");
                 Require(sample.available == expectedOutputs
                     && sample.withoutReceivers == (expectNoReceivers ? 1 : 0), name + " available and rejected products.");
-                Require(sample.legacyAlias == 0, name + " managed producer must not publish the legacy main alias.");
-                Require(sample.candidateActive == (expectOutput ? 1 : 0) && (!expectOutput || sample.mainCandidateSlot == 1),
+                if (standalone == null)
+                    Require(sample.legacyAlias == 0, name + " managed producer must not publish the legacy main alias.");
+                bool expectCandidate = expectOutput && !suppressComposition;
+                Require(sample.candidateActive == (expectCandidate ? 1 : 0) && (!expectCandidate || sample.mainCandidateSlot == 1),
                     name + " globals must select the current main candidate only when present.");
                 Require(Neutral(sample.foreignCandidate), name + " nonreceiver pixel must remain neutral.");
 
@@ -293,8 +324,8 @@ public static class HoManagedRTShadowProbe
                         name + " real dispatch, SourceDepth, and LightShadowStrength.");
                     Require(pixel.b == 1 && pixel.a == owner, name + $" raw center must be a valid receiver, got {pixel}.");
                     Require(foreignPixel.b == 0 && foreignPixel.a == 0, name + " raw nonreceiver must be unrequested.");
-                    if (expectDepthRejection)
-                        Require(Neutral(sample.candidateCenter), name + " different camera depth must reject a valid Raw pixel.");
+                    if (expectDepthRejection || suppressComposition)
+                        Require(Neutral(sample.candidateCenter), name + " valid Raw must remain neutral when composition is rejected.");
                     else
                     {
                         float expectedCast = Mathf.Lerp(1, pixel.r, sample.capturedStrength);
@@ -325,6 +356,26 @@ public static class HoManagedRTShadowProbe
 
             Require(!shadows.RayTracedShadowsEnabled, "Unified renderer must start with RT Shadow off.");
             Case baseline = Render("default-off", false, false);
+            if (standalone != null)
+            {
+                standalone.SetActive(true);
+                Render("without-receivers", false, false, expectNoReceivers: true);
+                var standaloneReceiver = group.gameObject.AddComponent<HoRTShadowReceiver>();
+                standaloneReceiver.objectGroup = group;
+                Render("main", false, true);
+                front.gameObject.SetActive(true);
+                Render("foreground-camera-depth-rejects-valid-raw", false, true, expectDepthRejection: true);
+                front.gameObject.SetActive(false);
+                var shadowsVolume = profile.Add<HoShadowsVolume>(false);
+                shadowsVolume.rayTracedShadows.Override(false);
+                Render("volume-veto-keeps-raw", false, true, suppressComposition: true);
+                shadowsVolume.rayTracedShadows.Override(true);
+                Render("volume-restores-composition", false, true);
+                standalone.SetActive(false);
+                Render("disabled-clears-candidate", false, false);
+                Require(!shadows.RayTracedShadowsEnabled, "Standalone cases must leave managed production disabled.");
+                return;
+            }
             overrideVolume.active = true;
             overrideVolume.enable.Override(true);
             Render("volume-on-with-master-off", false, false);
@@ -408,9 +459,11 @@ public static class HoManagedRTShadowProbe
         }
     }
 
-    static int HostRequestCount(HoRTRendererFeature host, Camera camera, Object unified, out bool unifiedOwnsRequest)
+    static int HostRequestCount(HoRTRendererFeature host, Camera camera, Object unified, Object standalone,
+        out bool unifiedOwnsRequest, out bool standaloneOwnsRequest)
     {
         unifiedOwnsRequest = false;
+        standaloneOwnsRequest = false;
         var domains = (IDictionary)typeof(HoRTRendererFeature).GetField("domains", InstanceInternal).GetValue(host);
         foreach (object domain in domains.Values)
         {
@@ -419,6 +472,7 @@ public static class HoManagedRTShadowProbe
             {
                 var requests = (IDictionary)type.GetField("requests", InstanceInternal).GetValue(domain);
                 unifiedOwnsRequest = requests.Contains(unified);
+                standaloneOwnsRequest = standalone != null && requests.Contains(standalone);
                 return requests.Count;
             }
         }
@@ -558,7 +612,7 @@ public static class HoManagedRTShadowProbe
             {
                 this.owner = owner;
                 this.material = material;
-                renderPassEvent = RenderPassEvent.BeforeRenderingOpaques;
+                renderPassEvent = RenderPassEvent.BeforeRenderingOpaques + 3;
             }
 
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)

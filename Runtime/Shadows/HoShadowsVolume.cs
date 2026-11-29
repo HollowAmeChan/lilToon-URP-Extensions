@@ -48,7 +48,7 @@ namespace lilToon.URP.Extensions.Shadows
         [InspectorName("角色阴影软边（纹素）"), Tooltip("以角色图块纹素为单位的固定 PCF 半径。适用于软阴影灯。")]
         public ClampedFloatParameter characterSoftnessRadius = new(HoShadowsCharacterSettings.DefaultPcfRadius, 1, 2);
 
-        [InspectorName("光线追踪阴影"), Tooltip("逐相机启停 RT 来源。Renderer Feature 的 RT 总开关必须开启。")]
+        [InspectorName("光线追踪阴影"), Tooltip("显式关闭时，Full 不接收当前相机的 RT 阴影。独立 Ho-RTShadow 由自身控制生产。托管 RT 仍需开启 Feature 的 RT 总开关。")]
         public BoolParameter rayTracedShadows = new(true);
         [InspectorName("RT 阴影重建")]
         public HoRTShadowReconstructionParameter rayTracedReconstruction = new(HoRTShadowReconstruction.Raw);

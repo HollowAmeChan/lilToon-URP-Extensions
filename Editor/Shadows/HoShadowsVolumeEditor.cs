@@ -58,7 +58,7 @@ namespace lilToon.URP.Extensions.Editor.Shadows
 
         public override void OnInspectorGUI()
         {
-            Draw(enable, "启用统一阴影", "参数未覆盖时沿用现有相机设置与 Renderer 默认值。");
+            Draw(enable, "启用屏幕阴影", "显式关闭时，停止为当前相机发布 Ho Shadows 可见度。");
             if (HoVolumeEditorGUI.Section(ref showMain, "主光与角色"))
             {
                 Draw(characterShadows, "角色局部阴影");
@@ -78,7 +78,7 @@ namespace lilToon.URP.Extensions.Editor.Shadows
 
             if (HoVolumeEditorGUI.Section(ref showRayTraced, "光追阴影（RT Shadow）"))
             {
-                Draw(rayTracedShadows, "RT 阴影", "只有 Renderer 允许 RT 阴影时，此覆盖才可启动生产。");
+                Draw(rayTracedShadows, "光线追踪阴影", "显式关闭时，Full 不接收当前相机的 RT 阴影。独立 Ho-RTShadow 由自身控制生产。");
                 Draw(rayReconstruction, "阴影重建");
                 Draw(rayAngularDiameter, "默认光源角直径（度）");
                 Draw(raySamples, "原始参考样本数");
