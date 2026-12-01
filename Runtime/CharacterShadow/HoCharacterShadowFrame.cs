@@ -78,7 +78,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 var group = subject.objectGroup;
                 if (group == null || !group.isActiveAndEnabled || !HoObjectBufferRegistry.IsGroupValid(group)
                     || group.groupId <= 0 || group.groupId > 255)
-                { subject.status = "需要有效的 Ho-ObjectBuffer Group"; continue; }
+                { subject.status = "需要有效的区域遮罩"; continue; }
                 subject.GetWorldCorners(corners);
                 Bounds visibleBounds = new Bounds(corners[0], Vector3.zero);
                 for (int i = 1; i < 8; i++) visibleBounds.Encapsulate(corners[i]);
@@ -87,11 +87,12 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 if (frame.slices.Count >= capacity)
                 { subject.status = "图集容量不足，使用普通天光投影"; continue; }
                 if (groups.Contains(group.groupId))
-                { subject.status = "同一个 OB 组只能有一个有效 CS 组件"; continue; }
+                { subject.status = "该区域遮罩已有一个有效的角色阴影组件"; continue; }
                 int index = frame.slices.Count;
                 System.Array.Clear(frame.partMasks, index * 64, 64);
                 bool hasReceiver = false;
-                if (!subject.useNamedSelections)
+                bool namedReceivers = subject.UsesNamedSelections;
+                if (!namedReceivers)
                 {
                     IReadOnlyList<string> partNames = group.GetPartNames();
                     for (int partIndex = 0; partIndex < partNames.Count; partIndex++)
@@ -105,12 +106,12 @@ namespace lilToon.URP.Extensions.CharacterShadow
                         hasReceiver = true;
                     }
                 }
-                // Selection membership can give a renderer a different packed slot.
-                // Its canonical part still controls whether it receives character shadows.
+                // Named selection membership is resolved against each surface identity.
+                // Legacy assignments inherit the canonical slot for older assets.
                 foreach (HoObjectPartData row in HoObjectBufferRegistry.GetGroupPartRows(group.groupId))
                 {
                     int slot = (int)(row.partId & 255);
-                    if (subject.useNamedSelections)
+                    if (namedReceivers)
                     {
                         bool matches = group.MatchesSelection(row.partId, subject.receiverSelectionIds);
                         if (matches)

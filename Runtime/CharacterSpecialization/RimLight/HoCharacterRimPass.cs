@@ -172,7 +172,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             }
             int requestedShadows = 0;
             foreach (var source in selected)
-                if (source.component.castShadows && source.component.shadowStrength > 0) requestedShadows++;
+                if (source.component.RequestsShadow(source.group)) requestedShadows++;
             // The budget is an upper bound. A small atlas still publishes the
             // tiles it can hold instead of choosing <16px tiles and rejecting all.
             int columnsAtMinimumResolution = Mathf.Max(1, configuration.atlasSize / 16);
@@ -187,7 +187,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             var output = new List<HoCharacterRimGpuLight>();
             foreach (var source in selected)
             {
-                bool shadow = source.component.castShadows && source.component.shadowStrength > 0;
+                bool shadow = source.component.RequestsShadow(source.group);
                 if (shadow && currentXr)
                 {
                     source.component.Status = "当前 XR 相机暂不支持专用 Rim 阴影；请求投影的源已跳过，关闭投影可用。";

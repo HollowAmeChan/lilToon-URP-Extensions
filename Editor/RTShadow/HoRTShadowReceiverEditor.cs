@@ -17,11 +17,8 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
             if(!allLights.boolValue)EditorGUILayout.PropertyField(serializedObject.FindProperty("lights"),true);
             var group=serializedObject.FindProperty("objectGroup").objectReferenceValue as HoObjectBufferGroup;
             var whole=serializedObject.FindProperty("receiveWholeGroup");
-            if (group != null && group.stableSurfaceIdentities)
-            {
-                serializedObject.FindProperty("useNamedSelections").boolValue = true;
+            if (group != null && (group.UsesNamedRegions || serializedObject.FindProperty("useNamedSelections").boolValue))
                 HoRegionMaskEditorFields.ChooseMany(serializedObject.FindProperty("receiverSelectionIds"), group, "接收范围");
-            }
             else if(group==null)EditorGUILayout.HelpBox("指定区域遮罩后选择接收范围。",MessageType.Info);
             else
             {

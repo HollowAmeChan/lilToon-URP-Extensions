@@ -33,8 +33,15 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Range(0, 1), InspectorName("阴影强度"), Tooltip("0 保留无遮挡边光并停止该源投影；1 完全接收该源阴影。")] public float shadowStrength = 1;
 
         public HoObjectBufferGroup OwnerGroup => GetComponentInParent<HoObjectBufferGroup>(true);
+        internal bool RequestsShadow(HoObjectBufferGroup owner) =>
+            castShadows && shadowStrength > 0 && (!owner.UsesNamedRegions || !string.IsNullOrEmpty(casterSelectionId));
         public string Status { get; internal set; } = "等待角色特化 Rim 阶段。";
         public Vector3 Direction => -transform.forward;
+
+        private void Reset()
+        {
+            if (OwnerGroup is { UsesNamedRegions: true }) receiverRegion.kind = HoCharacterRimRegionKind.LocalSelection;
+        }
 
         private void OnEnable() => Active.Add(this);
         private void OnDisable() { Active.Remove(this); Status = "已停用。"; }
@@ -51,10 +58,10 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             owner = OwnerGroup;
             query = default;
             if (!isActiveAndEnabled || owner == null || !owner.isActiveAndEnabled)
-            { Status = "未找到有效的最近父级 OB 组。"; return false; }
+            { Status = "未找到有效的父级区域遮罩。"; return false; }
             HoObjectBufferRegistry.EnsureBuilt();
             if (!HoObjectBufferRegistry.IsGroupValid(owner) || owner.groupId < 1 || owner.groupId > 255)
-            { Status = "父级 OB 组尚无有效身份。"; return false; }
+            { Status = "父级区域遮罩尚无有效身份。"; return false; }
             if (receiverRegion.kind == HoCharacterRimRegionKind.WholeGroup)
                 query = HoACQueryDescriptor.Resolve(HoACQueryKind.Group, null, owner.groupId, HoACMaskDomain.Objects);
             else if (receiverRegion.kind == HoCharacterRimRegionKind.Part)

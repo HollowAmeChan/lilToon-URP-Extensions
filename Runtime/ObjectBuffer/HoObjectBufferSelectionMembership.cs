@@ -62,16 +62,18 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             var assigned = new List<Renderer>();
             foreach (var group in ordered)
             {
-                if (!IsGroupValid(group) || group.selections == null) continue;
-                if (group.stableSurfaceIdentities)
+                if (!IsGroupValid(group) || !group.stableSurfaceIdentities) continue;
+                group.GetAssignedRenderers(assigned);
+                foreach (var renderer in assigned)
                 {
-                    group.GetAssignedRenderers(assigned);
-                    foreach (var renderer in assigned)
-                    {
-                        stableRenderers.Add(renderer);
-                        if (!members.ContainsKey(renderer)) members.Add(renderer, new Membership { fallbackGroup = group.groupId });
-                    }
+                    stableRenderers.Add(renderer);
+                    if (!members.ContainsKey(renderer)) members.Add(renderer, new Membership { fallbackGroup = group.groupId });
                 }
+            }
+            foreach (var group in ordered)
+            {
+                if (!IsGroupValid(group) || group.selections == null) continue;
+                bool usesNamedRegions = group.UsesNamedRegions;
                 foreach (var entry in group.selections)
                 {
                     if (entry == null) continue;
@@ -79,9 +81,11 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                     uint local = isLocal ? GetSelectionId(group, entry.localId) : 0u;
                     uint shared = GetSelectionId(isLocal ? entry.sharedName : entry.name);
                     if (local == 0 && shared == 0) continue;
+                    bool requireRegisteredSurface = usesNamedRegions && isLocal;
                     HoObjectBufferGroup.CollectRenderers(entry.renderers, entry.includeChildren, renderer =>
                     {
                         if (!(renderer is MeshRenderer) && !(renderer is SkinnedMeshRenderer)) return;
+                        if (requireRegisteredSurface && !stableRenderers.Contains(renderer)) return;
                         if (!members.TryGetValue(renderer, out var membership))
                         {
                             membership = new Membership { fallbackGroup = group.groupId };
@@ -140,7 +144,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                     row.partId = identity;
                     row.reserved = hasPart ? canonical : 0;
                     rows[group].Add(row);
-                    names[group].Add(hasPart ? PartNames[baseRow - 1] : "选择组成员");
+                    names[group].Add(hasPart ? PartNames[baseRow - 1] : "旧版选区成员");
                     if (signature != null) aliases.Add(signature, identity);
                     selectionsById.Add(identity, member.selections);
                     rowCount++;
@@ -148,7 +152,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 if (HoGeometryRendererBinding.SetObjectIdentity(renderer, identity)) SelectionBindings[renderer] = identity;
             }
             if (rejected > 0)
-                Debug.LogWarning($"[Ho-ObjectBuffer] 选择组有 {rejected} 个 Renderer 超出身份槽位预算（每组 256 / 全局 4096 行），未加入遮罩。请拆分身份组或减少不同的成员组合。");
+                Debug.LogWarning($"[Ho Region Mask] {rejected} 个 Renderer 超出表面登记容量。每个区域遮罩最多 256 个 ID，场景共 4096 行。");
 
             var packed = new List<HoObjectPartData>(rowCount) { partRows[0] };
             int membershipCount = rowCount * MembershipHeaderSize;

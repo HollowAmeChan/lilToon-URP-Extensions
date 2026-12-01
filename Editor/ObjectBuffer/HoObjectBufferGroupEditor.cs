@@ -601,6 +601,8 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 DrawProperty(colorProperty, new GUIContent("显示色", "debug 与 AOV manifest 用的颜色。"));
                 DrawProperty(entry.FindPropertyRelative("includeChildren"), new GUIContent("展开子级"));
                 DrawRendererList(renderersProperty, "选区成员");
+                if (stableSurfaceIdentities.boolValue)
+                    EditorGUILayout.LabelField("选区使用已登记的表面。", EditorStyles.miniLabel);
             }
 
             EditorGUILayout.Space(SectionSpacing);

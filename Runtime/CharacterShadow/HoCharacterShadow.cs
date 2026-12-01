@@ -10,7 +10,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
     {
         internal static readonly List<HoCharacterShadow> Active = new List<HoCharacterShadow>();
 
-        [InspectorName("接收组"), Tooltip("接收高精度天光投影的 OB 组。CS 不改写对象身份或材质；一个 OB 组只能有一个 CS 组件。")]
+        [InspectorName("区域遮罩"), Tooltip("为局部主光阴影提供接收选区。")]
         public HoObjectBufferGroup objectGroup;
         [InspectorName("接收整组"), Tooltip("接收该 OB 组的所有部件，包括以后新增的部件。关闭后只接收勾选的部件。")]
         public bool receiveWholeGroup = true;
@@ -28,6 +28,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
         public float edgeBlend = 0.05f;
 
         public Transform Anchor => boundsAnchor != null ? boundsAnchor : transform;
+        public bool UsesNamedSelections => useNamedSelections || (objectGroup != null && objectGroup.UsesNamedRegions);
         public Bounds LocalBounds => new Bounds(center, size);
         [System.NonSerialized] public string status = "等待 CS Renderer Feature";
         [System.NonSerialized] public int atlasSlice = -1;
@@ -46,7 +47,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
         public void GetReceiverRenderers(List<Renderer> destination)
         {
             destination.Clear();
-            if (useNamedSelections)
+            if (UsesNamedSelections)
             {
                 if (objectGroup != null) objectGroup.GetSelectionRenderers(receiverSelectionIds, destination);
                 return;

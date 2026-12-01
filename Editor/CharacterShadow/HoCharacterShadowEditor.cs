@@ -58,7 +58,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
 
         private void DrawRuntime(HoCharacterShadow subject)
         {
-            string summary = (subject.objectGroup != null ? "组 " + subject.objectGroup.groupId : "未指定组")
+            string summary = (subject.objectGroup != null ? "区域遮罩 " + subject.objectGroup.groupId : "未指定区域遮罩")
                 + " / " + FormatSize(subject.size);
             if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", summary, RuntimeColor))
             {
@@ -69,11 +69,8 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
             {
                 DrawProperty(objectGroup, "区域遮罩");
                 var mask = objectGroup.objectReferenceValue as HoObjectBufferGroup;
-                if (mask != null && mask.stableSurfaceIdentities)
-                {
-                    serializedObject.FindProperty("useNamedSelections").boolValue = true;
+                if (mask != null && (mask.UsesNamedRegions || serializedObject.FindProperty("useNamedSelections").boolValue))
                     HoRegionMaskEditorFields.ChooseMany(serializedObject.FindProperty("receiverSelectionIds"), mask, "接收范围");
-                }
                 else DrawReceiverParts();
                 DrawProperty(boundsAnchor, "包围盒锚点");
                 DrawProperty(center, "中心");

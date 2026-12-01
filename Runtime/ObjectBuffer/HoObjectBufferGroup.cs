@@ -60,6 +60,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         [HideInInspector]
         public bool includeSurfaceChildren = true;
 
+        public bool UsesNamedRegions => stableSurfaceIdentities && parts.Count == 0;
+
         private const string SurfaceRangeKey = "$surface-range";
         private HoObjectBufferPartEntry automaticSurfaces;
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using lilToon.URP.Extensions.CharacterSpecialization;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
@@ -12,7 +13,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
     {
         private static readonly GUIContent[] RegionNames =
         {
-            new GUIContent("所属整组"), new GUIContent("所属组部件"), new GUIContent("全局选区"), new GUIContent("本地选区")
+            new GUIContent("整个区域遮罩（兼容）"), new GUIContent("旧版部件"), new GUIContent("共享选区"), new GUIContent("本地选区")
         };
 
         public override void OnInspectorGUI()
@@ -34,18 +35,19 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 HoRegionMaskEditorFields.Choose(region.FindPropertyRelative("localId"), ((HoCharacterRimLight)target).OwnerGroup, "接收范围");
             else if (!kind.hasMultipleDifferentValues && kind.enumValueIndex != 0)
             {
-                var names = new List<string>();
+                bool legacyPart = kind.enumValueIndex == (int)HoCharacterRimRegionKind.Part;
+                var names = legacyPart ? new List<string>() : new List<string>(HoObjectBufferRegistry.GetSelectionNames());
                 bool first = true;
-                foreach (HoCharacterRimLight source in targets)
+                if (legacyPart)
                 {
-                    var group = source.OwnerGroup;
-                    var available = new List<string>();
-                    if (group != null && kind.enumValueIndex == (int)HoCharacterRimRegionKind.Part) available.AddRange(group.GetPartNames());
-                    else if (group != null && group.selections != null)
-                        foreach (var selection in group.selections)
-                            if (selection != null && string.IsNullOrEmpty(selection.localId) && !string.IsNullOrEmpty(selection.name) && !available.Contains(selection.name)) available.Add(selection.name);
-                    if (first) { names.AddRange(available); first = false; }
-                    else names.RemoveAll(value => !available.Contains(value));
+                    foreach (HoCharacterRimLight source in targets)
+                    {
+                        var group = source.OwnerGroup;
+                        if (group == null) { names.Clear(); break; }
+                        var available = group.GetPartNames();
+                        if (first) { names.AddRange(available); first = false; }
+                        else names.RemoveAll(value => !available.Contains(value));
+                    }
                 }
                 int current = names.IndexOf(name.stringValue);
                 names.Insert(0, string.IsNullOrEmpty(name.stringValue) ? "请选择" : "未匹配：" + name.stringValue);

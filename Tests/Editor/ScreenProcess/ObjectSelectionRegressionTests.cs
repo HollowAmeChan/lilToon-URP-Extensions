@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.CharacterSpecialization;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.ObjectBuffer;
@@ -130,7 +131,7 @@ namespace lilToon.URP.Extensions.Tests
             owner.stableSurfaceIdentities = false;
             for (int i = 0; i < 256; i++) owner.parts.Add(new HoObjectBufferPartEntry { name="part " + i,renderers=i==0 ? new Object[]{a,b} : null });
             owner.selections.Add(new HoObjectBufferSelectionEntry { name="Overflow selection",renderers=new Object[]{a} });
-            LogAssert.Expect(LogType.Warning,new Regex("选择组有 1 个 Renderer 超出身份槽位预算"));
+            LogAssert.Expect(LogType.Warning,new Regex("1 个 Renderer 超出表面登记容量"));
             owner.Apply();
             Assert.That(Identity(a),Is.EqualTo(Identity(b)));
             Assert.That(Member(a,"Overflow selection") || Member(b,"Overflow selection"),Is.False);
@@ -198,6 +199,47 @@ namespace lilToon.URP.Extensions.Tests
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(a), leftId), Is.True);
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(b), leftId), Is.False);
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(b), rightId), Is.True);
+        }
+
+        [Test]
+        public void AddingAnUnregisteredSurfaceToASelectionDoesNotAssignAnIdentity()
+        {
+            var owner = Create("Selection owner").AddComponent<HoObjectBufferGroup>();
+            var outside = Create("Outside").AddComponent<MeshRenderer>();
+            owner.stableSurfaceIdentities = true;
+            owner.selections.Add(new HoObjectBufferSelectionEntry { name = "Shared", sharedName = "Outside", localId = "outside", renderers = new Object[] { outside } });
+            owner.Apply();
+            Assert.That(Identity(outside), Is.Zero);
+
+            var registration = outside.gameObject.AddComponent<HoObjectBufferGroup>();
+            registration.stableSurfaceIdentities = true;
+            registration.Apply();
+            uint registered = Identity(outside);
+            Assert.That(registered, Is.Not.Zero);
+            Assert.That(Member(outside, "Outside"), Is.True);
+            owner.selections.Clear();
+            owner.Apply();
+            Assert.That(Identity(outside), Is.EqualTo(registered));
+        }
+
+        [Test]
+        public void NamedReceiverRequiresAnExplicitSelectionWithoutInspectorInteraction()
+        {
+            var root = Create("Named receiver");
+            var group = root.AddComponent<HoObjectBufferGroup>();
+            group.stableSurfaceIdentities = true;
+            var a = Create("Included").AddComponent<MeshRenderer>(); a.transform.SetParent(root.transform);
+            var b = Create("Other").AddComponent<MeshRenderer>(); b.transform.SetParent(root.transform);
+            group.selections.Add(new HoObjectBufferSelectionEntry { name = "Receiver", localId = "receiver", renderers = new Object[] { a } });
+            var shadow = root.AddComponent<HoCharacterShadow>();
+            shadow.objectGroup = group;
+            group.Apply();
+            var receivers = new List<Renderer>();
+            shadow.GetReceiverRenderers(receivers);
+            Assert.That(receivers, Is.Empty);
+            shadow.receiverSelectionIds.Add("receiver");
+            shadow.GetReceiverRenderers(receivers);
+            Assert.That(receivers, Is.EqualTo(new[] { a }));
         }
 
         [Test]
