@@ -6,13 +6,14 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
-    public enum HoCharacterRimRegionKind { WholeGroup, Part, SelectionGroup }
+    public enum HoCharacterRimRegionKind { WholeGroup, Part, SelectionGroup, LocalSelection }
 
     [Serializable]
     public struct HoCharacterRimRegion
     {
         public HoCharacterRimRegionKind kind;
         public string name;
+        [HideInInspector] public string localId;
     }
 
     /// <summary>A dedicated artistic source. No Unity Light is created or required.</summary>
@@ -26,8 +27,9 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Min(0), InspectorName("强度"), Tooltip("独立调节这盏边光的亮度，可用于动画调光。")] public float intensity = 1;
         [Range(0, 1), InspectorName("宽度"), Tooltip("按法线夹角控制亮边向表面内部扩展的程度。")] public float width = .3f;
         [Range(0, 1), InspectorName("边缘柔化"), Tooltip("控制亮边边界的过渡范围。")] public float softness = .5f;
-        [InspectorName("接收区域"), Tooltip("限定哪些表面接收；投射集合始终取所属 OB 整组。")] public HoCharacterRimRegion receiverRegion;
-        [InspectorName("投射阴影"), Tooltip("使用所属角色完整几何生成这盏边光的局部阴影。")] public bool castShadows = true;
+        [InspectorName("接收区域")] public HoCharacterRimRegion receiverRegion;
+        [HideInInspector] public string casterSelectionId;
+        [InspectorName("投射阴影")] public bool castShadows = true;
         [Range(0, 1), InspectorName("阴影强度"), Tooltip("0 保留无遮挡边光并停止该源投影；1 完全接收该源阴影。")] public float shadowStrength = 1;
 
         public HoObjectBufferGroup OwnerGroup => GetComponentInParent<HoObjectBufferGroup>(true);
@@ -62,6 +64,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             }
             else if (receiverRegion.kind == HoCharacterRimRegionKind.SelectionGroup)
                 query = HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup, receiverRegion.name, 0, HoACMaskDomain.Objects);
+            else if (receiverRegion.kind == HoCharacterRimRegionKind.LocalSelection)
+                query = HoACQueryDescriptor.ResolveLocalSelection(owner, receiverRegion.localId, HoACMaskDomain.Objects);
             else { Status = "接收区域类型无效。"; return false; }
             if (!query.IsValid) { Status = query.Error; return false; }
             Vector3 direction = Direction;

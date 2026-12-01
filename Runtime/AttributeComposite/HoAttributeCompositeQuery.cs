@@ -5,13 +5,13 @@ namespace lilToon.URP.Extensions.AttributeComposite
     public enum HoACQueryKind
     {
         [InspectorName("物体总覆盖率")] TotalCoverage = 0,
-        [InspectorName("具名语义")] Semantic = 1,
-        [InspectorName("角色组")] Group = 2,
+        [InspectorName("效果语义（兼容）")] Semantic = 1,
+        [InspectorName("区域遮罩范围")] Group = 2,
         [InspectorName("完整身份")] Identity = 3,
         [InspectorName("场景几何")] Geometry = 4,
         [InspectorName("描边视觉壳")] Outline = 5,
         [InspectorName("全屏")] Screen = 6,
-        [InspectorName("选择组")] SelectionGroup = 7
+        [InspectorName("具名选区")] SelectionGroup = 7
     }
 
     public enum HoACMaskDomain
@@ -53,6 +53,12 @@ namespace lilToon.URP.Extensions.AttributeComposite
         private HoACQueryDescriptor(HoACQueryKind kind, int value, HoACMaskDomain domain, int semanticId, string error)
         {
             Kind = kind; Value = value; Domain = domain; SemanticId = semanticId; Error = error;
+        }
+
+        internal static HoACQueryDescriptor ResolveLocalSelection(ObjectBuffer.HoObjectBufferGroup mask, string localId, HoACMaskDomain domain)
+        {
+            int id = (int)ObjectBuffer.HoObjectBufferRegistry.GetSelectionId(mask, localId);
+            return new HoACQueryDescriptor(HoACQueryKind.SelectionGroup, id, domain, 1, id == 0 ? "未指定有效的选区。" : null);
         }
 
         public static HoACQueryDescriptor Resolve(HoACQueryKind kind, string semanticName, int id, HoACMaskDomain domain)

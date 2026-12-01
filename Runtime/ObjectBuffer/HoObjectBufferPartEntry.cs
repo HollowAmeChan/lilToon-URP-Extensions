@@ -51,8 +51,13 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     public sealed class HoObjectBufferSelectionEntry
     {
         [InspectorName("名字")]
-        [Tooltip("全局唯一。AC 与后处理按这个名字查询对象集合（例如“左袖口”）。同名声明合并成员。")]
+        [Tooltip("选区显示名称。所属区域遮罩内的效果通过稳定引用选择该项。")]
         public string name = "Selection";
+
+        [HideInInspector]
+        public string localId;
+        [Tooltip("供场景级后处理查询的名称。留空仅在当前区域遮罩内使用。")]
+        public string sharedName;
 
         /// <summary>
         /// **保留位掩码，面板上没有输入**：选区的语义由它的**名字**承担（名字还能横跨部件），

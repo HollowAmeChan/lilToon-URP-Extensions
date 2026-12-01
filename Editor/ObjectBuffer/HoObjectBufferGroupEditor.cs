@@ -71,6 +71,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
         private SerializedProperty assignmentModeProperty;
         private SerializedProperty partsProperty;
         private SerializedProperty selectionsProperty;
+        private SerializedProperty stableSurfaceIdentities;
         private string validationMessage;
 
         private ListMode listMode = ListMode.Parts;
@@ -85,6 +86,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             assignmentModeProperty = serializedObject.FindProperty("assignmentMode");
             partsProperty = serializedObject.FindProperty("parts");
             selectionsProperty = serializedObject.FindProperty("selections");
+            stableSurfaceIdentities = serializedObject.FindProperty("stableSurfaceIdentities");
         }
 
         public override void OnInspectorGUI()
@@ -92,6 +94,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             EnsureStyles();
             serializedObject.Update();
             validationMessage = null;
+            if (stableSurfaceIdentities.boolValue) listMode = ListMode.Selections;
 
             // 让左列显示的 ID 是最新表（只在标脏后才真正重建）。
             HoObjectBufferRegistry.EnsureBuilt();
@@ -143,7 +146,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 
                 int partCount = partsProperty != null ? partsProperty.arraySize : 0;
                 int selectionCount = selectionsProperty != null ? selectionsProperty.arraySize : 0;
-                if (DrawSwitchButton(
+                if (!stableSurfaceIdentities.boolValue && DrawSwitchButton(
                     partsRect,
                     new GUIContent("部件", $"部件（{partCount}）：像素里的 16 bit 身份（组 8 + 槽位 8）。列表顺序 = 槽位，可拖动排序。"),
                     listMode == ListMode.Parts))
@@ -153,7 +156,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 
                 if (DrawSwitchButton(
                     selectionsRect,
-                    new GUIContent("选区", $"具名选区（{selectionCount}）：跨部件的命名集合，独立的 8 bit ID 空间，不与身份 ID 混用。"),
+                    new GUIContent("选区", $"具名选区（{selectionCount}）。对象可同时属于多个选区。"),
                     listMode == ListMode.Selections))
                 {
                     SwitchMode(ListMode.Selections);
@@ -252,7 +255,9 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             SerializedProperty nameProperty = entry.FindPropertyRelative("name");
             SerializedProperty colorProperty = entry.FindPropertyRelative("displayColor");
             string selectionName = nameProperty != null ? nameProperty.stringValue : string.Empty;
-            uint selectionId = HoObjectBufferRegistry.GetSelectionId(selectionName);
+            string localId = entry.FindPropertyRelative("localId").stringValue;
+            uint selectionId = string.IsNullOrEmpty(localId) ? HoObjectBufferRegistry.GetSelectionId(selectionName)
+                : HoObjectBufferRegistry.GetSelectionId((HoObjectBufferGroup)target, localId);
             string title = string.IsNullOrEmpty(selectionName) ? "（空名字）" : selectionName;
 
             Rect paint = DrawRowVisual(
@@ -261,7 +266,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 colorProperty != null ? colorProperty.colorValue : Color.gray,
                 title,
                 selectionId > 0 ? selectionId.ToString() : "—",
-                $"{title}\n选择组 ID {(selectionId > 0 ? selectionId.ToString() : "未注册")}\n可重叠的对象集合；AC 按名字查询",
+                $"{title}\n选区 ID {(selectionId > 0 ? selectionId.ToString() : "未注册")}",
                 index == selectedSelection);
 
             HandleRowInput(paint, selectionsProperty, index, ref selectedSelection);
@@ -423,6 +428,8 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             else
             {
                 var defaults = new HoObjectBufferSelectionEntry();
+                entry.FindPropertyRelative("localId").stringValue = stableSurfaceIdentities.boolValue ? System.Guid.NewGuid().ToString("N") : string.Empty;
+                entry.FindPropertyRelative("sharedName").stringValue = string.Empty;
                 entry.FindPropertyRelative("tags").intValue = (int)defaults.tags;
                 entry.FindPropertyRelative("displayColor").colorValue = CreateUnusedDisplayColor(selectionsProperty, index);
                 entry.FindPropertyRelative("includeChildren").boolValue = defaults.includeChildren;
@@ -584,7 +591,9 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             SerializedProperty colorProperty = entry.FindPropertyRelative("displayColor");
             SerializedProperty renderersProperty = entry.FindPropertyRelative("renderers");
             string selectionName = nameProperty != null ? nameProperty.stringValue : string.Empty;
-            uint selectionId = HoObjectBufferRegistry.GetSelectionId(selectionName);
+            string localId = entry.FindPropertyRelative("localId").stringValue;
+            uint selectionId = string.IsNullOrEmpty(localId) ? HoObjectBufferRegistry.GetSelectionId(selectionName)
+                : HoObjectBufferRegistry.GetSelectionId((HoObjectBufferGroup)target, localId);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -592,14 +601,15 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                     colorProperty != null ? colorProperty.colorValue : Color.gray,
                     string.IsNullOrEmpty(selectionName) ? "（空名字）" : selectionName,
                     selectionId > 0 ? selectionId.ToString() : "—",
-                    "选择组是可重叠的对象集合。拖入 GameObject / Renderer，可跨部件和身份组。");
+                    "一个对象可以同时属于多个选区。拖入 GameObject 或 Renderer。");
                 HandleDrop(headerRect, renderersProperty);
 
-                DrawProperty(nameProperty, new GUIContent("名字", "AC 与后处理按名字查询。同名声明合并成员。"));
+                DrawProperty(nameProperty, new GUIContent("选区名称"));
+                if (!string.IsNullOrEmpty(localId))
+                    DrawProperty(entry.FindPropertyRelative("sharedName"), new GUIContent("全局引用名称", "留空仅在此区域遮罩内使用。场景级效果可以选择已发布的名称。"));
                 DrawProperty(colorProperty, new GUIContent("显示色", "debug 与 AOV manifest 用的颜色。"));
                 DrawProperty(entry.FindPropertyRelative("includeChildren"), new GUIContent("展开子级"));
-                DrawRendererList(renderersProperty, "选择组成员");
-                EditorGUILayout.HelpBox("AC 调试选择「彩色总览」或「单项遮罩」，分类选「选择组」，再点击本组名称。后处理的遮罩来源也可选择「选择组」。当前支持整个 Renderer。", MessageType.None);
+                DrawRendererList(renderersProperty, "选区成员");
             }
 
             EditorGUILayout.Space(SectionSpacing);
@@ -654,14 +664,17 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             // 而不是右列里跟条目字段混在一起——右列画的是"当前选中的这一项"。
             float previousLabelWidth = EditorGUIUtility.labelWidth;
             EditorGUIUtility.labelWidth = DetailLabelWidth;
-            DrawProperty(assignmentModeProperty, new GUIContent("赋值方式", "一个物体被多个部件条目命中时归谁（作用于整份列表，不是选中的那一项）。\n覆盖（默认）：条目顺序即优先级，排在下面的条目接管上面条目里的同一个物体——顶上一条「全体」（全角色），下面人体 / 脸 / 前发各自勾自己的位；同组内不再报冲突。\n指定：重叠算配置错误，底下逐条列出来，同组内取条目顺序在前的那个（想审计「谁接管了谁」时切回来）。\n两种模式都不继承标签：条目的标签就是它拿到的那些物体的全部标签，想让被接管的物体同时保住上面那条的位，就在下面那条里一起勾。"));
+            if (!stableSurfaceIdentities.boolValue)
+                DrawProperty(assignmentModeProperty, new GUIContent("旧部件分配", "用于读取旧工程。后项覆盖与前项优先只作用于旧部件。"));
+            else if (partsProperty.arraySize == 0)
+                EditorGUILayout.PropertyField(serializedObject.FindProperty("surfaceScope"), new GUIContent("表面范围", "留空使用本物体及子级。设置额外根节点时使用指定范围。"), true);
             EditorGUIUtility.labelWidth = previousLabelWidth;
 
             using (new EditorGUILayout.HorizontalScope())
             {
                 int partRows = Mathf.Max(0, HoObjectBufferRegistry.PartRowCount - 1);
                 EditorGUILayout.LabelField(
-                    $"已注册 部件 {partRows} / {HoObjectBufferPaletteLimits.MaxPartRows}，选择 {HoObjectBufferRegistry.SelectionCount} / {HoObjectBufferPaletteLimits.MaxSelections - 1}",
+                    $"表面记录 {partRows} / {HoObjectBufferPaletteLimits.MaxPartRows}，选区 {HoObjectBufferRegistry.SelectionCount}",
                     EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(RefreshLabel, GUILayout.Width(150.0f)))
@@ -675,7 +688,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 EditorGUILayout.HelpBox(validationMessage, MessageType.Warning);
             }
 
-            DrawConflicts();
+            if (!stableSurfaceIdentities.boolValue) DrawConflicts();
         }
 
         /// <summary>

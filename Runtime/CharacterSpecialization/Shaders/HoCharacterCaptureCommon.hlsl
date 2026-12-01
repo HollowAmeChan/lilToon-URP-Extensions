@@ -4,6 +4,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/ShaderLibrary/Shadow/Receiver/HoRendererIdentity.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
 
 // Material capture passes should keep their own cutout/dissolve rules and use
 // Tags { "LightMode" = "HoCharacterCapture" }. Material alpha is intentionally
@@ -29,7 +30,7 @@ float LilHoCharacterCaptureByteToNormalized(float value)
 // OB 不在 renderer 里时表是空的：标签恒 0 ⇒ 整支不画（这是正确行为，不是退化）。
 uint LilHoCharacterCaptureTags()
 {
-    return HoObjectBufferLoadPart(HoRendererIdentity()).tags;
+    return HoCharacterRegionMask(HoRendererIdentity());
 }
 
 float LilHoCharacterCaptureHasTag(uint tags, uint tagBit)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using lilToon.URP.Extensions.CharacterShadow;
+using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
@@ -66,8 +67,14 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty(objectGroup, "接收组");
-                DrawReceiverParts();
+                DrawProperty(objectGroup, "区域遮罩");
+                var mask = objectGroup.objectReferenceValue as HoObjectBufferGroup;
+                if (mask != null && mask.stableSurfaceIdentities)
+                {
+                    serializedObject.FindProperty("useNamedSelections").boolValue = true;
+                    HoRegionMaskEditorFields.ChooseMany(serializedObject.FindProperty("receiverSelectionIds"), mask, "接收范围");
+                }
+                else DrawReceiverParts();
                 DrawProperty(boundsAnchor, "包围盒锚点");
                 DrawProperty(center, "中心");
                 DrawProperty(size, "尺寸");

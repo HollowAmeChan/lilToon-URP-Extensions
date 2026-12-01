@@ -91,29 +91,41 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 int index = frame.slices.Count;
                 System.Array.Clear(frame.partMasks, index * 64, 64);
                 bool hasReceiver = false;
-                IReadOnlyList<string> partNames = group.GetPartNames();
-                for (int partIndex = 0; partIndex < partNames.Count; partIndex++)
+                if (!subject.useNamedSelections)
                 {
-                    string name = partNames[partIndex];
-                    if (!subject.receiveWholeGroup && !subject.receiverParts.Contains(name)) continue;
-                    uint identity = HoObjectBufferRegistry.GetPartId(group.groupId, name);
-                    if (identity == 0) continue;
-                    int slot = (int)(identity & 255);
-                    frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
-                    hasReceiver = true;
+                    IReadOnlyList<string> partNames = group.GetPartNames();
+                    for (int partIndex = 0; partIndex < partNames.Count; partIndex++)
+                    {
+                        string name = partNames[partIndex];
+                        if (!subject.receiveWholeGroup && !subject.receiverParts.Contains(name)) continue;
+                        uint identity = HoObjectBufferRegistry.GetPartId(group.groupId, name);
+                        if (identity == 0) continue;
+                        int slot = (int)(identity & 255);
+                        frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
+                        hasReceiver = true;
+                    }
                 }
-                if (!hasReceiver) { subject.status = "没有匹配的 OB 接收部件"; continue; }
-
                 // Selection membership can give a renderer a different packed slot.
                 // Its canonical part still controls whether it receives character shadows.
                 foreach (HoObjectPartData row in HoObjectBufferRegistry.GetGroupPartRows(group.groupId))
                 {
-                    if (row.reserved == 0) continue;
                     int slot = (int)(row.partId & 255);
-                    int canonicalSlot = (int)(row.reserved & 255);
-                    frame.partMasks[index * 64 + slot / 4][slot % 4] =
-                        frame.partMasks[index * 64 + canonicalSlot / 4][canonicalSlot % 4];
+                    if (subject.useNamedSelections)
+                    {
+                        bool matches = group.MatchesSelection(row.partId, subject.receiverSelectionIds);
+                        if (matches)
+                        {
+                            frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
+                            hasReceiver = true;
+                        }
+                    }
+                    else if (row.reserved != 0)
+                    {
+                        int canonicalSlot = (int)(row.reserved & 255);
+                        frame.partMasks[index * 64 + slot / 4][slot % 4] = frame.partMasks[index * 64 + canonicalSlot / 4][canonicalSlot % 4];
+                    }
                 }
+                if (!hasReceiver) { subject.status = "没有匹配的接收区域"; continue; }
 
                 if (!collectedCasterBounds)
                 {

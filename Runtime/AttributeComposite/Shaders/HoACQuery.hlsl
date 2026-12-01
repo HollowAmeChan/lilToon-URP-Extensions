@@ -11,6 +11,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "HoACRawIdentity.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
 
 // 身份池（引用 OB；AC 的 pass 把它们绑成全局，消费者从 AC 资源集取句柄并声明读依赖）。
 TEXTURE2D_X(_HoObjectBufferId0Texture);
@@ -39,9 +40,35 @@ float _HoACActive;
 float _HoACInputsPublished;
 float4 _HoACInputFlags; // identity, selection, geometry, outline
 float4 _HoACGeometryFlags; // geometry coverage RT, outline coverage RT
-// Named object selections: eight membership words per OB palette row (255 overlapping groups).
+// Named selections: an offset/count per OB palette row followed by sorted selection IDs.
 StructuredBuffer<uint> _HoOBSelectionMembership;
 float _HoOBSelectionMembershipCount;
+
+uint2 HoAC_SelectionRange(uint identity)
+{
+    if (identity == 0u || _HoOBSelectionMembershipCount < 1.0) return 0u;
+    HoObjectGroupData group = _HoObjectBufferGroups[HoObjectBufferGroupId(identity)];
+    uint slot = HoObjectBufferSlotId(identity);
+    uint row = group.rowBase + slot;
+    if (slot >= group.slotCount || row >= (uint)_HoOBSelectionMembershipCount) return 0u;
+    return uint2(_HoOBSelectionMembership[row * 2u], _HoOBSelectionMembership[row * 2u + 1u]);
+}
+
+bool HoAC_IdentityInSelection(uint identity, uint selectionId)
+{
+    if (selectionId == 0u || selectionId > (uint)_HoObjectBufferSelectionCount) return false;
+    uint2 range = HoAC_SelectionRange(identity);
+    uint first = range.x, last = first + range.y;
+    [loop] while (first < last)
+    {
+        uint middle = first + ((last - first) >> 1u);
+        uint candidate = _HoOBSelectionMembership[middle];
+        if (candidate == selectionId) return true;
+        if (candidate < selectionId) first = middle + 1u;
+        else last = middle;
+    }
+    return false;
+}
 TEXTURE2D_X(_HoACGeometryCoverageTexture);
 TEXTURE2D_X(_HoACGeometryNormalDepthTexture);
 TEXTURE2D_X(_HoACOutlineCoverageTexture);
@@ -179,7 +206,7 @@ float HoAC_Predicate(float2 uv, uint objectTagBit, bool raw = false)
             continue;
         }
 
-        uint tags = HoObjectBufferLoadPart(partId).tags;
+        uint tags = HoCharacterRegionMask(partId);
         total += ((tags & bit) != 0u) ? layerCoverage : 0.0;
     }
 
@@ -369,21 +396,13 @@ float HoAC_SelectionGroup(float2 uv, uint selectionId)
     if (selectionId == 0u || selectionId > (uint)_HoObjectBufferSelectionCount || _HoOBSelectionMembershipCount < 1.0) return 0.0;
     float4 id0, id1, coverage;
     HoAC_LoadIdentityPool(uv, id0, id1, coverage);
-    uint bit = selectionId - 1u;
     float total = 0.0;
     [unroll] for (uint layer = 0u; layer < 4u; layer++)
     {
         uint identity;
         float weight;
         HoAC_IdentityLayer(id0, id1, coverage, layer, identity, weight);
-        if (identity == 0u || weight <= 0.0) continue;
-        uint groupId = HoObjectBufferGroupId(identity);
-        uint slot = HoObjectBufferSlotId(identity);
-        HoObjectGroupData group = _HoObjectBufferGroups[groupId];
-        uint row = group.rowBase + slot;
-        if (slot >= group.slotCount || row >= (uint)_HoOBSelectionMembershipCount) continue;
-        uint word = _HoOBSelectionMembership[row * 8u + (bit >> 5u)];
-        total += (word & (1u << (bit & 31u))) != 0u ? weight : 0.0;
+        if (weight > 0.0 && HoAC_IdentityInSelection(identity, selectionId)) total += weight;
     }
     return saturate(total);
 }

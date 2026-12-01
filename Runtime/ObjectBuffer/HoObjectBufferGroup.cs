@@ -18,7 +18,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/Ho-ObjectBuffer Group")]
+    [AddComponentMenu("Rendering/Ho Region Mask")]
     [MovedFrom(true, "lilToon.URP.Extensions.CharacterBuffer", null, "HoCharacterBufferGroup")]
     public sealed class HoObjectBufferGroup : MonoBehaviour
     {
@@ -56,6 +56,20 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         [InspectorName("选择")]
         [Tooltip("具名的对象集合。可跨身份组、重叠；同名声明合并成员，AC 按名字查询。")]
         public List<HoObjectBufferSelectionEntry> selections = new List<HoObjectBufferSelectionEntry>();
+
+        [HideInInspector]
+        public bool stableSurfaceIdentities;
+        [HideInInspector]
+        public UnityEngine.Object[] surfaceScope;
+        [HideInInspector]
+        public bool useExplicitSurfaceScope;
+        [HideInInspector]
+        public bool includeSurfaceChildren = true;
+
+        private const string SurfaceRangeKey = "$surface-range";
+        private HoObjectBufferPartEntry automaticSurfaces;
+
+        private void Reset() { stableSurfaceIdentities = true; }
 
         private readonly Dictionary<Renderer, int> localSlotByRenderer = new Dictionary<Renderer, int>();
         private readonly List<string> partNameCache = new List<string>();
@@ -117,6 +131,11 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         public IReadOnlyList<string> GetPartNames()
         {
             partNameCache.Clear();
+            if (stableSurfaceIdentities && parts.Count == 0)
+            {
+                partNameCache.Add(SurfaceRangeKey);
+                return partNameCache;
+            }
             for (int i = 0; i < parts.Count; i++)
             {
                 HoObjectBufferPartEntry part = parts[i];
@@ -169,6 +188,19 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                         || slot >= names.Count || !partFilter.Contains(names[slot]))) continue;
                 destination.Add(renderer);
             }
+        }
+
+        public void GetSelectionRenderers(IReadOnlyList<string> localIds, List<Renderer> destination)
+        {
+            GetAssignedRenderers(destination);
+            destination.RemoveAll(renderer => !MatchesSelection(HoGeometryRendererBinding.GetManagedValue(renderer) & 0xffffu, localIds));
+        }
+
+        internal bool MatchesSelection(uint identity, IReadOnlyList<string> localIds)
+        {
+            foreach (string id in localIds)
+                if (HoObjectBufferRegistry.IsSelectionMember(identity, HoObjectBufferRegistry.GetSelectionId(this, id))) return true;
+            return false;
         }
 
         /// <summary>把第 <paramref name="slot"/> 个部件条目编成 palette 行（partId 由注册表填）。</summary>
@@ -269,6 +301,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         /// </summary>
         internal void ClearIdentity()
         {
+            foreach (Renderer renderer in lastWrittenRenderers)
+                if (!IsOwnedByOtherGroup(renderer)) TrySetRendererUserValue(renderer, 0u);
             if (parts != null)
             {
                 for (int i = 0; i < parts.Count; i++)
@@ -471,6 +505,14 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         private HoObjectBufferPartEntry FindPart(string partName)
         {
+            if (stableSurfaceIdentities && parts.Count == 0 && partName == SurfaceRangeKey)
+            {
+                automaticSurfaces ??= new HoObjectBufferPartEntry { name = SurfaceRangeKey };
+                automaticSurfaces.includeChildren = includeSurfaceChildren;
+                automaticSurfaces.renderers = useExplicitSurfaceScope ? surfaceScope :
+                    surfaceScope is { Length: > 0 } ? surfaceScope : new UnityEngine.Object[] { gameObject };
+                return automaticSurfaces;
+            }
             if (parts == null)
             {
                 return null;

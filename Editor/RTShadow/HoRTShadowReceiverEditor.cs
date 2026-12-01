@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.RTShadow;
 using UnityEditor;
@@ -11,14 +12,22 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("objectGroup"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("objectGroup"), new GUIContent("区域遮罩"));
             var allLights=serializedObject.FindProperty("receiveAllLights");EditorGUILayout.PropertyField(allLights);
             if(!allLights.boolValue)EditorGUILayout.PropertyField(serializedObject.FindProperty("lights"),true);
-            var whole=serializedObject.FindProperty("receiveWholeGroup");EditorGUILayout.PropertyField(whole);
             var group=serializedObject.FindProperty("objectGroup").objectReferenceValue as HoObjectBufferGroup;
-            if(group==null)EditorGUILayout.HelpBox("先指定 OB 接收组，物体在该组的「部件 → 渲染器」里配置。RT 接收无需 shadow-map 包围盒。",MessageType.Info);
-            else if(!whole.boolValue)
+            var whole=serializedObject.FindProperty("receiveWholeGroup");
+            if (group != null && group.stableSurfaceIdentities)
             {
+                serializedObject.FindProperty("useNamedSelections").boolValue = true;
+                HoRegionMaskEditorFields.ChooseMany(serializedObject.FindProperty("receiverSelectionIds"), group, "接收范围");
+            }
+            else if(group==null)EditorGUILayout.HelpBox("指定区域遮罩后选择接收范围。",MessageType.Info);
+            else
+            {
+                EditorGUILayout.PropertyField(whole);
+                if (!whole.boolValue)
+                {
                 var selected=serializedObject.FindProperty("receiverParts");var names=new List<string>();
                 foreach(var part in group.parts)if(part!=null&&!string.IsNullOrEmpty(part.name)&&!names.Contains(part.name))names.Add(part.name);
                 foreach(var name in names)
@@ -29,6 +38,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                     if(!next&&found>=0)selected.DeleteArrayElementAtIndex(found);
                 }
                 if(names.Count==0)EditorGUILayout.HelpBox("OB 组还没有具名部件。",MessageType.Warning);
+                }
             }
             serializedObject.ApplyModifiedProperties();
         }

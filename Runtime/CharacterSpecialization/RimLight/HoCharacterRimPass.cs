@@ -201,7 +201,13 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 }
                 if (shadow)
                 {
-                    if (!memberCache.TryGetValue(source.group, out var members))
+                    List<Renderer> members;
+                    if (!string.IsNullOrEmpty(source.component.casterSelectionId))
+                    {
+                        members = new List<Renderer>();
+                        source.group.GetSelectionRenderers(new[] { source.component.casterSelectionId }, members);
+                    }
+                    else if (!memberCache.TryGetValue(source.group, out members))
                     { members = new List<Renderer>(); source.group.GetAssignedRenderers(members); memberCache.Add(source.group, members); }
                     if (!BuildSlice(source, members, slices.Count, side, tileSize, configuration, out Slice slice, out string reason))
                     { source.component.Status = reason; LastRejectedCount++; continue; }

@@ -8,7 +8,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     /// 部件表与选择表的**唯一真值**：
     /// <list type="bullet">
     /// <item>把各 <see cref="HoObjectBufferGroup"/> 的条目编成两级 palette（组行 + 部件行）；</item>
-    /// <item>分配 16 bit 部件 ID（角色 8 + 槽位 8）与 8 bit 选择 ID；</item>
+    /// <item>分配 16 bit 表面 ID（范围 8 + 槽位 8）与独立选区 ID；</item>
     /// <item>上传 <see cref="GraphicsBuffer"/> 并发布全局。</item>
     /// </list>
     /// 规则（OB 架构 §5.3 / §5.11）：像素里只有索引、属性永远在表里；两级是为了让稀疏的
@@ -26,8 +26,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private static readonly Dictionary<uint, int> PartRowByPartId = new Dictionary<uint, int>();
         private static readonly Dictionary<string, uint> PartIdByKey = new Dictionary<string, uint>(StringComparer.Ordinal);
         private static readonly Dictionary<string, uint> SelectionIdByName = new Dictionary<string, uint>(StringComparer.Ordinal);
+        private static readonly Dictionary<(int, string), uint> LocalSelectionIds = new Dictionary<(int, string), uint>();
         private static readonly List<string> PartNames = new List<string>();
         private static readonly List<string> SelectionNames = new List<string>();
+        private static readonly List<string> GlobalSelectionNames = new List<string>();
 
         private static HoObjectPartData[] partRows = Array.Empty<HoObjectPartData>();
         private static HoObjectGroupData[] groupRows = Array.Empty<HoObjectGroupData>();
@@ -40,6 +42,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private static bool dirty = true;
         private static int version;
         private static bool warnedMissingGraphicsBufferSupport;
+        internal static event Action Rebuilt;
 
         /// <summary>每帧由 feature 读取：表内容变了才需要重传。</summary>
         public static int Version => version;
@@ -102,13 +105,20 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             return PartRowByPartId.TryGetValue(partId, out int row) ? row : HoObjectBufferPaletteLimits.UnknownRow;
         }
 
-        /// <summary>取选择名对应的 8 bit 选择 ID；未注册返回 0（= 无选择）。</summary>
+        /// <summary>取场景级引用名称对应的选区 ID。未登记返回 0。</summary>
         public static uint GetSelectionId(string selectionName)
         {
             EnsureBuilt();
             return SelectionIdByName.TryGetValue(selectionName ?? string.Empty, out uint id)
                 ? id
                 : HoObjectBufferPaletteLimits.UnknownSelectionId;
+        }
+
+        public static uint GetSelectionId(HoObjectBufferGroup owner, string localId)
+        {
+            EnsureBuilt();
+            return owner != null && IsGroupValid(owner) && !string.IsNullOrEmpty(localId) &&
+                LocalSelectionIds.TryGetValue((owner.groupId, localId), out uint id) ? id : 0u;
         }
 
         /// <summary>部件行的只读视图（debug / AOV manifest / 编辑器用）。</summary>
@@ -188,6 +198,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             BuildSelectionMembership();
             Upload();
             version++;
+            Rebuilt?.Invoke();
         }
 
         private static void Build()
@@ -196,7 +207,9 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             PartIdByKey.Clear();
             PartNames.Clear();
             SelectionIdByName.Clear();
+            LocalSelectionIds.Clear();
             SelectionNames.Clear();
+            GlobalSelectionNames.Clear();
             InvalidGroups.Clear();
 
             // 组行固定 256 行，按 groupId 直接索引；行 0 保留给 unknown。
@@ -287,6 +300,19 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             }
 
             int selectionCount = 0;
+            uint RegisterSelection(HoObjectBufferSelectionEntry entry, string displayName)
+            {
+                uint id = (uint)++selectionCount;
+                SelectionNames.Add(displayName);
+                selections.Add(new HoObjectSelectionData
+                {
+                    selectionId = id,
+                    nameHash = HoObjectBufferHash.Compute(displayName),
+                    tags = (uint)entry.tags,
+                    displayColor = entry.displayColor
+                });
+                return id;
+            }
             for (int groupIndex = 0; groupIndex < orderedGroups.Count; groupIndex++)
             {
                 HoObjectBufferGroup group = orderedGroups[groupIndex];
@@ -344,28 +370,19 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
                 groups[groupId] = groupData;
 
-                IReadOnlyList<string> groupSelections = group.GetSelectionNames();
-                for (int i = 0; i < groupSelections.Count; i++)
+                foreach (var entry in group.selections)
                 {
-                    string selectionName = groupSelections[i];
-                    if (string.IsNullOrEmpty(selectionName) || SelectionIdByName.ContainsKey(selectionName))
+                    if (entry == null || string.IsNullOrEmpty(entry.name)) continue;
+                    var localKey = (groupId, entry.localId);
+                    bool isLocal = !string.IsNullOrEmpty(entry.localId);
+                    if (isLocal && !LocalSelectionIds.ContainsKey(localKey))
+                        LocalSelectionIds.Add(localKey, RegisterSelection(entry, $"{group.name} / {entry.name}"));
+                    string sharedName = isLocal ? entry.sharedName : entry.name;
+                    if (!string.IsNullOrEmpty(sharedName) && !SelectionIdByName.ContainsKey(sharedName))
                     {
-                        continue;
+                        SelectionIdByName.Add(sharedName, RegisterSelection(entry, sharedName));
+                        GlobalSelectionNames.Add(sharedName);
                     }
-
-                    if (selectionCount + 1 >= HoObjectBufferPaletteLimits.MaxSelections)
-                    {
-                        Debug.LogWarning($"[Ho-ObjectBuffer] 选择表已满（{HoObjectBufferPaletteLimits.MaxSelections - 1} 个可用），'{selectionName}' 未注册。");
-                        break;
-                    }
-
-                    selectionCount++;
-                    SelectionIdByName[selectionName] = (uint)selectionCount;
-                    SelectionNames.Add(selectionName);
-
-                    HoObjectSelectionData selectionRow = group.BuildSelectionRow(i, selectionName);
-                    selectionRow.selectionId = (uint)selectionCount;
-                    selections.Add(selectionRow);
                 }
             }
 

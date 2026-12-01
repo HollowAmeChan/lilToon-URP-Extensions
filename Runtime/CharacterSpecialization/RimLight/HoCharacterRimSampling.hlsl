@@ -28,16 +28,7 @@ float HoRimReceivesIdentity(uint identity, float4 query)
     if (kind == 2u) return value > 0u && value < 256u && HoRendererIdentityGroup(identity) == value ? 1 : 0;
     HoObjectPartData part = HoObjectBufferLoadPart(identity);
     if (kind == 3u) return value >= 256u && value <= 65535u && (identity == value || part.reserved == value) ? 1 : 0;
-    if (kind == 7u)
-    {
-        if (value == 0u || value > (uint)_HoObjectBufferSelectionCount) return 0;
-        uint groupId = HoRendererIdentityGroup(identity), slot = HoRendererIdentitySlot(identity);
-        HoObjectGroupData group = _HoObjectBufferGroups[groupId];
-        uint row = group.rowBase + slot;
-        if (slot >= group.slotCount || row >= (uint)_HoOBSelectionMembershipCount) return 0;
-        uint bit = value - 1u;
-        return (_HoOBSelectionMembership[row * 8u + (bit >> 5u)] & (1u << (bit & 31u))) != 0u ? 1 : 0;
-    }
+    if (kind == 7u) return HoAC_IdentityInSelection(identity, value) ? 1 : 0;
     return 0;
 }
 

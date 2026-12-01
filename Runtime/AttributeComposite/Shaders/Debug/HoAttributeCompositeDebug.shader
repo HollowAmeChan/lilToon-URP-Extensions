@@ -23,6 +23,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
             #include "../HoACSemanticCompose.hlsl"
             #include "../HoACCorrelatedCompose.hlsl"
             #include "../HoACOutlineInheritance.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
 
             float _HoACDebugMode;
             float4 _HoACDebugQuery;
@@ -73,7 +74,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
                         HoAC_ComposeSemantic((uint)round(_HoACDebugLane.w), HoAC_Predicate(uv,(uint)_HoACDebugLane.z,true), surface, surfaceAvailable);
                     float4 outline = HoAC_ReadOutlineOwner(uv);
                     uint owner = HoAC_OutlineOriginalOwner(outline);
-                    uint tags = owner != 0u ? HoObjectBufferLoadPart(owner).tags : 0u;
+                    uint tags = owner != 0u ? HoCharacterRegionMask(owner) : 0u;
                     recomposed = HoAC_ApplyOutlineSemantic(recomposed,(uint)round(_HoACDebugLane.w),(uint)_HoACDebugLane.z,
                         outline,tags,surfaceAvailable || precision);
                     // Ignore one UNORM8 LSB before amplification: storage quantization is not a composition fault.
@@ -117,26 +118,15 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
             float3 MemberColor(uint identity, out bool member)
             {
                 member = false;
-                uint groupId = HoObjectBufferGroupId(identity), slot = HoObjectBufferSlotId(identity);
-                HoObjectGroupData group = _HoObjectBufferGroups[groupId];
-                uint row = group.rowBase + slot;
-                if (slot >= group.slotCount || row >= (uint)_HoOBSelectionMembershipCount) return 0;
+                uint2 range = HoAC_SelectionRange(identity);
                 float3 color = 0;
-                uint count = 0u;
-                [unroll] for (uint word = 0u; word < 8u; word++)
+                [loop] for (uint i = 0u; i < range.y; i++)
                 {
-                    uint bits = _HoOBSelectionMembership[row * 8u + word];
-                    [loop] while (bits != 0u)
-                    {
-                        uint bit = (uint)firstbitlow(bits);
-                        uint id = word * 32u + bit + 1u;
-                        if (id <= (uint)_HoObjectBufferSelectionCount)
-                        { color += _HoACDebugColors[id].rgb; count++; }
-                        bits &= bits - 1u;
-                    }
+                    uint id = _HoOBSelectionMembership[range.x + i];
+                    color += HoObjectBufferLoadSelection(id).displayColor.rgb;
                 }
-                member = count != 0u;
-                return color / max(1u, count);
+                member = range.y != 0u;
+                return color / max(1u, range.y);
             }
 
             half4 ColorOverview(float2 uv)

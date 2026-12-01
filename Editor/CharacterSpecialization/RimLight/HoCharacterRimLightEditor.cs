@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using lilToon.URP.Extensions.CharacterSpecialization;
+using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEditor;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
     {
         private static readonly GUIContent[] RegionNames =
         {
-            new GUIContent("所属整组"), new GUIContent("所属组部件"), new GUIContent("具名选择组")
+            new GUIContent("所属整组"), new GUIContent("所属组部件"), new GUIContent("全局选区"), new GUIContent("本地选区")
         };
 
         public override void OnInspectorGUI()
@@ -29,7 +30,9 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             int selected = EditorGUILayout.Popup(new GUIContent("接收区域", region.tooltip), kind.enumValueIndex, RegionNames);
             if (EditorGUI.EndChangeCheck()) { kind.enumValueIndex = selected; name.stringValue = string.Empty; }
             EditorGUI.showMixedValue = false;
-            if (!kind.hasMultipleDifferentValues && kind.enumValueIndex != 0)
+            if (!kind.hasMultipleDifferentValues && kind.enumValueIndex == (int)HoCharacterRimRegionKind.LocalSelection)
+                HoRegionMaskEditorFields.Choose(region.FindPropertyRelative("localId"), ((HoCharacterRimLight)target).OwnerGroup, "接收范围");
+            else if (!kind.hasMultipleDifferentValues && kind.enumValueIndex != 0)
             {
                 var names = new List<string>();
                 bool first = true;
@@ -40,7 +43,7 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                     if (group != null && kind.enumValueIndex == (int)HoCharacterRimRegionKind.Part) available.AddRange(group.GetPartNames());
                     else if (group != null && group.selections != null)
                         foreach (var selection in group.selections)
-                            if (selection != null && !string.IsNullOrEmpty(selection.name) && !available.Contains(selection.name)) available.Add(selection.name);
+                            if (selection != null && string.IsNullOrEmpty(selection.localId) && !string.IsNullOrEmpty(selection.name) && !available.Contains(selection.name)) available.Add(selection.name);
                     if (first) { names.AddRange(available); first = false; }
                     else names.RemoveAll(value => !available.Contains(value));
                 }
@@ -55,7 +58,10 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             var castShadows = serializedObject.FindProperty("castShadows");
             EditorGUILayout.PropertyField(castShadows);
             using (new EditorGUI.DisabledScope(!castShadows.hasMultipleDifferentValues && !castShadows.boolValue))
+            {
+                HoRegionMaskEditorFields.Choose(serializedObject.FindProperty("casterSelectionId"), ((HoCharacterRimLight)target).OwnerGroup, "投射范围");
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("shadowStrength"));
+            }
             serializedObject.ApplyModifiedProperties();
 
             if (targets.Length == 1)
@@ -64,14 +70,13 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 var owner = source.OwnerGroup;
                 using (new EditorGUI.DisabledScope(true))
                 {
-                    EditorGUILayout.ObjectField("自动所属 OB", owner, typeof(HoObjectBufferGroup), true);
-                    EditorGUILayout.IntField("当前组号", owner != null ? owner.groupId : 0);
+                    EditorGUILayout.ObjectField("所属区域遮罩", owner, typeof(HoObjectBufferGroup), true);
                     EditorGUILayout.Vector3Field(new GUIContent("指向光源（世界）", "表面朝向光源的方向，为 Transform 蓝色轴的反方向。"), source.Direction);
                 }
                 if (owner == null)
-                    EditorGUILayout.HelpBox("将空物体放到角色 HoObjectBufferGroup 的子层级，再用 ParentConstraint 跟随骨骼。", MessageType.Warning);
+                    EditorGUILayout.HelpBox("将边光放到区域遮罩的子层级。", MessageType.Warning);
                 else if (!owner.isActiveAndEnabled)
-                    EditorGUILayout.HelpBox("最近父级 OB 组已停用；启用该组后才能发布此边光。", MessageType.Warning);
+                    EditorGUILayout.HelpBox("所属区域遮罩已停用。", MessageType.Warning);
                 else EditorGUILayout.HelpBox(source.Status, MessageType.Info);
                 var unityLight = source.GetComponent<Light>();
                 if (unityLight != null && unityLight.enabled)

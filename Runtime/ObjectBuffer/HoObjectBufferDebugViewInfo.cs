@@ -5,12 +5,12 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     public static class HoObjectBufferDebugViewInfo
     {
         public static readonly HoDebugPerformanceInfo Performance = HoDebugPerformanceRegistry.Register(
-            "ObjectBuffer", "ObjBuffer", "Ho-ObjectBuffer Output", "Ho-ObjectBuffer MSAA Resolve", "Ho-ObjectBuffer Debug");
+            "Region Mask", "RegionMask", "Ho-ObjectBuffer Output", "Ho-ObjectBuffer MSAA Resolve", "Ho-ObjectBuffer Debug");
 
-        private const string FeatureName = "ObjectBuffer";
+        private const string FeatureName = "Region Mask";
         private const string ShaderName = "Hidden/lilToon/URP/ObjectBuffer/DebugView";
         private const string ShaderAssetPath = "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/Debug/HoObjectBufferDebug.shader";
-        private const string MissingFallback = "ObjectBuffer debug view is skipped when the feature-local debug shader is missing.";
+        private const string MissingFallback = "Region Mask 调试着色器不可用。";
 
         /// <summary>
         /// 每个通道都要有视图（OB 架构 §5.9①）：没有视图的成本与错误都只能在 Frame Debugger 里猜。

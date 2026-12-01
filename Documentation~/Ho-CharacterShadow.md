@@ -7,7 +7,7 @@
 ## 设置角色
 
 1. 在相机的 `Ho-Shadows` Feature 中启用角色局部阴影。确认场景主方向光和 URP 主光阴影已启用。[Ho Shadows 使用说明](Ho-Shadows.md)
-2. 在角色根部添加 `Rendering/Ho-CharacterShadow`，指定已有的 ObjectBuffer 组。接收范围默认为整组。使用指定部件时，至少选中一个实际接收部件。
+2. 添加 `Rendering/Ho-CharacterShadow`，指定区域遮罩，再添加一个或多个具名接收范围。需要整个对象时，可引用一个包含全部表面的选区。
 3. 使用「从接收对象计算包围盒」取得当前姿态的范围，再为动作调整 Anchor、Center 和 Size。较大的接收盒覆盖更多动作，也会减少每米的图集 texel 数。
 4. 需要逐镜头调整时，在 **Ho Shadows Volume → 主光与角色** 覆盖角色局部阴影、期望分辨率或固定 PCF 半径。
 

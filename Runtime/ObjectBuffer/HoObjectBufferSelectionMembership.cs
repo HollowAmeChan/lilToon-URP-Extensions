@@ -7,10 +7,9 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 {
     public static partial class HoObjectBufferRegistry
     {
-        // Membership is a palette property, not a second geometry pass or a material keyword.
-        // A shared part is partitioned only where its renderers have different memberships.
-        // The original named identity remains the public identity; aliases retain it in reserved.
-        const int MembershipWords = 8;
+        // Membership is a palette property. Stable surfaces get a slot whether or not they have any memberships.
+        // Legacy parts still retain their canonical ID in reserved during the consumer migration.
+        const int MembershipHeaderSize = 2;
         static readonly int MembershipId = Shader.PropertyToID("_HoOBSelectionMembership");
         static readonly int MembershipCountId = Shader.PropertyToID("_HoOBSelectionMembershipCount");
         static readonly Dictionary<Renderer, uint> SelectionBindings = new Dictionary<Renderer, uint>();
@@ -19,14 +18,14 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         sealed class Membership
         {
-            public readonly uint[] bits = new uint[MembershipWords];
+            public readonly List<uint> selections = new List<uint>();
             public int fallbackGroup;
         }
 
         public static IReadOnlyList<string> GetSelectionNames()
         {
             EnsureBuilt();
-            return SelectionNames.AsReadOnly();
+            return GlobalSelectionNames.AsReadOnly();
         }
 
         /// <summary>Resolve an internal membership identity to the named part identity.</summary>
@@ -41,8 +40,9 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         {
             EnsureBuilt();
             if (selectionId == 0 || selectionId > SelectionCount || !PartRowByPartId.TryGetValue(identity, out int row)) return false;
-            uint bit = selectionId - 1;
-            return (membershipWords[row * MembershipWords + (int)(bit >> 5)] & (1u << (int)(bit & 31))) != 0;
+            int header = row * MembershipHeaderSize;
+            return Array.BinarySearch(membershipWords, (int)membershipWords[header],
+                (int)membershipWords[header + 1], selectionId) >= 0;
         }
 
         static void ClearSelectionBindings()
@@ -56,14 +56,29 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         static void BuildSelectionMembership()
         {
             var members = new Dictionary<Renderer, Membership>();
+            var stableRenderers = new HashSet<Renderer>();
             var ordered = new List<HoObjectBufferGroup>(Groups);
             ordered.Sort(CompareGroups);
+            var assigned = new List<Renderer>();
             foreach (var group in ordered)
             {
                 if (!IsGroupValid(group) || group.selections == null) continue;
+                if (group.stableSurfaceIdentities)
+                {
+                    group.GetAssignedRenderers(assigned);
+                    foreach (var renderer in assigned)
+                    {
+                        stableRenderers.Add(renderer);
+                        if (!members.ContainsKey(renderer)) members.Add(renderer, new Membership { fallbackGroup = group.groupId });
+                    }
+                }
                 foreach (var entry in group.selections)
                 {
-                    if (entry == null || !SelectionIdByName.TryGetValue(entry.name ?? string.Empty, out uint id)) continue;
+                    if (entry == null) continue;
+                    bool isLocal = !string.IsNullOrEmpty(entry.localId);
+                    uint local = isLocal ? GetSelectionId(group, entry.localId) : 0u;
+                    uint shared = GetSelectionId(isLocal ? entry.sharedName : entry.name);
+                    if (local == 0 && shared == 0) continue;
                     HoObjectBufferGroup.CollectRenderers(entry.renderers, entry.includeChildren, renderer =>
                     {
                         if (!(renderer is MeshRenderer) && !(renderer is SkinnedMeshRenderer)) return;
@@ -72,15 +87,15 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                             membership = new Membership { fallbackGroup = group.groupId };
                             members.Add(renderer, membership);
                         }
-                        uint bit = id - 1;
-                        membership.bits[(int)(bit >> 5)] |= 1u << (int)(bit & 31);
+                        if (local != 0 && !membership.selections.Contains(local)) membership.selections.Add(local);
+                        if (shared != 0 && !membership.selections.Contains(shared)) membership.selections.Add(shared);
                     });
                 }
             }
 
             var rows = new List<HoObjectPartData>[HoObjectBufferPaletteLimits.MaxGroups];
             var names = new List<string>[rows.Length];
-            var bitsById = new Dictionary<uint, uint[]>();
+            var selectionsById = new Dictionary<uint, List<uint>>();
             for (int group = 1; group < rows.Length; group++)
             {
                 rows[group] = new List<HoObjectPartData>();
@@ -94,9 +109,13 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 }
             }
 
-            // Sorting also makes shared signatures and capacity exhaustion deterministic.
+            // Stable slots are allocated before any legacy membership aliases in their group.
             var renderers = new List<Renderer>(members.Keys);
-            renderers.Sort((a, b) => a.GetInstanceID().CompareTo(b.GetInstanceID()));
+            renderers.Sort((a, b) =>
+            {
+                int stable = stableRenderers.Contains(b).CompareTo(stableRenderers.Contains(a));
+                return stable != 0 ? stable : a.GetInstanceID().CompareTo(b.GetInstanceID());
+            });
             var aliases = new Dictionary<string, uint>(StringComparer.Ordinal);
             int rowCount = partRows.Length, rejected = 0;
             foreach (var renderer in renderers)
@@ -105,8 +124,11 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 uint canonical = HoGeometryRendererBinding.GetManagedValue(renderer) & 0xffffu;
                 bool hasPart = PartRowByPartId.TryGetValue(canonical, out int baseRow) && canonical != 0;
                 int group = hasPart ? (int)GetGroupId(canonical) : member.fallbackGroup;
-                string signature = group + "/" + (hasPart ? canonical : 0) + "/" + string.Join(",", member.bits);
-                if (!aliases.TryGetValue(signature, out uint identity))
+                member.selections.Sort();
+                string signature = stableRenderers.Contains(renderer) ? null :
+                    group + "/" + (hasPart ? canonical : 0) + "/" + string.Join(",", member.selections);
+                uint identity;
+                if (signature == null || !aliases.TryGetValue(signature, out identity))
                 {
                     if (rows[group].Count >= HoObjectBufferPaletteLimits.MaxSlotsPerGroup || rowCount >= HoObjectBufferPaletteLimits.MaxPartRows)
                     {
@@ -119,8 +141,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                     row.reserved = hasPart ? canonical : 0;
                     rows[group].Add(row);
                     names[group].Add(hasPart ? PartNames[baseRow - 1] : "选择组成员");
-                    aliases.Add(signature, identity);
-                    bitsById.Add(identity, member.bits);
+                    if (signature != null) aliases.Add(signature, identity);
+                    selectionsById.Add(identity, member.selections);
                     rowCount++;
                 }
                 if (HoGeometryRendererBinding.SetObjectIdentity(renderer, identity)) SelectionBindings[renderer] = identity;
@@ -129,7 +151,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 Debug.LogWarning($"[Ho-ObjectBuffer] 选择组有 {rejected} 个 Renderer 超出身份槽位预算（每组 256 / 全局 4096 行），未加入遮罩。请拆分身份组或减少不同的成员组合。");
 
             var packed = new List<HoObjectPartData>(rowCount) { partRows[0] };
-            membershipWords = new uint[rowCount * MembershipWords];
+            int membershipCount = rowCount * MembershipHeaderSize;
+            foreach (var memberSelections in selectionsById.Values) membershipCount += memberSelections.Count;
+            membershipWords = new uint[membershipCount];
+            int membershipCursor = rowCount * MembershipHeaderSize;
             PartRowByPartId.Clear();
             PartNames.Clear();
             for (int group = 1; group < rows.Length; group++)
@@ -138,8 +163,14 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 groupRows[group].slotCount = (uint)rows[group].Count;
                 foreach (var row in rows[group])
                 {
-                    if (bitsById.TryGetValue(row.partId, out var bits))
-                        Array.Copy(bits, 0, membershipWords, packed.Count * MembershipWords, MembershipWords);
+                    if (selectionsById.TryGetValue(row.partId, out var ids))
+                    {
+                        int header = packed.Count * MembershipHeaderSize;
+                        membershipWords[header] = (uint)membershipCursor;
+                        membershipWords[header + 1] = (uint)ids.Count;
+                        ids.CopyTo(membershipWords, membershipCursor);
+                        membershipCursor += ids.Count;
+                    }
                     PartRowByPartId.Add(row.partId, packed.Count);
                     packed.Add(row);
                 }
@@ -165,8 +196,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         {
             if (placeholderMembership == null)
             {
-                placeholderMembership = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MembershipWords, sizeof(uint));
-                placeholderMembership.SetData(new uint[MembershipWords]);
+                placeholderMembership = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MembershipHeaderSize, sizeof(uint));
+                placeholderMembership.SetData(new uint[MembershipHeaderSize]);
             }
             Shader.SetGlobalBuffer(MembershipId, placeholderMembership);
             Shader.SetGlobalFloat(MembershipCountId, 0);

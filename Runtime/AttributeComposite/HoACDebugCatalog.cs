@@ -108,11 +108,6 @@ namespace lilToon.URP.Extensions.AttributeComposite
             {
                 for (uint id = 1; id < 256; id++) colors[id] = GroupColor(id);
             }
-            else if (category == HoACDebugCategory.SelectionGroups)
-            {
-                for (uint id = 1; id <= HoObjectBufferRegistry.SelectionCount; id++)
-                    if (HoObjectBufferRegistry.TryGetSelectionRowData(id, out var row)) colors[id] = row.displayColor;
-            }
             else if (category == HoACDebugCategory.Semantics)
             {
                 foreach (var entry in HoSemanticSchema.Declarations) colors[entry.laneIndex] = entry.debugColor;

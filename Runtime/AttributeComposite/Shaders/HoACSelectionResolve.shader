@@ -50,6 +50,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/SelectionResolve"
 
             #include "HoACSemanticCompose.hlsl"
             #include "HoACCorrelatedCompose.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
 
             // 输出：4 张 RGBA8，每张两条 lane 的 `(SemanticId, coverage)` ——
             // 布局与 OB 的 Selection 行一致（R=ID0, G=覆盖率0, B=ID1, A=覆盖率1）。
@@ -141,7 +142,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/SelectionResolve"
                 {
                     if (layerIds[layer] != 0u)
                     {
-                        tags[layer] = HoObjectBufferLoadPart(layerIds[layer]).tags;
+                        tags[layer] = HoCharacterRegionMask(layerIds[layer]);
                     }
                 }
 

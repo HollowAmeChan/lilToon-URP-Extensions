@@ -12,6 +12,8 @@ namespace lilToon.URP.Extensions.RTShadow
         public HoObjectBufferGroup objectGroup;
         [InspectorName("接收整组")] public bool receiveWholeGroup = true;
         [HideInInspector] public List<string> receiverParts = new();
+        [HideInInspector] public bool useNamedSelections;
+        [HideInInspector] public List<string> receiverSelectionIds = new();
         [InspectorName("接收全部请求灯")] public bool receiveAllLights = true;
         [InspectorName("接收灯")] public List<Light> lights = new();
         private void Reset() { objectGroup = GetComponentInParent<HoObjectBufferGroup>(); }
@@ -27,11 +29,22 @@ namespace lilToon.URP.Extensions.RTShadow
                 if (!declaration.receiveAllLights && (light == null || !declaration.lights.Contains(light))) continue;
                 var group = declaration.objectGroup;
                 if (group == null || !group.isActiveAndEnabled || !HoObjectBufferRegistry.IsGroupValid(group)) continue;
-                foreach (string part in group.GetPartNames())
+                var included = new HashSet<uint>();
+                if (!declaration.useNamedSelections)
                 {
-                    if (!declaration.receiveWholeGroup && !declaration.receiverParts.Contains(part)) continue;
-                    uint identity = HoObjectBufferRegistry.GetPartId(group.groupId, part);
-                    if (identity == 0 || identity > ushort.MaxValue) continue;
+                    foreach (string part in group.GetPartNames())
+                    {
+                        if (!declaration.receiveWholeGroup && !declaration.receiverParts.Contains(part)) continue;
+                        uint identity = HoObjectBufferRegistry.GetPartId(group.groupId, part);
+                        if (identity != 0) included.Add(identity);
+                    }
+                }
+                foreach (HoObjectPartData row in HoObjectBufferRegistry.GetGroupPartRows(group.groupId))
+                {
+                    uint identity = row.partId;
+                    bool matches = declaration.useNamedSelections ? group.MatchesSelection(identity, declaration.receiverSelectionIds)
+                        : included.Contains(row.reserved != 0 ? row.reserved : identity);
+                    if (!matches) continue;
                     uint flag = 1u << (int)(identity & 31); int index = (int)(identity >> 5);
                     if ((bits[index] & flag) == 0) { bits[index] |= flag; count++; }
                 }

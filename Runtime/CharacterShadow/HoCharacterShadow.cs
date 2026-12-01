@@ -16,6 +16,8 @@ namespace lilToon.URP.Extensions.CharacterShadow
         public bool receiveWholeGroup = true;
         [InspectorName("接收部件"), Tooltip("从 OB 组已有部件中勾选。物体在 OB 的「部件 → 渲染器」中配置。指定部件模式下，未勾选任何部件就不接收。")]
         public List<string> receiverParts = new List<string>();
+        [HideInInspector] public bool useNamedSelections;
+        [HideInInspector] public List<string> receiverSelectionIds = new List<string>();
         [InspectorName("包围盒锚点"), Tooltip("留空时用本物体。Center/Size 在该锚点的本地空间里解释，场景手柄直接编辑这个盒。")]
         public Transform boundsAnchor;
         [InspectorName("中心"), Tooltip("接收盒在锚点本地空间的中心。")]
@@ -44,6 +46,11 @@ namespace lilToon.URP.Extensions.CharacterShadow
         public void GetReceiverRenderers(List<Renderer> destination)
         {
             destination.Clear();
+            if (useNamedSelections)
+            {
+                if (objectGroup != null) objectGroup.GetSelectionRenderers(receiverSelectionIds, destination);
+                return;
+            }
             if (objectGroup == null || (!receiveWholeGroup && receiverParts.Count == 0)) return;
             objectGroup.GetAssignedRenderers(destination, receiveWholeGroup ? null : receiverParts);
         }

@@ -128,11 +128,13 @@ public static class HoCharacterResolveProbe
                 new Vector3(.65f, .73f, .3f), litMaterial, ShadowCastingMode.ShadowsOnly);
 
             var group = MakeObject(root, "Subject owner").AddComponent<HoObjectBufferGroup>();
+            group.stableSurfaceIdentities = false;
             group.groupId = 31;
             group.parts.Add(MakePart(UnselectedPart, unselected));
             group.parts.Add(MakePart(SelectedPart, selected));
             group.Apply();
             var otherGroup = MakeObject(root, "Other owner").AddComponent<HoObjectBufferGroup>();
+            otherGroup.stableSurfaceIdentities = false;
             otherGroup.groupId = 77;
             otherGroup.parts.Add(MakePart(OtherPart, other));
             otherGroup.Apply();
@@ -194,6 +196,31 @@ public static class HoCharacterResolveProbe
             Require(Owner(aliasedWhole.darkProbe) == selectedAlias && Owner(aliasedWhole.unselectedProbe) == unselectedAlias,
                 "Both aliases must receive character shadows in whole-group mode.");
             subject.receiveWholeGroup = false;
+            group.selections.Clear();
+            group.Apply();
+
+            group.stableSurfaceIdentities = true;
+            group.Apply();
+            int stableId = (int)(HoGeometryRendererBinding.GetManagedValue(selected) & 0xffffu);
+            var named = new HoObjectBufferSelectionEntry { name = "Receiver", localId = "receiver", renderers = new Object[] { selected } };
+            for (int i = 0; i < 300; i++)
+                group.selections.Add(new HoObjectBufferSelectionEntry { name = "Other region " + i, localId = "other-" + i });
+            group.selections.Add(named);
+            group.Apply();
+            Require(HoObjectBufferRegistry.GetSelectionId(group, named.localId) > 255u, "Named receiver must cross the old selection limit.");
+            subject.useNamedSelections = true;
+            subject.receiverSelectionIds.Add(named.localId);
+            var namedResult = Capture("stable-named-receiver", stableId);
+            Require(Owner(namedResult.darkProbe) == stableId && namedResult.accepted == hard.accepted
+                && IsNeutral(namedResult.unselectedProbe), "Named receiver changed shadow coverage or admitted an excluded surface.");
+            group.selections.Reverse();
+            group.Apply();
+            var reordered = Capture("stable-named-receiver-reordered", stableId);
+            Require(reordered.accepted == namedResult.accepted && reordered.dark == namedResult.dark,
+                "Reordering selections changed the shadow result.");
+            subject.useNamedSelections = false;
+            subject.receiverSelectionIds.Clear();
+            group.stableSurfaceIdentities = false;
             group.selections.Clear();
             group.Apply();
 

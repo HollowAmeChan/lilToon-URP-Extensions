@@ -88,9 +88,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         /// <summary>组行上限（8 bit）。</summary>
         public const int MaxGroups = 256;
 
-        /// <summary>选择上限（独立 8 bit 空间）。</summary>
-        public const int MaxSelections = 256;
-
         /// <summary>palette 第 0 行永远是 unknown：RSUV 未写入/被重置时索引会变 0，必须看得见。</summary>
         public const int UnknownRow = 0;
 
