@@ -4,12 +4,12 @@
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferPalette.hlsl"
 
 StructuredBuffer<uint> _HoCharacterRegionMasks;
-uint _HoCharacterRegionMasksActive;
+float _HoCharacterRegionMasksEnabled;
 
 uint HoCharacterRegionMask(uint identity)
 {
     if (identity == 0u) return 0u;
-    if (_HoCharacterRegionMasksActive != 0u)
+    if (_HoCharacterRegionMasksEnabled > 0.5)
     {
         uint mask = _HoCharacterRegionMasks[identity];
         if (mask != 0u) return mask & 255u;

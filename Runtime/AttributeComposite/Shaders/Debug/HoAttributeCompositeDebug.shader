@@ -117,16 +117,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
 
             float3 MemberColor(uint identity, out bool member)
             {
-                member = false;
-                uint2 range = HoAC_SelectionRange(identity);
-                float3 color = 0;
-                [loop] for (uint i = 0u; i < range.y; i++)
-                {
-                    uint id = _HoOBSelectionMembership[range.x + i];
-                    color += HoObjectBufferLoadSelection(id).displayColor.rgb;
-                }
-                member = range.y != 0u;
-                return color / max(1u, range.y);
+                return HoObjectBufferSelectionColor(identity, member);
             }
 
             half4 ColorOverview(float2 uv)

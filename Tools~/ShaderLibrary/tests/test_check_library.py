@@ -18,8 +18,10 @@ class PipelineLibraryContract(unittest.TestCase):
         for name in checks.RECEIVER_HEADERS:self.asset("ShaderLibrary/Shadow/Receiver/"+name,"// receiver protocol\n")
         for name in checks.RTGI_ENTRIES:self.source("Runtime/RTGI/Shaders/"+name,"// runtime entry\n")
         self.asset(checks.HOPASS,"float Encoding(){return 1;}\n")
+        self.asset(checks.SELECTION_MEMBERSHIP,"// selection membership protocol\n")
         self.source("Runtime/RTGI/Shaders/Main.compute",'#include "../../../ShaderLibrary/RTGI/HoRTGIGrid.hlsl"\n')
-        pairs=[(checks.HOPASS,"ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl")]
+        pairs=[(checks.HOPASS,"ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl"),
+               (checks.SELECTION_MEMBERSHIP,"ShaderLibrary~/HoPass/HoObjectSelectionMembership.hlsl")]
         pairs += [("ShaderLibrary/Shadow/Receiver/"+name,"ShaderLibrary~/Shadow/Receiver/"+name) for name in checks.COMMON_RECEIVERS]
         self.contract={"schema":1,"id":"fixture","headers":[{"id":str(i),"local":local,"authority":authority,
             "sha256":hashlib.sha256((self.root/local).read_bytes()).hexdigest()} for i,(local,authority) in enumerate(pairs)]}
@@ -113,12 +115,13 @@ class PipelineLibraryContract(unittest.TestCase):
         self.assertTrue(any("all shared headers" in e for e in checks.check(self.root)["errors"]))
 
     def test_optional_hopass_authority_comparison_is_read_only_and_detects_drift(self):
-        authority=Path(self.temp.name)/"HoShader/ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl"
-        authority.parent.mkdir(parents=True);authority.write_bytes((self.root/checks.HOPASS).read_bytes())
-        for name in checks.COMMON_RECEIVERS:
-            path=Path(self.temp.name)/"HoShader/ShaderLibrary~/Shadow/Receiver"/name
-            path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes((self.root/"ShaderLibrary/Shadow/Receiver"/name).read_bytes())
-        hoshader=Path(self.temp.name)/"HoShader";before=self.snapshot()
+        hoshader=Path(self.temp.name)/"HoShader"
+        for entry in self.contract["headers"]:
+            mirror=hoshader/entry["authority"]
+            mirror.parent.mkdir(parents=True,exist_ok=True)
+            mirror.write_bytes((self.root/entry["local"]).read_bytes())
+        authority=hoshader/"ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl"
+        before=self.snapshot()
         self.assertTrue(checks.check(self.root,hoshader)["passed"])
         self.assertEqual(before,self.snapshot())
         authority.write_bytes(b"different bytes\n")

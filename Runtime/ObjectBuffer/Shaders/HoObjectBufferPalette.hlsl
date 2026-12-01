@@ -1,6 +1,8 @@
 #ifndef LIL_HO_OBJECT_BUFFER_PALETTE_INCLUDED
 #define LIL_HO_OBJECT_BUFFER_PALETTE_INCLUDED
 
+#include "../../../ShaderLibrary/HoPass/HoObjectSelectionMembership.hlsl"
+
 // palette 访问层。结构布局必须与 Runtime/ObjectBuffer/HoObjectBufferPaletteData.cs 逐字段一致。
 // 规则（OB 架构 §5.3）：像素里只有索引、属性永远在表里；越界一律回 unknown 行，
 // **绝不 clamp 行号**（rowBase + slot 越界会落到别的角色的行上，读出来看着合法其实是错的）。
@@ -116,12 +118,34 @@ HoObjectPartData HoObjectBufferLoadPart(uint partId)
 HoObjectSelectionData HoObjectBufferLoadSelection(uint selectionId)
 {
     uint count = (uint)max(0.0, _HoObjectBufferSelectionCount);
-    if (selectionId >= count)
+    if (selectionId > count)
     {
         selectionId = 0u;   // 0 = 无选择
     }
 
     return _HoObjectBufferSelections[selectionId];
+}
+
+
+uint2 HoObjectBufferSelectionRange(uint identity)
+{
+    if (identity < 256u || identity > 65535u || _HoOBSelectionMembershipCount < 1.0)
+        return 0u;
+
+    HoObjectGroupData group = _HoObjectBufferGroups[HoObjectBufferGroupId(identity)];
+    uint slot = HoObjectBufferSlotId(identity);
+    return slot < group.slotCount ? HoOBMembershipRange(group.rowBase + slot) : uint2(0u, 0u);
+}
+
+float3 HoObjectBufferSelectionColor(uint identity, out bool selected)
+{
+    uint2 range = HoObjectBufferSelectionRange(identity);
+    float3 color = 0.0;
+    [loop] for (uint i = 0u; i < range.y; ++i)
+        color += HoObjectBufferLoadSelection(_HoOBSelectionMembership[range.x + i]).displayColor.rgb;
+
+    selected = range.y != 0u;
+    return color / max(1u, range.y);
 }
 
 // 同组判断退化成一次高字节比较（OB 架构 §5.1）。热路径不该为隔离判断查表。

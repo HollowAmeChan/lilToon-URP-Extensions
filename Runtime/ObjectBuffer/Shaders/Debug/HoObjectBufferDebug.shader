@@ -30,7 +30,6 @@ Shader "Hidden/lilToon/URP/ObjectBuffer/DebugView"
             TEXTURE2D_X(_HoObjectBufferId0Texture);
             TEXTURE2D_X(_HoObjectBufferId1Texture);
             TEXTURE2D_X(_HoObjectBufferCoverageTexture);
-            TEXTURE2D_X(_HoObjectBufferSelectionTexture);
             float _HoObjectBufferDebugMode;
             float _HoObjectBufferValid;
             float _HoObjectBufferRequestedSamples;
@@ -103,19 +102,16 @@ Shader "Hidden/lilToon/URP/ObjectBuffer/DebugView"
 
                 if (mode == 7)
                 {
-                    float4 packed = SAMPLE_TEXTURE2D_X(_HoObjectBufferSelectionTexture, sampler_PointClamp, uv);
-                    uint selectionIdA;
-                    float coverageA;
-                    uint selectionIdB;
-                    float coverageB;
-                    HoObjectBufferUnpackSelection(packed, selectionIdA, coverageA, selectionIdB, coverageB);
-                    if (selectionIdA == 0u)
+                    float3 color = 0.0;
+                    [unroll] for (int layer = 0; layer < 4; ++layer)
                     {
-                        return float4(0.0, 0.0, 0.0, 1.0);
+                        float weight = LayerCoverage(coverage, layer);
+                        if (weight <= 0.0) continue;
+                        bool selected;
+                        float3 layerColor = HoObjectBufferSelectionColor(DecodeLayerId(id0, id1, layer), selected);
+                        if (selected) color += layerColor * weight;
                     }
-
-                    HoObjectSelectionData selection = HoObjectBufferLoadSelection(selectionIdA);
-                    return float4(selection.displayColor.rgb * saturate(coverageA) + 0.06, 1.0);
+                    return float4(color, 1.0);
                 }
 
                 if (mode == 8)

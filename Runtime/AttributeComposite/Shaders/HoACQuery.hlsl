@@ -40,35 +40,17 @@ float _HoACActive;
 float _HoACInputsPublished;
 float4 _HoACInputFlags; // identity, selection, geometry, outline
 float4 _HoACGeometryFlags; // geometry coverage RT, outline coverage RT
-// Named selections: an offset/count per OB palette row followed by sorted selection IDs.
-StructuredBuffer<uint> _HoOBSelectionMembership;
-float _HoOBSelectionMembershipCount;
-
 uint2 HoAC_SelectionRange(uint identity)
 {
-    if (identity == 0u || _HoOBSelectionMembershipCount < 1.0) return 0u;
-    HoObjectGroupData group = _HoObjectBufferGroups[HoObjectBufferGroupId(identity)];
-    uint slot = HoObjectBufferSlotId(identity);
-    uint row = group.rowBase + slot;
-    if (slot >= group.slotCount || row >= (uint)_HoOBSelectionMembershipCount) return 0u;
-    return uint2(_HoOBSelectionMembership[row * 2u], _HoOBSelectionMembership[row * 2u + 1u]);
+    return HoObjectBufferSelectionRange(identity);
 }
 
 bool HoAC_IdentityInSelection(uint identity, uint selectionId)
 {
     if (selectionId == 0u || selectionId > (uint)_HoObjectBufferSelectionCount) return false;
-    uint2 range = HoAC_SelectionRange(identity);
-    uint first = range.x, last = first + range.y;
-    [loop] while (first < last)
-    {
-        uint middle = first + ((last - first) >> 1u);
-        uint candidate = _HoOBSelectionMembership[middle];
-        if (candidate == selectionId) return true;
-        if (candidate < selectionId) first = middle + 1u;
-        else last = middle;
-    }
-    return false;
+    return HoOBMembershipContains(HoAC_SelectionRange(identity), selectionId);
 }
+
 TEXTURE2D_X(_HoACGeometryCoverageTexture);
 TEXTURE2D_X(_HoACGeometryNormalDepthTexture);
 TEXTURE2D_X(_HoACOutlineCoverageTexture);

@@ -29,7 +29,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         private static readonly HashSet<HoCharacterSpecializationRegions> Active = new HashSet<HoCharacterSpecializationRegions>();
         private static readonly uint[] Masks = new uint[1 << 16];
         private static readonly int MasksId = Shader.PropertyToID("_HoCharacterRegionMasks");
-        private static readonly int ActiveId = Shader.PropertyToID("_HoCharacterRegionMasksActive");
+        private static readonly int ActiveId = Shader.PropertyToID("_HoCharacterRegionMasksEnabled");
         private static readonly HashSet<HoObjectBufferGroup> Compiled = new HashSet<HoObjectBufferGroup>();
         private static GraphicsBuffer buffer;
 
@@ -50,7 +50,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             if (buffer == null || !buffer.IsValid())
                 buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Masks.Length, sizeof(uint)) { name = "Ho Character Specialization Regions" };
             Shader.SetGlobalBuffer(MasksId, buffer);
-            Shader.SetGlobalInt(ActiveId, 0);
+            Shader.SetGlobalFloat(ActiveId, 0);
+            HoObjectBufferRegistry.MarkDirty();
 #if UNITY_EDITOR
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Release;
@@ -63,13 +64,13 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         {
             buffer?.Dispose();
             buffer = null;
-            Shader.SetGlobalInt(ActiveId, 0);
+            Shader.SetGlobalFloat(ActiveId, 0);
         }
 
         private static void Rebuild()
         {
             if (buffer == null || !buffer.IsValid()) return;
-            Shader.SetGlobalInt(ActiveId, Active.Count > 0 ? 1 : 0);
+            Shader.SetGlobalFloat(ActiveId, Active.Count > 0 ? 1 : 0);
             if (Active.Count == 0) return;
             Array.Clear(Masks, 0, Masks.Length);
             Compiled.Clear();

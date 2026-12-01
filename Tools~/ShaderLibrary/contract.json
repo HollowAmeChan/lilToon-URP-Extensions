@@ -4,6 +4,12 @@
   "encoding": "UTF-8 LF",
   "headers": [
     {
+      "id": "ho-pass.object-selection-membership",
+      "local": "ShaderLibrary/HoPass/HoObjectSelectionMembership.hlsl",
+      "authority": "ShaderLibrary~/HoPass/HoObjectSelectionMembership.hlsl",
+      "sha256": "f73080d89167c992d0e765e323ae763d2241a3d825fc163a8e956e0bba1e9967"
+    },
+    {
       "id": "ho-pass.encoding",
       "local": "ShaderLibrary/HoPass/Encoding/HoBufferEncoding.hlsl",
       "authority": "ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl",

@@ -25,6 +25,7 @@ ENGINE_INCLUDES={"UnityRayQuery.cginc","UnityRayTracingMeshUtils.cginc","UnityCG
                  "HLSLSupport.cginc","Lighting.cginc","AutoLight.cginc","UnityInstancing.cginc",
                  "UnityPBSLighting.cginc","UnityStandardUtils.cginc","UnityStandardBRDF.cginc"}
 HOPASS="ShaderLibrary/HoPass/Encoding/HoBufferEncoding.hlsl"
+SELECTION_MEMBERSHIP="ShaderLibrary/HoPass/HoObjectSelectionMembership.hlsl"
 
 def uncomment(text):
     return re.sub(r"/\*.*?\*/|//[^\r\n]*","",text,flags=re.S)
@@ -81,7 +82,8 @@ def common_library_errors(root,hoshader_root=None):
     try:
         contract=json.loads((root/"Tools~/ShaderLibrary/contract.json").read_text(encoding="utf-8-sig"))
         entries=contract["headers"]
-        expected={HOPASS:"ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl"}
+        expected={HOPASS:"ShaderLibrary~/HoPass/Encoding/HoBufferEncoding.hlsl",
+                  SELECTION_MEMBERSHIP:"ShaderLibrary~/HoPass/HoObjectSelectionMembership.hlsl"}
         expected.update({"ShaderLibrary/Shadow/Receiver/"+name:"ShaderLibrary~/Shadow/Receiver/"+name for name in COMMON_RECEIVERS})
         if contract.get("schema")!=1 or len(entries)!=len(expected) or {e["local"] for e in entries}!=set(expected):
             raise ValueError("common-library contract must register all shared headers")
@@ -173,7 +175,7 @@ def check(root,hoshader_root=None):
     errors.extend(library_metadata_errors(root))
     common_errors,local_count,authority_count=common_library_errors(root,hoshader_root)
     errors.extend(common_errors)
-    mirror_checked=authority_count==1+len(COMMON_RECEIVERS)
+    mirror_checked=authority_count>0 and authority_count==local_count
     return {"passed":not errors,"rtgiHeaders":len(RTGI_HEADERS),
             "libraryHeaders":sum(1 for p in library.rglob("*") if p.is_file() and p.suffix in SOURCE_SUFFIXES),
             "includeClosureFiles":len(visited),"includeEdges":edges,"externalIncludes":len(external),

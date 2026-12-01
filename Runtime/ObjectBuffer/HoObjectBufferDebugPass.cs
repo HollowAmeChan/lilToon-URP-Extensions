@@ -29,7 +29,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             public TextureHandle id0Texture;
             public TextureHandle id1Texture;
             public TextureHandle coverageTexture;
-            public TextureHandle selectionTexture;
         }
 
         public void Setup(
@@ -63,10 +62,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                     cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id0TextureId, renderTargets.Id0Texture.nameID);
                     cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id1TextureId, renderTargets.Id1Texture.nameID);
                     cmd.SetGlobalTexture(HoObjectBufferShaderConstants.CoverageTextureId, renderTargets.CoverageTexture.nameID);
-                    if (renderTargets.SelectionTexture != null)
-                    {
-                        cmd.SetGlobalTexture(HoObjectBufferShaderConstants.SelectionTextureId, renderTargets.SelectionTexture.nameID);
-                    }
                 }
 
                 HoDebugGrid.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd), debugMaterial, (int)settings.debugMode, HoObjectBufferShaderConstants.DebugModeId, HoObjectBufferDebugViewInfo.Views, new Vector2Int(DebugTarget.rt.width, DebugTarget.rt.height));
@@ -102,15 +97,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 passData.id0Texture = resources.id0Texture;
                 passData.id1Texture = resources.id1Texture;
                 passData.coverageTexture = resources.coverageTexture;
-                passData.selectionTexture = resources.selectionTexture;
 
                 builder.UseTexture(resources.id0Texture, AccessFlags.Read);
                 builder.UseTexture(resources.id1Texture, AccessFlags.Read);
                 builder.UseTexture(resources.coverageTexture, AccessFlags.Read);
-                if (resources.selectionTexture.IsValid())
-                {
-                    builder.UseTexture(resources.selectionTexture, AccessFlags.Read);
-                }
 
                 builder.SetRenderAttachment(destination, 0, AccessFlags.Write);
                 builder.AllowGlobalStateModification(true);
@@ -122,10 +112,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                     context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id0TextureId, data.id0Texture);
                     context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id1TextureId, data.id1Texture);
                     context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.CoverageTextureId, data.coverageTexture);
-                    if (data.selectionTexture.IsValid())
-                    {
-                        context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.SelectionTextureId, data.selectionTexture);
-                    }
 
                     HoDebugGrid.Draw(context.cmd, data.debugMaterial, (int)data.debugMode, HoObjectBufferShaderConstants.DebugModeId, HoObjectBufferDebugViewInfo.Views, data.debugSize);
                 });
