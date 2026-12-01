@@ -14,12 +14,12 @@
 
 > 调试架构更新：单视图与模块内 All 共用本模块 shader，并在最终后处理之后显示。DebugTile 已收缩为 APV 等外部系统入口；本文中原 DebugTile 接入要求由模块内 All 替代，见 [Ho-Debug.md](Ho-Debug.md)。
 
-> **状态：已落地并稳定**（代码在 `Runtime/ObjectBuffer/`）。本文是 **OB 的现行架构说明**：ID 空间、每像素存储、
-> 名字、消费者、边界与准入、执行记录。文中 §0 是流水线复核与勘误基线，与后文旧冻结条款冲突时以 §0 为准。
+> **历史设计与实现记录**（代码在 `Runtime/ObjectBuffer/`）。以下内容记录早期 ObjectBuffer 的身份协议、
+> 每像素存储和消费者接入。区域遮罩的当前配置以本页开头为准。
 > 相关：`Ho-SurfaceBuffer.md`（数值面）、`Ho-AttributeComposite.md`（语义与属性的唯一逻辑入口）、
 > `架构边界/语义掩码.md`（为什么放弃 bit 掩码）、`架构边界/MSAA.md`。
 > **已删除的旧方案**：MetadataBuffer 的 bit 位掩码与 `objectCustom` 通道（R6/R7 整块删除，见 `CHANGELOG.md`）。
-> **2026-10-05 朝向边界更新**：世界参考系现由 GD 的 Renderer 作用列表生产，OB 不再保存朝向字段或 GD 组件引用。眼透消费适配器关联完整屏幕身份与 GD 输出，并传入本次相机位置。下文旧 R2 执行记录中的 OB 朝向与每相机角度表是历史设计，现行用法见 [Ho-GeometryData](Ho-GeometryData.md)。
+> 世界参考系由独立的 Ho Reference Frame 组件提供。角色特化按已登记的表面身份查询参考系，并绑定本次相机。下文的朝向字段与 GD 参考系记载为历史设计。参见 [Ho GeometryData](Ho-GeometryData.md)。
 
 逐物体 buffer：回答"**这是谁、占多少、我要抠哪一块**"。**几何在 GB，表面数值在 SB，合成在 AC。**
 
@@ -33,7 +33,7 @@
 普通 GPU instancing 协议继续适用。旧 provider 独有的 DOTS pragma 随无消费者入口退役；当前 8 个材质 Shader 的普通 GPU instancing 声明保持原样，本轮未新增或承诺 DOTS instancing 支持。
 
 
-### 2026-10-08：对象选择组用法（覆盖下文旧 Selection 规划）
+### 2026-10-08：旧版对象选择组
 
 1. 在 `Ho-ObjectBuffer Group` 的「选区」中新建选择组，给它命名。
 2. 在右侧成员列表添加 GameObject / Renderer，或直接拖到标题与列表上。「展开子级」决定是否包含子级 Renderer。

@@ -75,8 +75,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         [Tooltip("包含所添加物体下的子级 Renderer。")]
         public bool includeChildren = true;
 
-        [InspectorName("选择组成员")]
-        [Tooltip("拖入 GameObject 或 Renderer；允许跨部件、跨身份组，同一对象可加入多个选择组。当前以整个 Renderer 为单位。")]
+        [InspectorName("选区成员")]
+        [Tooltip("拖入 GameObject 或 Renderer。选区以 Renderer 为单位，允许重叠。")]
         public UnityEngine.Object[] renderers;
     }
 }

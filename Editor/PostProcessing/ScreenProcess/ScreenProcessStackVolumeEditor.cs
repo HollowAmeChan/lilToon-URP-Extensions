@@ -551,7 +551,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             debugMask.boolValue = EditorGUI.ToggleLeft(debugRect, "调试", debugMask.boolValue);
             y += LineHeight + LineSpacing;
             if (!useMask.boolValue && !debugMask.boolValue) return;
-            DrawPropertyLine(rect, ref y, element, "maskSource", "选择来源");
+            DrawPropertyLine(rect, ref y, element, "maskSource", "遮罩来源");
             HoACQueryKind source = (HoACQueryKind)element.FindPropertyRelative("maskSource").intValue;
             if (source == HoACQueryKind.Semantic)
             {
@@ -583,12 +583,12 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
                     if (names[i] == name.stringValue) selected = i + 1;
                 }
                 EditorGUI.BeginChangeCheck();
-                int next = EditorGUI.Popup(new Rect(rect.x, y, rect.width, LineHeight), "选择组", selected, labels);
+                int next = EditorGUI.Popup(new Rect(rect.x, y, rect.width, LineHeight), "共享选区", selected, labels);
                 if (EditorGUI.EndChangeCheck() && next > 0) name.stringValue = names[next - 1];
                 y += LineHeight + LineSpacing;
             }
             else if (source == HoACQueryKind.Group || source == HoACQueryKind.Identity)
-                DrawPropertyLine(rect, ref y, element, "maskId", source == HoACQueryKind.Group ? "组 ID" : "完整身份 ID");
+                DrawPropertyLine(rect, ref y, element, "maskId", source == HoACQueryKind.Group ? "遮罩 ID" : "完整身份 ID");
             DrawPropertyLine(rect, ref y, element, "maskDomain", "选择与反选范围");
             HoACQueryDescriptor query = ResolveMask(element);
             if (!string.IsNullOrEmpty(query.Error))
@@ -865,7 +865,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             SetBool(element, "debugMask", false);
             SetEnum(element, "maskSource", (int)HoACQueryKind.TotalCoverage);
             SetEnum(element, "maskDomain", (int)HoACMaskDomain.Screen);
-            SetString(element, "maskSemanticName", "CharacterFull");
+            SetString(element, "maskSemanticName", string.Empty);
             SetInt(element, "maskId", 1);
 
             switch (effect)

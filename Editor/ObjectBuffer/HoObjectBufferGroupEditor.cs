@@ -7,16 +7,7 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 {
-    /// <summary>
-    /// 组件抽屉：**左列 = 身份清单（部件 / 选区两张表，顶部切换），右列 = 选中的那一项的设置**
-    /// （沿用后处理图层栈的排版惯例：扁平无边框按钮、窄面板自动折成一列、颜色块就是 debug 颜色）。
-    /// <list type="bullet">
-    /// <item>部件行：色块用它的 displayColor，右侧是它实际分到的 ID；**列表顺序 = 槽位 = ID 低字节**，可拖动排序；</item>
-    /// <item>选区行：色块 + 名字 + 独立的 8 bit 选择 ID；(选择不进入像素的 ranked 层，排序只影响它的编号顺序)</item>
-    /// <item>顶部 <c>+</c> / <c>-</c> 作用于**当前显示的那张表**；右列只画当前选中项的字段，
-    /// 以后给部件加新的写入（物体位、SB 语义 lane…）直接往下排，不用挤宽度。</item>
-    /// </list>
-    /// </summary>
+    /// <summary>编辑具名选区与表面登记。旧版部件配置仍可在原组件上查看。</summary>
     [CustomEditor(typeof(HoObjectBufferGroup))]
     [CanEditMultipleObjects]
     internal sealed class HoObjectBufferGroupEditor : UnityEditor.Editor
@@ -573,7 +564,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 HandleDrop(headerRect, renderersProperty);
 
                 DrawProperty(nameProperty, new GUIContent("名字", "组内唯一。它决定槽位号 = 像素里 ID 的低字节。"));
-                DrawProperty(entry.FindPropertyRelative("tags"), new GUIContent("标签", "这个部件在角色语义上属于哪几类（位掩码，可多选）：可以同时是「全角色」和「脸」。只有角色特化读它，按「组 + 标签 + 覆盖率」取遮罩。这里只放角色语义——材质类的语义是表面语义，归 SB。新的角色级开关都往这张表里加一位，不要再新开字段。"));
+                DrawProperty(entry.FindPropertyRelative("tags"), new GUIContent("旧版效果标签", "供尚未迁移的配置使用。新效果通过具名选区设置输入。"));
                 DrawProperty(colorProperty, new GUIContent("显示色", "debug 视图与面板色块用的颜色；像素里不存颜色，只存 ID。"));
                 DrawProperty(entry.FindPropertyRelative("includeChildren"), new GUIContent("展开子级", "拖入 GameObject 或预制件实例时，包含它下面的子级 Renderer。"));
 

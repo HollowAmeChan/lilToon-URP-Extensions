@@ -107,7 +107,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             if (debugMode == HoAttributeCompositeDebugMode.IdentityGroupCoverage)
                 return HoACQueryDescriptor.Resolve(HoACQueryKind.Group, null, debugGroupId, HoACMaskDomain.Screen);
             if (debugMode == HoAttributeCompositeDebugMode.SelectionGroupCoverage)
-                return HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup, debugSelectionName, 0, HoACMaskDomain.Screen);
+                return HoACDebugCatalog.Resolve(HoACDebugCategory.SelectionGroups, debugSelectionName);
             var kind = debugMode == HoAttributeCompositeDebugMode.GeometryCoverage ? HoACQueryKind.Geometry :
                 (debugMode == HoAttributeCompositeDebugMode.OutlineCoverage || debugMode == HoAttributeCompositeDebugMode.OutlineOwner) ? HoACQueryKind.Outline : HoACQueryKind.Screen;
             return HoACQueryDescriptor.Resolve(kind, null, 0, HoACMaskDomain.Screen);

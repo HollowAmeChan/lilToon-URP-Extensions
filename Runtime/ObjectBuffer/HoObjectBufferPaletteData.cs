@@ -11,7 +11,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     [StructLayout(LayoutKind.Sequential)]
     public struct HoObjectPartData
     {
-        /// <summary>角色 8 bit + 槽位 8 bit，与像素里的 16 bit ID 同构。</summary>
+        /// <summary>遮罩 8 bit + 表面槽位 8 bit，与像素里的 16 bit ID 同构。</summary>
         public uint partId;
 
         /// <summary>名字 hash（FNV-1a 32），供工具与 AOV manifest 对账用。</summary>
@@ -39,7 +39,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     }
 
     /// <summary>
-    /// 组行。两级表的第一级：像素里的 ID 是稀疏的 <c>角色 8 + 槽位 8</c>，
+    /// 遮罩行。两级表的第一级，像素中的 ID 为 <c>遮罩 8 + 槽位 8</c>，
     /// 而部件表是稠密的 ≤4096 行，靠 <c>rowBase + slot</c> 定位（OB 架构 §5.3）。
     /// 大小 16 B；256 行 = 4 KB。
     /// </summary>
@@ -52,7 +52,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         /// <summary>该组已注册的槽位数（越界判断用它，而不是 clamp 行号）。</summary>
         public uint slotCount;
 
-        /// <summary>保留：组级标签已撤（"整角色"由部件行的 <see cref="HoObjectBufferPartTags.CharacterFull"/> 表达），恒 0。</summary>
+        /// <summary>兼容布局保留，恒为 0。</summary>
         public uint tags;
 
         public uint reserved;
@@ -61,7 +61,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     }
 
     /// <summary>
-    /// 选择表的行。选择 ID 是**独立的 8 bit 空间**（≤256），与部件的 16 bit ID 无关（OB 架构 §5.11）。
+    /// 选区表的行。选区 ID 独立于 16 bit 表面 ID。
     /// 大小 32 B；256 行 = 8 KB。
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]

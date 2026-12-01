@@ -112,7 +112,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
 
                 EditorGUILayout.HelpBox(
                     snapshot.Ready
-                        ? "ScreenProcess 输入有效：当前 layer 需要的角色覆盖率 / GeometryBuffer 项均可用。"
+                        ? "当前层需要的区域遮罩覆盖率和 GeometryBuffer 输入均可用。"
                         : "ScreenProcess 已降级：" + snapshot.Reason,
                     snapshot.Ready ? MessageType.Info : MessageType.Warning);
             }

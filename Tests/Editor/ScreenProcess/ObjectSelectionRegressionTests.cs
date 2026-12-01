@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.CharacterSpecialization;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.PostProcessing;
@@ -197,6 +198,31 @@ namespace lilToon.URP.Extensions.Tests
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(a), leftId), Is.True);
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(b), leftId), Is.False);
             Assert.That(HoObjectBufferRegistry.IsSelectionMember(Identity(b), rightId), Is.True);
+        }
+
+        [Test]
+        public void SpecializationReadsExplicitRegionsWithoutTagsOrNamedIdentitySlots()
+        {
+            var root = Create("Specialization mask");
+            var group = root.AddComponent<HoObjectBufferGroup>();
+            var a = Create("Source").AddComponent<MeshRenderer>(); a.transform.SetParent(root.transform);
+            var b = Create("Receiver").AddComponent<MeshRenderer>(); b.transform.SetParent(root.transform);
+            group.stableSurfaceIdentities = true;
+            group.selections.Add(new HoObjectBufferSelectionEntry { name = "Source", localId = "source", renderers = new Object[] { a } });
+            group.selections.Add(new HoObjectBufferSelectionEntry { name = "Receiver", localId = "receiver", renderers = new Object[] { b } });
+            var regions = root.AddComponent<HoCharacterSpecializationRegions>();
+            regions.objectGroup = group;
+            regions.face = "source";
+            regions.frontHair = "receiver";
+            group.Apply();
+            var masks = (uint[])typeof(HoCharacterSpecializationRegions)
+                .GetField("Masks", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            Assert.That(masks[Identity(a)] & 255u, Is.EqualTo(2u));
+            Assert.That(masks[Identity(b)] & 255u, Is.EqualTo(4u));
+            group.selections.Reverse();
+            group.Apply();
+            Assert.That(masks[Identity(a)] & 255u, Is.EqualTo(2u));
+            Assert.That(masks[Identity(b)] & 255u, Is.EqualTo(4u));
         }
     }
 }

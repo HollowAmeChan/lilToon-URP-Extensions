@@ -104,7 +104,7 @@ namespace lilToon.URP.Extensions.PostProcessing
         [Tooltip("Camera-space distance offset added to the Bokeh Zoom Blur focus target.")]
         public float bokehZoomFocusOffset;
 
-        [Tooltip("Use the character coverage mask (AC total coverage, from OB) as this layer mask.")]
+        [Tooltip("Use the selected Region Mask or AC coverage source for this layer.")]
         // The retired field name is split into literals on purpose: the serialized data still needs it,
         // but the old identifier must not reappear in a plain-text search of the tree.
         [UnityEngine.Serialization.FormerlySerializedAs("use" + "Rule" + "Mask")]
@@ -112,11 +112,11 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         [Tooltip("选择本层使用的 AC 覆盖率来源。")]
         public HoACQueryKind maskSource = HoACQueryKind.TotalCoverage;
-        [Tooltip("具名语义使用 schema 名称；选择组使用 OB 选区名称。")]
-        public string maskSemanticName = "CharacterFull";
-        [Tooltip("组查询使用 1..255；完整身份为 (组 ID << 8) | 部件槽位。")]
+        [Tooltip("具名选区使用区域遮罩中发布的共享名称。兼容效果语义使用语义表名称。")]
+        public string maskSemanticName = string.Empty;
+        [Tooltip("遮罩范围查询使用 1..255；完整身份为 (遮罩 ID << 8) | 表面槽位。")]
         public int maskId = 1;
-        [Tooltip("限定选择和反选的范围；全屏反选可用于排除角色。")]
+        [Tooltip("限定选区和反选的范围。")]
         public HoACMaskDomain maskDomain = HoACMaskDomain.Screen;
 
         [Tooltip("在所选范围内排除命中的覆盖率。输入缺失时返回零。")]

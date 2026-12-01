@@ -48,7 +48,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             HoObjectBufferRegistry.Rebuilt += Rebuild;
             if (!HoObjectBufferRegistry.SupportsStructuredBuffer) return;
             if (buffer == null || !buffer.IsValid())
-                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Masks.Length, sizeof(uint)) { name = "Ho Character Region Masks" };
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, Masks.Length, sizeof(uint)) { name = "Ho Character Specialization Regions" };
             Shader.SetGlobalBuffer(MasksId, buffer);
             Shader.SetGlobalInt(ActiveId, 0);
 #if UNITY_EDITOR

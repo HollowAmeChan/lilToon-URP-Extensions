@@ -7,14 +7,8 @@ using lilToon.URP.Extensions.GeometryData;
 namespace lilToon.URP.Extensions.ObjectBuffer
 {
     /// <summary>
-    /// 角色特化的身份来源：**部件表 + 选择表**（OB 架构 §5.7 / §5.11）。
-    /// <list type="bullet">
-    /// <item>部件条目回答"这个 renderer 是哪个角色的哪个部件"，索引写进 RSUV（低 16 bit = 角色 8 + 槽位 8）；</item>
-    /// <item>选择条目是具名的选区，取代 `custom0~3` 这类匿名通道；</item>
-    /// <item>组件是**编辑器期与运行期共用的真值**，但表本身由 <see cref="HoObjectBufferRegistry"/> 统一编译。</item>
-    /// </list>
-    /// 注意：RSUV **不会被序列化**（Unity 官方文档原话 "not serialized … resets when the object is reloaded"），
-    /// 所以每次表重建（含 OnEnable / 域重载后）都要重新写一遍。
+    /// 登记表面并定义可重叠的具名选区。低 16 bit 的 RSUV 存储表面身份，
+    /// <see cref="HoObjectBufferRegistry"/> 独立编译选区成员。RSUV 由组件在场景加载后重建。
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -46,15 +40,15 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         [FormerlySerializedAs("characterId")]
         public int groupId;
 
-        [InspectorName("赋值方式")]
-        [Tooltip("一个物体被多个部件条目命中时归谁。默认「覆盖」。\n覆盖：顺序即优先级，排在下面的条目接管上面条目里的同一个物体 —— “顶上一条『全体』（全角色），下面人体 / 脸 / 前发（各自的位）”直接可写，不用反选、不用逐部件重复勾。同组内不再报冲突。\n指定：重叠算配置错误，面板底部逐条列出来，同组内取条目顺序在前的那个（想审计哪些物体被谁接管时切回来）。\n两种模式都不做标签继承：条目的标签就是它拿到的那些物体的全部标签，想让被接管的物体同时保住上面那条的位，就在下面那条里一起勾。")]
+        [InspectorName("旧版部件归属")]
+        [Tooltip("兼容旧配置。覆盖模式采用最后一个命中的部件，指定模式采用第一个。")]
         public HoObjectBufferAssignmentMode assignmentMode = HoObjectBufferAssignmentMode.Override;
 
         [InspectorName("部件")]
         public List<HoObjectBufferPartEntry> parts = new List<HoObjectBufferPartEntry>();
 
-        [InspectorName("选择")]
-        [Tooltip("具名的对象集合。可跨身份组、重叠；同名声明合并成员，AC 按名字查询。")]
+        [InspectorName("具名选区")]
+        [Tooltip("一个表面可同时属于多个选区。若多个遮罩发布同一共享名称，它们的成员会合并。")]
         public List<HoObjectBufferSelectionEntry> selections = new List<HoObjectBufferSelectionEntry>();
 
         [HideInInspector]
@@ -146,8 +140,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
                 if (partNameCache.Contains(part.name))
                 {
-                    // 角色内重名会让两个部件抢同一个槽位，必须点名而不是静默跳过。
-                    Debug.LogWarning($"[Ho-ObjectBuffer] '{name}' 的部件名 '{part.name}' 重复，后一个被跳过。", this);
+                    Debug.LogWarning($"[Ho Region Mask] '{name}' 的旧版部件名 '{part.name}' 重复，采用第一项。", this);
                     continue;
                 }
 
@@ -573,7 +566,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             }
 
             Debug.LogWarning($"[Ho-ObjectBuffer] '{renderer.name}'（{renderer.GetType().Name}）拿不到 RSUV，" +
-                             "这个部件不会写进 ID pass。角色部件请使用 MeshRenderer / SkinnedMeshRenderer。", renderer);
+                             "请使用 MeshRenderer 或 SkinnedMeshRenderer 登记表面。", renderer);
         }
 
         private static bool TrySetRendererUserValue(Renderer targetRenderer, uint value)

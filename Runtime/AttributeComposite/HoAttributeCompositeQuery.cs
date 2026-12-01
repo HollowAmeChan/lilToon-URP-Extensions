@@ -43,7 +43,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         {
             if (!IsValid) return Error ?? "AC 查询尚未解析。";
             if (!published) return "AC 本相机未发布输入，请检查 Feature 启用与顺序。";
-            if (NeedsIdentity && flags.x < 0.5f) return "AC 缺少 OB 身份池。";
+            if (NeedsIdentity && flags.x < 0.5f) return "AC 缺少区域遮罩的表面身份。";
             if (NeedsSelection && flags.y < 0.5f) return "AC 缺少 Selection 池。";
             if (NeedsGeometry && flags.z < 0.5f) return "AC 缺少 GB 场景几何。";
             if (NeedsOutline && flags.w < 0.5f) return "AC 缺少 GB 描边视觉壳。";
@@ -80,12 +80,12 @@ namespace lilToon.URP.Extensions.AttributeComposite
             else if (kind == HoACQueryKind.SelectionGroup)
             {
                 value = (int)ObjectBuffer.HoObjectBufferRegistry.GetSelectionId(semanticName);
-                if (value == 0) error = $"未声明的选择组：'{semanticName}'。请在 OB 组件的选区中添加对象。";
+                if (value == 0) error = $"找不到共享选区 '{semanticName}'。请检查区域遮罩中发布的共享名称。";
             }
             else if (kind == HoACQueryKind.Group && (id < 1 || id > 255))
-                error = "组 ID 必须在 1..255。";
+                error = "遮罩 ID 必须在 1..255。";
             else if (kind == HoACQueryKind.Identity && (id < 256 || id > 65535))
-                error = "完整身份必须包含非零组 ID；部件槽位 0 是合法值。";
+                error = "完整身份必须包含非零遮罩 ID，表面槽位可以为 0。";
             return new HoACQueryDescriptor(kind, value, domain, semanticId, error);
         }
     }

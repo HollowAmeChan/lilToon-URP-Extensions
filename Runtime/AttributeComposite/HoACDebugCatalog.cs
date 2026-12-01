@@ -58,6 +58,17 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     result.Add(new Entry(name, name, row.displayColor,
                         HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup, name, 0, HoACMaskDomain.Screen)));
                 }
+                foreach (var mask in HoObjectBufferGroup.GetActiveGroups())
+                {
+                    if (!HoObjectBufferRegistry.IsGroupValid(mask)) continue;
+                    foreach (var selection in mask.selections)
+                    {
+                        if (selection == null || string.IsNullOrEmpty(selection.localId)) continue;
+                        var query = HoACQueryDescriptor.ResolveLocalSelection(mask, selection.localId, HoACMaskDomain.Screen);
+                        if (query.IsValid) result.Add(new Entry($"$local:{mask.groupId}/{selection.localId}",
+                            $"{mask.name} / {selection.name}", selection.displayColor, query));
+                    }
+                }
             }
             else
             {

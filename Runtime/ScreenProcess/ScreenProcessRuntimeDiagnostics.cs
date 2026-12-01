@@ -261,12 +261,12 @@ namespace lilToon.URP.Extensions.PostProcessing
                 && (!requirements.RequiresSkyTexture || skyTextureAvailable);
             if (!coverageReady && !geometryAvailable)
             {
-                return "角色覆盖率（AC/OB）与 GeometryBuffer 不可用或不完整。";
+                return "区域遮罩覆盖率和 GeometryBuffer 输入缺失或不完整。";
             }
 
             if (!coverageReady)
             {
-                return "角色覆盖率不可用（AC 没产出 / OB 没进 renderer）。";
+                return "区域遮罩覆盖率不可用，请检查区域遮罩和 AC 的渲染配置。";
             }
 
             if (requirements.RequiresSkyTexture && !skyTextureAvailable)

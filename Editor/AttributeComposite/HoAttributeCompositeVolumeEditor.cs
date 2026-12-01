@@ -118,7 +118,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                 using (new EditorGUI.DisabledScope(!debugTarget.overrideState.boolValue))
                 {
                     EditorGUI.BeginChangeCheck();
-                    string hint = entries.Count == 0 ? "当前分类还没有登记项。选择组可在 Ho ObjectBuffer 组件的选区中添加。" :
+                    string hint = entries.Count == 0 ? "当前分类还没有登记项。可在区域遮罩组件中添加具名选区。" :
                         "选择已登记项；彩色总览中也可点击下方名称突出显示。";
                     int next = EditorGUILayout.Popup(new GUIContent(mode == HoAttributeCompositeDebugMode.ColorOverview ? "突出显示" : "查看遮罩", hint), selected, labels);
                     if (EditorGUI.EndChangeCheck()) debugTarget.value.stringValue = next == 0 ? string.Empty : entries[next - 1].Key;
@@ -250,14 +250,14 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
         /// <summary>通道含义与取景范围照 `Shaders/Debug/HoAttributeCompositeDebug.shader` 写，改 shader 就改这里。</summary>
         private void DrawSelectionSelector()
         {
-            var names = HoObjectBufferRegistry.GetSelectionNames();
+            var names = HoACDebugCatalog.GetEntries(HoACDebugCategory.SelectionGroups);
             var labels = new string[names.Count + 1];
             labels[0] = "未声明：" + debugSelectionName.value.stringValue;
             int current = 0;
             for (int i = 0; i < names.Count; i++)
             {
-                labels[i + 1] = names[i];
-                if (names[i] == debugSelectionName.value.stringValue) current = i + 1;
+                labels[i + 1] = names[i].Label;
+                if (names[i].Key == debugSelectionName.value.stringValue) current = i + 1;
             }
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -265,8 +265,8 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                 using (new EditorGUI.DisabledScope(!debugSelectionName.overrideState.boolValue))
                 {
                     EditorGUI.BeginChangeCheck();
-                    int next = EditorGUILayout.Popup(new GUIContent("调试选择组", "选择组在 Ho ObjectBuffer 组件的选区中创建，并在其中添加对象。"), current, labels);
-                    if (EditorGUI.EndChangeCheck() && next > 0) debugSelectionName.value.stringValue = names[next - 1];
+                    int next = EditorGUILayout.Popup(new GUIContent("调试选区", "在 Ho Region Mask 中配置选区成员。"), current, labels);
+                    if (EditorGUI.EndChangeCheck() && next > 0) debugSelectionName.value.stringValue = names[next - 1].Key;
                 }
             }
         }
@@ -278,7 +278,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                 case HoAttributeCompositeDebugMode.IdentityGroupCoverage:
                     return "所选身份组的可见覆盖率，包含归属于该组的部件与描边。白 = 命中，黑 = 未命中。";
                 case HoAttributeCompositeDebugMode.SelectionGroupCoverage:
-                    return "OB 自定义选择组的可见覆盖率，包含成员对象及其描边。与内置语义 Lane 分开；同一对象可属于多个选择组。白 = 命中，黑 = 未命中，暗红 = 查询或输入缺失。";
+                    return "区域遮罩具名选区的可见覆盖率，包含成员及其描边。同一对象可加入多个选区。白色表示命中，黑色表示未命中，暗红色表示查询或输入缺失。";
                 case HoAttributeCompositeDebugMode.LaneCoverage:
                     return "内置语义，非自定义选择组。上下半屏各一组：RGBA = 连续四条语义 lane 的覆盖率。";
                 case HoAttributeCompositeDebugMode.LaneSemanticId:
