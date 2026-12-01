@@ -70,7 +70,7 @@
 
 #### 0.3.1 参考系由 GD 生产，屏幕关联由消费者适配
 
-- 世界原点与前/右/上轴由 `HoGeometryDataReferenceFrame` 的骨骼 Transform 动态采样，GD 用扁平 Renderer 列表指定作用对象，不保存角色组默认或具名部件覆盖。
+- 世界原点与前/右/上轴由 `HoReferenceFrame` 的骨骼 Transform 动态采样，参考朝向组件用扁平 Renderer 列表指定作用对象，不保存角色组默认或具名部件覆盖。
 - 眼透读取 **ranked layer 0 的完整获胜身份** → 由消费者自己的映射取 GD 参考系 → 传入本次相机位置求角度。没有每相机角度表，也不跨 ID 平均方向。
 - 多个 Renderer 可共享一个 GD 来源。不同来源使用独立组件与作用列表；屏幕中共用同一个 OB 部件 ID 的 Renderer 无法区别作用范围，不同来源争用同一身份时映射无效。
 - **什么时候才需要真做逐像素朝向图**（满足任一条）：① 同一部件内部朝向逐像素不同（例如蒙皮后每个像素跟随不同骨骼）；② 出现需要 sample 级朝向的消费者（例如逐 sample 的光照参考系）。到那时再加 `_HoObjectBufferFacingTexture`，并且仍然与层 0 身份同步 resolve。

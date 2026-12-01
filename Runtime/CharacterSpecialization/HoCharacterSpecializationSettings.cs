@@ -215,7 +215,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
         [Header("眼睛透过 · 相机角度修正")]
         [InspectorName("启用相机角度修正")]
-        [Tooltip("开启后，眼睛透过按 GD ReferenceFrame 与当前相机的夹角衰减。在对象上添加 GD ReferenceFrame 并指定参考骨骼。")]
+        [Tooltip("开启后，眼睛透过按 Ho Reference Frame 与当前相机的夹角衰减。在对象上添加 Ho Reference Frame 并指定参考骨骼。")]
         [NonSerialized]
         public bool eyeRevealAngleEnabled;
 
@@ -290,7 +290,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         public float hairShadowAngleDegrees = 240.0f;
 
         [InspectorName("主光方向影响度")]
-        [Tooltip("把固定投影角度向主方向光投到角色面部平面的方向混合。需要对象有 GD ReferenceFrame；没有主光或有效参考系时回退到固定角度。")]
+        [Tooltip("把固定投影角度向主方向光投到角色面部平面的方向混合。需要对象有 Ho Reference Frame；没有主光或有效参考系时回退到固定角度。")]
         [Range(0.0f, 1.0f)]
         [NonSerialized]
         public float hairShadowMainLightInfluence = 0.0f;

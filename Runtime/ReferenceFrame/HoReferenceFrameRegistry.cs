@@ -1,20 +1,20 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace lilToon.URP.Extensions.GeometryData
+namespace lilToon.URP.Extensions.ReferenceFrame
 {
     /// <summary>Renderer-scoped frame producers. No identity, OB group, part names or camera state.</summary>
-    public static class HoGeometryReferenceFrameRegistry
+    public static class HoReferenceFrameRegistry
     {
-        private static readonly List<HoGeometryDataReferenceFrame> Sources = new List<HoGeometryDataReferenceFrame>();
-        internal static void Register(HoGeometryDataReferenceFrame source) { if (!Sources.Contains(source)) Sources.Add(source); }
-        internal static void Unregister(HoGeometryDataReferenceFrame source) => Sources.Remove(source);
-        public static IReadOnlyList<HoGeometryDataReferenceFrame> GetActiveSources() => Sources;
-        public static bool TryGetFrame(Renderer renderer, out HoGeometryFrameData data)
+        private static readonly List<HoReferenceFrame> Sources = new List<HoReferenceFrame>();
+        internal static void Register(HoReferenceFrame source) { if (!Sources.Contains(source)) Sources.Add(source); }
+        internal static void Unregister(HoReferenceFrame source) => Sources.Remove(source);
+        public static IReadOnlyList<HoReferenceFrame> GetActiveSources() => Sources;
+        public static bool TryGetFrame(Renderer renderer, out HoReferenceFrameData data)
         {
             data = default;
             if (renderer == null) return false;
-            HoGeometryDataReferenceFrame found = null;
+            HoReferenceFrame found = null;
             foreach (var source in Sources)
             {
                 if (source == null || !source.TryGetFrame(out var sample)) continue;

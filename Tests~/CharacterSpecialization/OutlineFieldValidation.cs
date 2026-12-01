@@ -187,7 +187,7 @@ public static class OutlineFieldValidation
         void Reference(Vector3 position)
         {
             var go = Keep(new GameObject("Outline plane reference")); go.transform.position = position;
-            var reference = go.AddComponent<lilToon.URP.Extensions.GeometryData.HoGeometryDataReferenceFrame>();
+            var reference = go.AddComponent<lilToon.URP.Extensions.ReferenceFrame.HoReferenceFrame>();
             reference.reference = go.transform;
         }
         Reference(new Vector3(0, 1, -2)); frames.Capture();

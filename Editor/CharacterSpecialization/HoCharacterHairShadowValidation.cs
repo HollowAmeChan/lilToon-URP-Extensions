@@ -187,11 +187,11 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                     pixels[y*width+x]=new Color(0,1,x>=24&&x<40&&y>=12&&y<24?1:0,0);
                 semantic.SetPixels(pixels);semantic.Apply();semantic.filterMode=FilterMode.Point;
                 identity.SetPixel(0,0,new Color(1f/255,1f/255,0,0));identity.Apply();
-                frames.SetData(new[] {default(lilToon.URP.Extensions.GeometryData.HoGeometryFrameData),
-                    new lilToon.URP.Extensions.GeometryData.HoGeometryFrameData {originValid=new Vector4(0,0,0,1),forward=Vector3.back,right=Vector3.right,up=Vector3.up}});
+                frames.SetData(new[] {default(lilToon.URP.Extensions.ReferenceFrame.HoReferenceFrameData),
+                    new lilToon.URP.Extensions.ReferenceFrame.HoReferenceFrameData {originValid=new Vector4(0,0,0,1),forward=Vector3.back,right=Vector3.right,up=Vector3.up}});
                 var map=new uint[65536];map[257]=1;identities.SetData(map);
-                material.SetBuffer("_HoGDObjectFrames",frames);material.SetBuffer("_HoGDIdentityFrameSlots",identities);
-                material.SetInt("_HoGDObjectFrameCount",2);material.SetFloat("_HoACActive",1);
+                material.SetBuffer("_HoCharacterReferenceFrames",frames);material.SetBuffer("_HoCharacterIdentityFrameSlots",identities);
+                material.SetInt("_HoCharacterReferenceFrameCount",2);material.SetFloat("_HoACActive",1);
                 material.SetTexture("_HoObjectBufferId0Texture",identity);
                 material.SetTexture("_lilHoCharacterObjectSemantic0_3Texture",semantic);
                 material.SetTexture("_lilHoCharacterObjectSemantic4_7Texture",Texture2D.blackTexture);

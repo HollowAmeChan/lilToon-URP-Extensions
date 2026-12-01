@@ -2,7 +2,7 @@
 #define HO_CHARACTER_HAIR_SHADOW_INCLUDED
 
 float2 HoCharacterResolveHairShadowDirection(
-    HoGDObjectFrame frame,
+    HoCharacterObjectFrame frame,
     float4 surfaceToLight,
     float4x4 worldToClip,
     float2 screenSize,

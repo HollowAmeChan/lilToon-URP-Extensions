@@ -1,24 +1,24 @@
 # Ho-GeometryData
 
-状态：ReferenceFrame、OutlineCorrection 与 Tension 首版代码已实现。GD 发布专用数据，消费者自己选择来源；不建立通用属性覆盖链。Tension 的正式 GPU / 材质验证记录见下文。
+GD 发布 OutlineCorrection 与 Tension 的逐顶点数据。参考朝向由独立组件提供。Tension 的正式 GPU / 材质验证记录见下文。
 
-组件类名统一包含 `GeometryData`：`HoGeometryDataReferenceFrame`、`HoGeometryDataOutlineCorrection`、`HoGeometryDataTension`。lilToon 的默认关闭 `Tesion`、拉伸/挤压两组 BaseColor + NormalMap 契约见 [Tesion 设计](计划/Ho-GeometryData-Tesion-Plan.md)。
+顶点数据组件为 `HoGeometryDataOutlineCorrection` 与 `HoGeometryDataTension`。lilToon 的默认关闭 `Tesion`、拉伸/挤压两组 BaseColor + NormalMap 契约见 [Tesion 设计](计划/Ho-GeometryData-Tesion-Plan.md)。
 
 ## 1. 参考朝向与眼透
 
-在任意对象添加 `Rendering/Ho-GeometryData ReferenceFrame`，将骨骼或参考空物体赋给“方向来源（骨骼 Transform）”，配置前/右/上轴。在“作用 Renderer”中直接陈列 MeshRenderer / SkinnedMeshRenderer；没有别名或 GD part。组件不必与 OB 位于同一对象，OB 不保存 GD 引用。
+在任意对象添加 `Rendering/Ho Reference Frame`，将骨骼或参考空物体赋给“方向来源（骨骼 Transform）”，配置前/右/上轴。在“作用 Renderer”中直接陈列 MeshRenderer / SkinnedMeshRenderer；没有别名或 GD part。组件不必与 OB 位于同一对象，OB 不保存 GD 引用。
 
-空列表只作用于组件同对象上的 Renderer，不自动覆盖子级或整个角色。“添加子级 Renderer”是可手动点击的收集按钮。不同方向来源使用不同 GD 组件及其作用列表，不能将两个参考系隐式叠加到同一 Renderer。
+空列表只作用于组件同对象上的 Renderer，不自动覆盖子级或整个角色。“添加子级 Renderer”是可手动点击的收集按钮。不同方向来源使用不同参考朝向组件及其作用列表，不能将两个参考系隐式叠加到同一 Renderer。
 
-OB 只生产身份。GD 的 Renderer 注册与 CPU 输出不依赖 OB；CharacterSpecialization 消费适配器把 Renderer 输出关联到屏幕的完整 16 bit 身份。旧 `faceBone` / 轴配置、`HoFaceAxis`、`TryGetWorldFacing` 和 `geometryReferenceFrame` 已删除，不做旧配置兼容或自动迁移；场景/预制件由用户自行调整。
+OB 只生产身份。参考朝向的 Renderer 注册与 CPU 输出独立维护；CharacterSpecialization 消费适配器把 Renderer 输出关联到屏幕的完整 16 bit 身份。旧 `faceBone` / 轴配置、`HoFaceAxis`、`TryGetWorldFacing` 和 `geometryReferenceFrame` 已删除，不做旧配置兼容或自动迁移；场景/预制件由用户自行调整。
 
 ReferenceFrame 提供世界原点和轴，随 Transform 动态更新。眼透保持既有角度与衰减公式，在 shader 中以当前 pass 捕获的相机位置求值。没有每相机 yaw/pitch 纹理；不同相机的视角参数分开，参考系内容未变时不重复上传。
 
 未提供、禁用或无效参考系时角度因子回到 1。`EyeAngleFactor (16)` 看衰减；`ReferenceFrameView (17)` 看当前求值的 yaw/pitch，B 是有效参考系的修正强度，无参考系的表面为黑色。编号不变，不再按角色组把同一角度显示到全身。
 
-眼透合成读取遮挡处的层 0 表面身份，所以需要将参与眼透的前发 Renderer 加入作用列表。共用同一个 OB 部件 ID 的 Renderer 在屏幕中无法区分，它们会共用该身份的参考系；需要不同作用范围时，为它们配置不同 OB 部件身份。不同 GD 来源争用同一 Renderer 或屏幕身份时，该映射无效，没有后者覆盖前者的规则。
+眼透合成读取遮挡处的层 0 表面身份，所以需要将参与眼透的前发 Renderer 加入作用列表。共用同一个 OB 部件 ID 的 Renderer 在屏幕中无法区分，它们会共用该身份的参考系；需要不同作用范围时，为它们配置不同 OB 部件身份。不同参考朝向来源争用同一 Renderer 或屏幕身份时，该映射无效，没有后者覆盖前者的规则。
 
-该消费者自己持有 frame palette、身份到 frame 的索引表及资源寿命，并声明两个 buffer 的 RG 读依赖，因此只使用眼透朝向时无需额外添加 GD RendererFeature。骨骼运动只更新紧凑的世界参考系表，身份关系没变时不重复上传索引表。其他消费者通过 `HoGeometryReferenceFrameRegistry.TryGetFrame(Renderer, out data)` 使用 CPU 输出或建立自己的 GPU 绑定接口。
+该消费者自己持有 frame palette、身份到 frame 的索引表及资源寿命，并声明两个 buffer 的 RG 读依赖，因此只使用眼透朝向时无需额外添加 GD RendererFeature。骨骼运动只更新紧凑的世界参考系表，身份关系没变时不重复上传索引表。其他消费者通过 `HoReferenceFrameRegistry.TryGetFrame(Renderer, out data)` 使用 CPU 输出或建立自己的 GPU 绑定接口。
 
 ## 2. 描边修正
 
@@ -99,7 +99,7 @@ research 中的边长、面积、角点角变化 Compute 原型通过 8 组 CPU/
 2. **Scene / Game**：Volume 中分别控制，默认值均开启，但默认调试模式关闭。Layer Mask 只过滤预览，热图满量程默认 0.2，不改变测量或材质。
 3. **Feature → 数据源**：查看场景的参考系 / 描边 / Tesion 组件，点“定位”打开组件自己的准备按钮。这里显示缓存、槽、版本、生产帧 / 次数与失败原因。
 4. **Feature → 运行**：检查当前 Renderer 是否曾执行此 Feature。Volume 的“启用”勾选 Override 后覆盖运行兜底；未勾选则使用 Feature 运行值。
-5. **参考朝向**：选择 HoGeometryDataReferenceFrame，在 Scene 查看前蓝 / 右红 / 上绿；眼透观察角继续由 CharacterSpecialization 的 ReferenceFrameView / EyeAngleFactor 检查。
+5. **参考朝向**：选择 HoReferenceFrame，在 Scene 查看前蓝 / 右红 / 上绿；眼透观察角继续由 CharacterSpecialization 的 ReferenceFrameView / EyeAngleFactor 检查。
 
 | 数据预览 | 读法 |
 | --- | --- |

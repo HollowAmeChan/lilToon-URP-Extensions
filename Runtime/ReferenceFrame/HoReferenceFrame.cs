@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Scripting.APIUpdating;
 
-namespace lilToon.URP.Extensions.GeometryData
+namespace lilToon.URP.Extensions.ReferenceFrame
 {
     // Local-axis choices. The producer has no camera or object-identity state.
-    public enum HoGeometryAxis
+    public enum HoReferenceAxis
     {
         [InspectorName("+Y (Up)")] Up = 0,
         [InspectorName("-Y (Down)")] Down = 1,
@@ -17,34 +18,35 @@ namespace lilToon.URP.Extensions.GeometryData
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    public struct HoGeometryFrameData : IEquatable<HoGeometryFrameData>
+    public struct HoReferenceFrameData : IEquatable<HoReferenceFrameData>
     {
         public Vector4 originValid;
         public Vector4 forward;
         public Vector4 right;
         public Vector4 up;
         public bool IsValid => originValid.w > 0.5f;
-        public bool Equals(HoGeometryFrameData other) => originValid.Equals(other.originValid)
+        public bool Equals(HoReferenceFrameData other) => originValid.Equals(other.originValid)
             && forward.Equals(other.forward) && right.Equals(other.right) && up.Equals(other.up);
     }
 
     /// <summary>Dynamic object/bone frame. Camera-relative evaluation belongs to its consumer.</summary>
     [ExecuteAlways, DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/Ho-GeometryData ReferenceFrame")]
-    public sealed class HoGeometryDataReferenceFrame : MonoBehaviour
+    [AddComponentMenu("Rendering/Ho Reference Frame")]
+    [MovedFrom(true, "lilToon.URP.Extensions.GeometryData", null, "HoGeometryDataReferenceFrame")]
+    public sealed class HoReferenceFrame : MonoBehaviour
     {
         [InspectorName("方向来源（骨骼 Transform）")]
         [Tooltip("提供世界原点与方向，例如 Head 骨骼。它是方向来源，作用对象在下面的 Renderer 列表中指定。")]
         public Transform reference;
-        [InspectorName("前轴")] public HoGeometryAxis forwardAxis = HoGeometryAxis.Forward;
-        [InspectorName("右轴")] public HoGeometryAxis rightAxis = HoGeometryAxis.Right;
-        [InspectorName("上轴")] public HoGeometryAxis upAxis = HoGeometryAxis.Up;
+        [InspectorName("前轴")] public HoReferenceAxis forwardAxis = HoReferenceAxis.Forward;
+        [InspectorName("右轴")] public HoReferenceAxis rightAxis = HoReferenceAxis.Right;
+        [InspectorName("上轴")] public HoReferenceAxis upAxis = HoReferenceAxis.Up;
         [InspectorName("作用 Renderer")]
         [Tooltip("扁平列表，支持 SkinnedMeshRenderer 与 MeshRenderer，不需要别名或 OB 引用。空列表只尝试同对象上的 Renderer，不自动扩展整个角色。")]
         public List<Renderer> targetRenderers = new List<Renderer>();
-        private void OnEnable() => HoGeometryReferenceFrameRegistry.Register(this);
-        private void OnDisable() => HoGeometryReferenceFrameRegistry.Unregister(this);
-        public bool TryGetFrame(out HoGeometryFrameData data)
+        private void OnEnable() => HoReferenceFrameRegistry.Register(this);
+        private void OnDisable() => HoReferenceFrameRegistry.Unregister(this);
+        public bool TryGetFrame(out HoReferenceFrameData data)
         {
             data = default;
             if (!isActiveAndEnabled) return false;
@@ -60,8 +62,8 @@ namespace lilToon.URP.Extensions.GeometryData
             foreach (var renderer in targetRenderers) if (renderer != null) yield return renderer;
         }
 
-        public static bool Sample(Transform source, HoGeometryAxis forwardAxis,
-            HoGeometryAxis rightAxis, HoGeometryAxis upAxis, out HoGeometryFrameData data)
+        public static bool Sample(Transform source, HoReferenceAxis forwardAxis,
+            HoReferenceAxis rightAxis, HoReferenceAxis upAxis, out HoReferenceFrameData data)
         {
             data = default;
             if (source == null) return false;
@@ -73,15 +75,15 @@ namespace lilToon.URP.Extensions.GeometryData
             return true;
         }
 
-        private static Vector3 Axis(Transform source, HoGeometryAxis axis)
+        private static Vector3 Axis(Transform source, HoReferenceAxis axis)
         {
             switch (axis)
             {
-                case HoGeometryAxis.Up: return source.up;
-                case HoGeometryAxis.Down: return -source.up;
-                case HoGeometryAxis.Right: return source.right;
-                case HoGeometryAxis.Left: return -source.right;
-                case HoGeometryAxis.Forward: return source.forward;
+                case HoReferenceAxis.Up: return source.up;
+                case HoReferenceAxis.Down: return -source.up;
+                case HoReferenceAxis.Right: return source.right;
+                case HoReferenceAxis.Left: return -source.right;
+                case HoReferenceAxis.Forward: return source.forward;
                 default: return -source.forward;
             }
         }

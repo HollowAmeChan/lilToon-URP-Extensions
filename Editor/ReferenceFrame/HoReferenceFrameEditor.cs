@@ -1,21 +1,21 @@
-using lilToon.URP.Extensions.GeometryData;
+using lilToon.URP.Extensions.ReferenceFrame;
 using UnityEditor;
 using UnityEngine;
 
-namespace lilToon.URP.Extensions.Editor.GeometryData
+namespace lilToon.URP.Extensions.Editor.ReferenceFrame
 {
-    [CustomEditor(typeof(HoGeometryDataReferenceFrame)), CanEditMultipleObjects]
-    internal sealed class HoGeometryDataReferenceFrameEditor : UnityEditor.Editor
+    [CustomEditor(typeof(HoReferenceFrame)), CanEditMultipleObjects]
+    internal sealed class HoReferenceFrameEditor : UnityEditor.Editor
     {
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();
-            EditorGUILayout.HelpBox("方向来源是骨骼 Transform；作用对象是 Renderer 列表。眼透从 GD 输出关联屏幕身份，OB 不需要引用此组件。空列表不扩展到整个角色。", MessageType.None);
+            EditorGUILayout.HelpBox("方向来源是骨骼 Transform；作用对象是 Renderer 列表。角色特化把参考朝向关联到对应表面。空列表不扩展到整个角色。", MessageType.None);
             if (GUILayout.Button("添加子级 Renderer"))
             {
-                foreach (HoGeometryDataReferenceFrame producer in targets)
+                foreach (HoReferenceFrame producer in targets)
                 {
-                    Undo.RecordObject(producer, "添加 GD 参考系作用对象");
+                    Undo.RecordObject(producer, "添加参考朝向作用对象");
                     foreach (var renderer in producer.GetComponentsInChildren<Renderer>(true))
                         if ((renderer is MeshRenderer || renderer is SkinnedMeshRenderer) && !producer.targetRenderers.Contains(renderer))
                             producer.targetRenderers.Add(renderer);
@@ -23,10 +23,10 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
                 }
                 serializedObject.Update();
             }
-            if (targets.Length == 1 && ((HoGeometryDataReferenceFrame)target).TryGetFrame(out var frame))
+            if (targets.Length == 1 && ((HoReferenceFrame)target).TryGetFrame(out var frame))
             {
                 int count = 0;
-                foreach (var renderer in ((HoGeometryDataReferenceFrame)target).GetTargetRenderers()) count++;
+                foreach (var renderer in ((HoReferenceFrame)target).GetTargetRenderers()) count++;
                 if (count == 0) EditorGUILayout.HelpBox("尚未指定作用 Renderer；目前只有参考系数据，眼透没有可关联的作用对象。", MessageType.Info);
                 EditorGUILayout.Space();
                 using (new EditorGUI.DisabledScope(true))
@@ -40,10 +40,10 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
         }
         private void OnSceneGUI()
         {
-            var producer = (HoGeometryDataReferenceFrame)target;
-            if (producer.TryGetFrame(out var frame)) DrawFrame(frame, "GD 参考系");
+            var producer = (HoReferenceFrame)target;
+            if (producer.TryGetFrame(out var frame)) DrawFrame(frame, "参考朝向");
         }
-        private static void DrawFrame(HoGeometryFrameData frame, string label)
+        private static void DrawFrame(HoReferenceFrameData frame, string label)
         {
             Vector3 origin = frame.originValid;
             float size = HandleUtility.GetHandleSize(origin) * 0.6f;

@@ -58,10 +58,10 @@
 
 最终 `revealMask × angleFactor` **只作用于眼透颜色混合**，前发投影的 receiver 与 debug 3 的原始 revealMask 不受影响。
 
-### 3.3 当前数据流（GD ReferenceFrame）
+### 3.3 当前数据流（Ho Reference Frame）
 
 ```
-GD ReferenceFrame：骨骼/空物体 + 前/右/上轴
+Ho Reference Frame：骨骼/空物体 + 前/右/上轴
   -> 动态世界参考系（独立于相机）
 GD：Renderer 作用列表 -> 世界 FrameData
 眼透消费适配器：OB 完整身份 -> FrameData 行
@@ -73,7 +73,7 @@ GD：Renderer 作用列表 -> 世界 FrameData
 
 每相机的角度纹理与 `HoCharacterEyeAngleTable` 已删除。参考系未改变时共用上传，相机只作为消费参数；相机参数在 RenderGraph 记录时捕获，不延迟读取会变化的 Camera 对象。
 
-在任意对象上添加 `Rendering/Ho-GeometryData ReferenceFrame`，设置参考骨骼、轴和扁平 Renderer 作用列表。OB 不保存 GD 引用；眼透适配器将 Renderer 的 GD 输出关联到 AC 层 0 的完整身份。眼透发生在前发遮挡像素，前发 Renderer 必须包含在作用列表中。旧场景由用户自行配置，不保留旧朝向字段的兼容读取。
+在任意对象上添加 `Rendering/Ho Reference Frame`，设置参考骨骼、轴和扁平 Renderer 作用列表。OB 不保存 GD 引用；眼透适配器将 Renderer 的参考系输出关联到 AC 层 0 的完整身份。眼透发生在前发遮挡像素，前发 Renderer 必须包含在作用列表中。旧场景由用户自行配置，不保留旧朝向字段的兼容读取。
 
 世界参考系与身份索引 buffer 由眼透消费适配器管理寿命，域重载/Play 边界释放后按需重建。未提供或禁用参考系时角度因子为 1。其他眼透遮罩与混色公式保持原行为。
 
@@ -91,7 +91,7 @@ GD：Renderer 作用列表 -> 世界 FrameData
 | OB 组 ID | 角色身份，**自动分配**；不再是参考系表行号 |
 | 部件的「标签」 | 决定捕获画不画：`脸` → 脸捕获（MRT0），`眼睛` → 眼捕获（MRT1）；`前发 / 眼透区` 决定屏幕空间那两把门 |
 
-GD 可与 OB 分开挂载。不同 GD 来源争用同一 Renderer 或同一屏幕身份时关联无效，没有覆盖优先级。共用 OB 部件 ID 的 Renderer 在屏幕中无法区分，独立作用范围需分开部件身份。
+GD 可与 OB 分开挂载。不同参考朝向来源争用同一 Renderer 或同一屏幕身份时关联无效，没有覆盖优先级。共用 OB 部件 ID 的 Renderer 在屏幕中无法区分，独立作用范围需分开部件身份。
 
 ### 4.2 Volume / RendererFeature 参数（默认 90 / 60 / 40）
 

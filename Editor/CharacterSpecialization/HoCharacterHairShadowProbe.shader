@@ -10,7 +10,7 @@ Shader "Hidden/Ho-CharacterSpecialization/HairShadowProbe"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/GeometryData/Shaders/HoGeometryDataReferenceFrame.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterReferenceFrame.hlsl"
             #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterHairShadow.hlsl"
             float4 _TestOrigin, _TestNormal, _TestLight, _TestParams;
             float4x4 _TestWorldToClip;
@@ -19,7 +19,7 @@ Shader "Hidden/Ho-CharacterSpecialization/HairShadowProbe"
             V Vert(A input) { V output; output.positionCS = TransformObjectToHClip(input.positionOS.xyz); return output; }
             float4 Frag(V input) : SV_Target
             {
-                HoGDObjectFrame frame;
+                HoCharacterObjectFrame frame;
                 frame.originValid = _TestOrigin;
                 frame.forward = _TestNormal;
                 frame.right = 0;

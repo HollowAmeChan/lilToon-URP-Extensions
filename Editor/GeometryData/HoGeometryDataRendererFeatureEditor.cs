@@ -9,9 +9,8 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
     internal sealed class HoGeometryDataRendererFeatureEditor : UnityEditor.Editor
     {
         private SerializedProperty settings;
-        private bool showRuntime, showSources, showReferences, showOutlines, showTensions;
+        private bool showRuntime, showSources, showOutlines, showTensions;
         private double refreshAt;
-        private HoGeometryDataReferenceFrame[] references = new HoGeometryDataReferenceFrame[0];
         private HoGeometryDataOutlineCorrection[] outlines = new HoGeometryDataOutlineCorrection[0];
         private HoGeometryDataTension[] tensions = new HoGeometryDataTension[0];
         private void OnEnable() => settings = serializedObject.FindProperty("settings");
@@ -22,8 +21,8 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
             if (settings == null) { DrawDefaultInspector(); return; }
             RefreshSources();
             var feature = (HoGeometryDataRendererFeature)target;
-            EditorGUILayout.HelpBox("GD 生产专用几何数据。描边与 Tesion 需要此 Feature 发布；参考朝向由组件提供，眼透自己消费。调试在 Volume 的 Ho-GeometryData 中；展开“数据源”定位对象与无效原因。", MessageType.Info);
-            EditorGUILayout.LabelField("已载入数据源", $"参考系 {references.Length} / 描边 {outlines.Length} / Tesion {tensions.Length}");
+            EditorGUILayout.HelpBox("GD 发布描边修正与 Tension 的逐顶点数据。调试在 Volume 的 Ho-GeometryData 中。", MessageType.Info);
+            EditorGUILayout.LabelField("已载入数据源", $"描边 {outlines.Length} / Tension {tensions.Length}");
             if (LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", LilUrpEditorSectionGui.BoolSummary(Find("enabled")), new Color(0.46f, 0.64f, 0.92f)))
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -40,15 +39,8 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
-                    if (references.Length + outlines.Length + tensions.Length == 0)
-                        EditorGUILayout.HelpBox("当前没有场景组件。先在对象上添加 HoGeometryDataReferenceFrame、HoGeometryDataOutlineCorrection 或 HoGeometryDataTension。", MessageType.Info);
-                    showReferences = EditorGUILayout.Foldout(showReferences, $"参考朝向 ({references.Length})", true);
-                    if (showReferences) foreach (var p in references)
-                    {
-                        if (p == null) continue;
-                        SourceLink(p);
-                        EditorGUILayout.LabelField(p.TryGetFrame(out _) ? "有效；选择组件后在 Scene 显示前/右/上轴。" : "未启用或未指定参考朝向。");
-                    }
+                    if (outlines.Length + tensions.Length == 0)
+                        EditorGUILayout.HelpBox("先在对象上添加 HoGeometryDataOutlineCorrection 或 HoGeometryDataTension。", MessageType.Info);
                     showOutlines = EditorGUILayout.Foldout(showOutlines, $"描边修正 ({outlines.Length})", true);
                     if (showOutlines) foreach (var p in outlines)
                     {
@@ -85,7 +77,7 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
         {
             if (EditorApplication.timeSinceStartup < refreshAt) return;
             refreshAt = EditorApplication.timeSinceStartup + 0.5;
-            references = SceneSources<HoGeometryDataReferenceFrame>(); outlines = SceneSources<HoGeometryDataOutlineCorrection>(); tensions = SceneSources<HoGeometryDataTension>();
+            outlines = SceneSources<HoGeometryDataOutlineCorrection>(); tensions = SceneSources<HoGeometryDataTension>();
         }
         private static T[] SceneSources<T>() where T : Component
         {

@@ -2,25 +2,26 @@ using System;
 using System.Collections.Generic;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.ObjectBuffer;
+using lilToon.URP.Extensions.ReferenceFrame;
 using UnityEngine;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
-    /// <summary>Consumer adapter: associates OB screen identities with Renderer-scoped GD frame outputs.</summary>
+    /// <summary>Consumer adapter: associates OB screen identities with Renderer-scoped reference frames.</summary>
     public sealed class HoCharacterReferenceFrameBuffer : IDisposable
     {
         public const int IdentityCapacity = 65536;
         public const int Stride = 64;
-        public static readonly int BufferId = Shader.PropertyToID("_HoGDObjectFrames");
-        public static readonly int IdentityMapId = Shader.PropertyToID("_HoGDIdentityFrameSlots");
-        public static readonly int FrameCountId = Shader.PropertyToID("_HoGDObjectFrameCount");
-        public static readonly int ViewPositionId = Shader.PropertyToID("_HoGDObserverPosition");
+        public static readonly int BufferId = Shader.PropertyToID("_HoCharacterReferenceFrames");
+        public static readonly int IdentityMapId = Shader.PropertyToID("_HoCharacterIdentityFrameSlots");
+        public static readonly int FrameCountId = Shader.PropertyToID("_HoCharacterReferenceFrameCount");
+        public static readonly int ViewPositionId = Shader.PropertyToID("_HoCharacterObserverPosition");
         private static readonly uint[] IdentityRows = new uint[IdentityCapacity];
         private static readonly uint[] PendingIdentities = new uint[IdentityCapacity];
-        private static readonly List<HoGeometryFrameData> PendingFrames = new List<HoGeometryFrameData>();
+        private static readonly List<HoReferenceFrameData> PendingFrames = new List<HoReferenceFrameData>();
         private static readonly Dictionary<Renderer, uint> RendererFrames = new Dictionary<Renderer, uint>();
         private static readonly HashSet<uint> ConflictingIdentities = new HashSet<uint>();
-        private static HoGeometryFrameData[] frames = Array.Empty<HoGeometryFrameData>();
+        private static HoReferenceFrameData[] frames = Array.Empty<HoReferenceFrameData>();
         private static GraphicsBuffer buffer;
         private static GraphicsBuffer identityMap;
         private static int leases;
@@ -41,7 +42,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             RendererFrames.Clear();
             ConflictingIdentities.Clear();
             Array.Clear(PendingIdentities, 0, IdentityCapacity);
-            foreach (var source in HoGeometryReferenceFrameRegistry.GetActiveSources())
+            foreach (var source in HoReferenceFrameRegistry.GetActiveSources())
             {
                 if (source == null || !source.TryGetFrame(out var frame)) continue;
                 uint index = (uint)PendingFrames.Count;
@@ -73,7 +74,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             if (buffer == null || !buffer.IsValid() || buffer.count < capacity)
             {
                 buffer?.Dispose();
-                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, Stride) { name = "Ho-Character GD Frames" };
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, Stride) { name = "Ho-Character Reference Frames" };
                 frameChanged = true;
             }
             if (frameChanged)
@@ -85,7 +86,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             // Bone motion updates the compact frame palette; the 256 KiB identity map only changes with associations.
             bool mapChanged = identityMap == null || !identityMap.IsValid();
             for (int i = 0; !mapChanged && i < IdentityCapacity; i++) mapChanged = IdentityRows[i] != PendingIdentities[i];
-            if (identityMap == null || !identityMap.IsValid()) identityMap = new GraphicsBuffer(GraphicsBuffer.Target.Structured, IdentityCapacity, 4) { name = "Ho-Character Identity to GD Frame" };
+            if (identityMap == null || !identityMap.IsValid()) identityMap = new GraphicsBuffer(GraphicsBuffer.Target.Structured, IdentityCapacity, 4) { name = "Ho-Character Identity to Reference Frame" };
             if (mapChanged)
             {
                 Array.Copy(PendingIdentities, IdentityRows, IdentityCapacity);
@@ -127,7 +128,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             identityMap?.Dispose();
             buffer = null;
             identityMap = null;
-            frames = Array.Empty<HoGeometryFrameData>();
+            frames = Array.Empty<HoReferenceFrameData>();
             Array.Clear(IdentityRows, 0, IdentityCapacity);
         }
 
