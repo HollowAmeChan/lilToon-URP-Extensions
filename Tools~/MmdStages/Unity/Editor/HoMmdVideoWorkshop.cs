@@ -36,7 +36,8 @@ public static class HoMmdVideoWorkshop
         public float poseTransitionSeconds;
         public int width = 720, height = 1280, fps = 60;
         public bool fullBody, disableRtgi;
-        public bool handStudy;
+        public bool handStudy, transparentBackground;
+        public string[] transparentHiddenObjects;
     }
     [Serializable] public sealed class Response { public string id, status, result; }
     [Serializable] sealed class BoneInfo

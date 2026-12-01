@@ -4,6 +4,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 sys.dont_write_bytecode = True
@@ -11,6 +12,62 @@ from render_presets import ASPECT_RATIOS, QUALITY_SHORT_EDGES, list_presets, res
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+
+
+def finish_transparent_recording(ffmpeg, source, output, audio):
+    report = json.loads(source.with_suffix(".render.json").read_text(encoding="utf-8-sig"))
+    size = (report["width"], report["height"])
+    if (not report.get("taaVerified") or not report.get("taaCurrentFrameAlpha") or
+            (report["taaHistoryWidth"], report["taaHistoryHeight"]) != size):
+        raise ValueError("Recording report did not verify TAA with current-frame alpha at the output size.")
+
+    # Unity's capture has premultiplied RGB. Convert in linear light before
+    # encoding straight alpha for compositing.
+    alpha_filter = (
+        "zscale=matrixin=709:transferin=iec61966-2-1:transfer=linear:range=full,"
+        "format=gbrap16le,unpremultiply=inplace=1:planes=7,"
+        "zscale=transferin=linear:transfer=iec61966-2-1:matrix=709:range=limited,"
+        "format=yuva444p10le"
+    )
+    duration = report["frames"] / report["fps"]
+    command = [str(ffmpeg), "-v", "error", "-xerror", "-n", "-i", str(source)]
+    if audio:
+        command += ["-i", str(audio)]
+    command += ["-map", "0:v:0", "-vf", alpha_filter, "-c:v", "prores_ks",
+                "-profile:v", "4", "-alpha_bits", "16", "-pix_fmt", "yuva444p10le",
+                "-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709"]
+    if audio:
+        offset = float(report.get("soundtrackTimeOffset", 0))
+        audio_filter = "apad"
+        if offset > 0:
+            audio_filter = f"adelay={offset * 1000:.6f}:all=1,apad"
+        elif offset < 0:
+            audio_filter = f"atrim=start={-offset:.9f},asetpts=PTS-STARTPTS,apad"
+        command += ["-map", "1:a:0", "-c:a", "pcm_s16le", "-af", audio_filter]
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".ho-alpha-", dir=output.parent) as staging:
+        encoded = pathlib.Path(staging) / "straight-alpha.mov"
+        subprocess.run([*command, "-t", f"{duration:.9f}", "-movflags", "+faststart",
+                        str(encoded)], check=True)
+        probe = ffmpeg.with_name("ffprobe" + ffmpeg.suffix)
+        streams = json.loads(subprocess.check_output(
+            [str(probe), "-v", "error", "-show_entries",
+             "stream=codec_type,codec_name,profile,width,height,pix_fmt,r_frame_rate,nb_frames",
+             "-of", "json", str(encoded)], encoding="utf-8"))["streams"]
+        video = next((stream for stream in streams if stream.get("codec_type") == "video"), {})
+        if (video.get("profile") != "4444" or not video.get("pix_fmt", "").startswith("yuva") or
+                (video.get("width"), video.get("height")) != size or
+                video.get("r_frame_rate") != f"{report['fps']}/1" or
+                video.get("nb_frames") != str(report["frames"]) or
+                (audio and not any(stream.get("codec_type") == "audio" for stream in streams))):
+            raise ValueError("Encoded output does not match the transparent recording settings.")
+        output_report = output.with_suffix(".render.json")
+        if output.exists() or output_report.exists():
+            raise ValueError("Transparent output already exists.")
+        encoded.rename(output)
+        report["delivery"] = {"codec": "ProRes 4444", "alphaMode": "straight", "file": output.name}
+        output_report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def main():
@@ -34,6 +91,8 @@ def main():
     parser.add_argument("--seconds", type=float, default=0)
     parser.add_argument("--aa", choices=["inherit", "taa", "smaa", "fxaa", "none"],
                         help="Recording-camera AA override for this play session; defaults to the saved camera setting")
+    parser.add_argument("--transparent", action="store_true",
+                        help="Record a ProRes 4444 MOV with straight alpha and current-frame TAA coverage.")
     parser.add_argument("--post-stack", choices=["authored", "image-off", "screen-off"], default="authored",
                         help="Diagnostic A/B only; off variants use a temporary runtime Volume profile")
     parser.add_argument("--position", type=float, nargs=3, metavar=("X", "Y", "Z"),
@@ -48,6 +107,10 @@ def main():
     parser.add_argument("--disable-rtgi", action="store_true", help="Capture diagnostic without RTGI; scene profile edits are transient")
     parser.add_argument("--timeout", type=int, default=3600)
     args = parser.parse_args()
+    if args.transparent and args.action != "record":
+        parser.error("--transparent applies to record")
+    if args.transparent and args.aa not in (None, "taa"):
+        parser.error("--transparent uses TAA with current-frame alpha")
     if args.action == "presets":
         print(json.dumps(list_presets(), ensure_ascii=False, indent=2))
         return
@@ -123,6 +186,8 @@ def main():
     request = dict(config)
     identifier = uuid.uuid4().hex
     request.update(id=identifier, action=args.action)
+    transparent_output = None
+    soundtrack = None
     if args.camera_name is not None:
         request["cameraName"] = args.camera_name
     if args.aa is not None:
@@ -143,14 +208,24 @@ def main():
             request["output"] = str(args.output.resolve())
     if args.action == "record":
         if not args.output:
-            parser.error("record requires --output (MP4 stem, without extension)")
-        if pathlib.Path(str(args.output) + ".mp4").exists():
+            parser.error("record requires --output (without a file extension)")
+        output_stem = args.output.resolve()
+        extension = ".mov" if args.transparent else ".mp4"
+        output = pathlib.Path(str(output_stem) + extension)
+        if output.exists() or (args.transparent and output.with_suffix(".render.json").exists()):
             raise SystemExit("Recording exists; select a new output stem.")
-        request.update(output_settings, output=str(args.output.resolve()),
+        capture_stem = work / f"{identifier}-transparent" if args.transparent else output_stem
+        request.update(output_settings, output=str(capture_stem.resolve()),
                        seconds=args.seconds, fullBody=args.full_body, disableRtgi=args.disable_rtgi,
                        postStack=args.post_stack, enableParts=args.enable_part, disableParts=args.disable_part)
-        if args.aa is not None:
-            request["antialiasing"] = args.aa
+        request["transparentBackground"] = args.transparent
+        if args.transparent:
+            transparent_output = output
+            request["antialiasing"] = "taa"
+            if config.get("audio"):
+                soundtrack = args.project / config["audio"]
+                if not soundtrack.is_file():
+                    raise SystemExit(f"Soundtrack is missing: {soundtrack}")
         print("RENDER_PLAN " + json.dumps(output_settings, ensure_ascii=False), flush=True)
     temporary = work / (identifier + ".tmp")
     temporary.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
@@ -165,7 +240,8 @@ def main():
                 history.mkdir(exist_ok=True)
                 (history / (identifier + ".json")).write_text(
                     json.dumps({"request": request, "response": result}, ensure_ascii=False, indent=2), encoding="utf-8")
-                print(json.dumps(result, ensure_ascii=False))
+                if transparent_output is None or result.get("status") != "ok":
+                    print(json.dumps(result, ensure_ascii=False))
                 if result.get("status") != "ok":
                     raise SystemExit(1)
                 if args.action == "record" and status_path.exists():
@@ -184,6 +260,15 @@ def main():
                         time.sleep(.5)
                     else:
                         raise SystemExit("Video is written, but Unity has not returned to edit mode; inspect before the next recording.")
+                if transparent_output is not None:
+                    source = pathlib.Path(result["result"])
+                    try:
+                        print("Encoding straight-alpha ProRes 4444.", flush=True)
+                        finish_transparent_recording(args.ffmpeg, source, transparent_output, soundtrack)
+                    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                        raise SystemExit(f"Transparent encoding failed. Recorder source retained at {source}: {error}") from error
+                    result["result"] = str(transparent_output)
+                    print(json.dumps(result, ensure_ascii=False))
                 return
             if args.action == "record" and (work / "progress.json").exists():
                 progress = json.loads((work / "progress.json").read_text(encoding="utf-8-sig"))

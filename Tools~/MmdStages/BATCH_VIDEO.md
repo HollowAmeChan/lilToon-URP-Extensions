@@ -84,6 +84,16 @@ Unicode 规范化名称的一对多本地绑定，保存在组件内；不创建
 
 ## 批次渲染
 
+### 透明底导出
+
+`record --transparent` 输出带直通 Alpha 的 ProRes 4444 MOV。有 BGM 的配置会自动合入原音轨。录制相机的 RGB 使用 TAA，Alpha 取当前帧的空间滤波结果。透明录制关闭角色主体描边，外轮廓可在合成时添加。
+
+在动作配置的 `transparentHiddenObjects` 中填写需要临时隐藏的场景层级路径，例如 `["10 默认镜面舞台/地板"]`。路径从场景根物体开始，只在透明录制时使用。
+
+```powershell
+python Tools~/MmdStages/video-cli.py record --config "<动作配置.json>" --transparent --quality high --aspect portrait --fps 60 --output "<输出文件名，不含扩展名>"
+```
+
 `render-video-batch.py` 读取批次 JSON，串行调用已有 `video-cli.py record` 和 `mux`。
 每个条目包含 `name`、`scene`、`config`、`output`、`status`；
 批次明确声明 `qualityPreset`、`aspectPreset`、`width`、`height`、`fps`、

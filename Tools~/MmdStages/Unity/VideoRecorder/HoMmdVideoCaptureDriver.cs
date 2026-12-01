@@ -57,7 +57,8 @@ public sealed class HoMmdVideoCaptureRequest
     public float seconds;
     public int width = 720, height = 1280, fps = 60;
     public bool fullBody, disableRtgi;
-    public bool handStudy;
+    public bool handStudy, transparentBackground;
+    public string[] transparentHiddenObjects;
 }
 [Serializable]
 public sealed class HoMmdVideoCaptureResponse { public string id, status, result; }
@@ -80,6 +81,9 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
     string work;
     Camera captureCamera;
     RenderTexture previousCameraTarget, recordingTarget;
+    CameraClearFlags previousClearFlags;
+    Color previousClearColor;
+    bool previousCurrentFrameAlpha;
     bool previousCameraEnabled;
     float previousCameraAspect;
     UniversalAdditionalCameraData captureCameraData;
@@ -110,6 +114,7 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
                 .Select(x => x.GetComponent<HoVmdSequencePlayer>()).Where(x => x != null).ToArray();
             sequence = sequences.First(x => x.CameraPlayer != null);
             ApplyPartToggles();
+            if (request.transparentBackground) ConfigureTransparentScene();
             foreach (var item in sequences)
             {
                 item.ExternallyDriven = true;
@@ -145,6 +150,13 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
             EditorApplication.update += Pump;
             Camera camera = sequence.CameraPlayer.TargetCamera;
             captureCamera = camera;
+            if (request.transparentBackground)
+            {
+                previousClearFlags = camera.clearFlags;
+                previousClearColor = camera.backgroundColor;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.clear;
+            }
             previousCameraTarget = camera.targetTexture;
             previousCameraEnabled = camera.enabled;
             previousCameraAspect = camera.aspect;
@@ -160,6 +172,11 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
             camera.enabled = true;
             camera.aspect = (float)request.width / request.height;
             captureCameraData = camera.GetUniversalAdditionalCameraData();
+            if (request.transparentBackground)
+            {
+                previousCurrentFrameAlpha = captureCameraData.taaSettings.useCurrentFrameAlpha;
+                captureCameraData.taaSettings.useCurrentFrameAlpha = true;
+            }
             switch ((request.antialiasing ?? "inherit").ToLowerInvariant())
             {
                 case "inherit": case "": break;
@@ -210,13 +227,17 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
             movieSettings.name = "Ho MMD portrait video";
             movieSettings.Enabled = true;
             movieSettings.CaptureAudio = false; // Mux the original soundtrack sample-accurately after offline rendering.
-            movieSettings.CaptureAlpha = false;
-            movieSettings.EncoderSettings = new CoreEncoderSettings {
-                Codec = CoreEncoderSettings.OutputCodec.MP4,
-                EncodingQuality = CoreEncoderSettings.VideoEncodingQuality.High };
+            if (request.transparentBackground)
+                movieSettings.EncoderSettings = new ProResEncoderSettings {
+                    Format = ProResEncoderSettings.OutputFormat.ProRes4444 };
+            else
+                movieSettings.EncoderSettings = new CoreEncoderSettings {
+                    Codec = CoreEncoderSettings.OutputCodec.MP4,
+                    EncodingQuality = CoreEncoderSettings.VideoEncodingQuality.High };
             movieSettings.ImageInputSettings = new CameraInputSettings {
                 Source = ImageSource.MainCamera, OutputWidth = request.width, OutputHeight = request.height,
                 CaptureUI = false };
+            movieSettings.CaptureAlpha = request.transparentBackground;
             movieSettings.OutputFile = Path.GetFullPath(request.output);
             Directory.CreateDirectory(Path.GetDirectoryName(movieSettings.OutputFile));
             controllerSettings = ScriptableObject.CreateInstance<RecorderControllerSettings>();
@@ -248,6 +269,28 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
             started = true;
         }
         catch (Exception e) { Finish(e); }
+    }
+
+    void ConfigureTransparentScene()
+    {
+        var roots = SceneManager.GetActiveScene().GetRootGameObjects();
+        foreach (var path in request.transparentHiddenObjects ?? Array.Empty<string>())
+        {
+            var names = path.Split(new[] { '/' }, 2);
+            var root = roots.SingleOrDefault(x => x.name == names[0]);
+            var target = names.Length == 1 ? root?.transform : root?.transform.Find(names[1]);
+            if (target == null)
+                throw new InvalidOperationException("Transparent capture object not found: " + path);
+            target.gameObject.SetActive(false);
+            toggledParts.Add(target.gameObject);
+        }
+
+        foreach (var volume in roots.SelectMany(x => x.GetComponentsInChildren<Volume>()))
+            if (volume.isActiveAndEnabled && volume.sharedProfile != null &&
+                volume.sharedProfile.TryGet(out lilToon.URP.Extensions.CharacterSpecialization.HoCharacterSpecializationVolume settings) &&
+                settings.Effects.value.subjectOutlineEnabled &&
+                volume.profile.TryGet(out lilToon.URP.Extensions.CharacterSpecialization.HoCharacterSpecializationVolume captureSettings))
+                captureSettings.Effects.value.subjectOutlineEnabled = false;
     }
 
     void ApplyPartToggles()
@@ -474,6 +517,13 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
                 captureCamera.targetTexture = previousCameraTarget;
                 captureCamera.enabled = previousCameraEnabled;
                 captureCamera.aspect = previousCameraAspect;
+                if (request.transparentBackground)
+                {
+                    captureCamera.clearFlags = previousClearFlags;
+                    captureCamera.backgroundColor = previousClearColor;
+                    if (captureCameraData != null)
+                        captureCameraData.taaSettings.useCurrentFrameAlpha = previousCurrentFrameAlpha;
+                }
             }
             if (recordingTarget != null)
             {
@@ -488,6 +538,9 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
             warmupFrames = warmup, antialiasing = captureCameraData != null ? captureCameraData.antialiasing.ToString() : "",
             poseTransitionSeconds = sequence != null ? sequence.InitialPoseTransitionSeconds : 0,
             settleSeconds = sequence != null ? sequence.Preroll : 0,
+            transparentBackground = request.transparentBackground,
+            taaCurrentFrameAlpha = request.transparentBackground &&
+                captureCameraData != null && captureCameraData.antialiasing == AntialiasingMode.TemporalAntiAliasing,
             taaVerified = taaVerified, taaHistoryWidth = taaHistoryWidth, taaHistoryHeight = taaHistoryHeight,
             taaHistoryUpdates = taaHistoryUpdates, qualityPreset = request.qualityPreset, aspectPreset = request.aspectPreset,
             postStack = request.postStack, postProcessing = captureCameraData != null && captureCameraData.renderPostProcessing,
@@ -500,7 +553,7 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
                 new PartState { name = x.name, active = x.activeSelf }).ToArray() }, true));
         File.WriteAllText(Path.Combine(work, "result.json"), JsonUtility.ToJson(new HoMmdVideoCaptureResponse {
             id = request?.id, status = error == null ? "ok" : "error",
-            result = error == null ? Path.GetFullPath(request.output) + ".mp4" : error.ToString() }, true));
+            result = error == null ? Path.GetFullPath(request.output) + (request.transparentBackground ? ".mov" : ".mp4") : error.ToString() }, true));
         if (error != null) Debug.LogException(error);
         EditorApplication.isPlaying = false;
     }
@@ -511,7 +564,7 @@ public sealed class HoMmdVideoCaptureDriver : MonoBehaviour
         public int width, height, fps, frames, warmupFrames, taaHistoryWidth, taaHistoryHeight, taaHistoryUpdates;
         public float soundtrackTimeOffset;
         public string antialiasing;
-        public bool taaVerified;
+        public bool taaVerified, transparentBackground, taaCurrentFrameAlpha;
         public string qualityPreset, aspectPreset, postStack, screenReason, imageReason;
         public bool postProcessing;
         public HoPostProcessingExecution postExecution;
