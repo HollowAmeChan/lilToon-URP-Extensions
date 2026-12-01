@@ -103,6 +103,18 @@ namespace lilToon.URP.Extensions.CharacterShadow
                     hasReceiver = true;
                 }
                 if (!hasReceiver) { subject.status = "没有匹配的 OB 接收部件"; continue; }
+
+                // Selection membership can give a renderer a different packed slot.
+                // Its canonical part still controls whether it receives character shadows.
+                foreach (HoObjectPartData row in HoObjectBufferRegistry.GetGroupPartRows(group.groupId))
+                {
+                    if (row.reserved == 0) continue;
+                    int slot = (int)(row.partId & 255);
+                    int canonicalSlot = (int)(row.reserved & 255);
+                    frame.partMasks[index * 64 + slot / 4][slot % 4] =
+                        frame.partMasks[index * 64 + canonicalSlot / 4][canonicalSlot % 4];
+                }
+
                 if (!collectedCasterBounds)
                 {
                     // Cameras with no eligible receiving domain need no scene-wide caster scan.

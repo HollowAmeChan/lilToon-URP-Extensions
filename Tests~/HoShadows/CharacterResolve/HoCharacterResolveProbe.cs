@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using lilToon.URP.Extensions.CharacterShadow;
+using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.Shadows;
 using lilToon.URP.Extensions.SurfaceBuffer;
@@ -161,14 +162,40 @@ public static class HoCharacterResolveProbe
 
             var camera = MakeCamera(root, "Primary", new Vector3(0, 0, -6));
             var alternate = MakeCamera(root, "Different view and raster", new Vector3(-.18f, 0, -6));
-            Sample Capture(string name, int expectedOwner, bool expectedProduct = true) =>
-                Read(report, output, probe, camera, name, 320, 256, expectedOwner, expectedProduct);
+            Sample Capture(string name, int expectedOwner, bool expectedProduct = true, int secondaryOwner = 0) =>
+                Read(report, output, probe, camera, name, 320, 256, expectedOwner, expectedProduct, secondaryOwner);
 
             var hard = Capture("hard", selectedOwner);
             Require(hard.dark > 50 && hard.lit > 50 && hard.border > 20, "Hard shadow, uncovered area, and local border must all appear.");
             Require(hard.darkProbe.r < .08f && hard.litProbe.r > .92f, "Hard-shadow witness locations.");
             Require(IsNeutral(hard.foregroundProbe) && IsNeutral(hard.unselectedProbe) && IsNeutral(hard.otherProbe),
                 "The foreground depth, rejected part, and other owner must yield neutral output.");
+
+            var outfit = MakeObject(root, "Outfit selection root");
+            selected.transform.SetParent(outfit.transform);
+            unselected.transform.SetParent(outfit.transform);
+            group.selections.Add(new HoObjectBufferSelectionEntry
+            {
+                name = "Outfit", includeChildren = true, renderers = new Object[] { outfit }
+            });
+            group.Apply();
+            int selectedAlias = (int)(HoGeometryRendererBinding.GetManagedValue(selected) & 0xffffu);
+            int unselectedAlias = (int)(HoGeometryRendererBinding.GetManagedValue(unselected) & 0xffffu);
+            Require(selectedAlias != selectedOwner && unselectedAlias != unselectedOwner
+                && HoObjectBufferRegistry.GetCanonicalPartId((uint)selectedAlias) == selectedOwner
+                && HoObjectBufferRegistry.GetCanonicalPartId((uint)unselectedAlias) == unselectedOwner,
+                "Expanding the selection root must create aliases that retain the original part identities.");
+            var aliased = Capture("selection-alias-specified-part", selectedAlias);
+            Require(Owner(aliased.darkProbe) == selectedAlias && aliased.darkProbe.r < .08f
+                && aliased.accepted == hard.accepted && IsNeutral(aliased.unselectedProbe),
+                "An OB selection must preserve the local shadow and the specified-part exclusion.");
+            subject.receiveWholeGroup = true;
+            var aliasedWhole = Capture("selection-alias-whole-group", selectedAlias, secondaryOwner: unselectedAlias);
+            Require(Owner(aliasedWhole.darkProbe) == selectedAlias && Owner(aliasedWhole.unselectedProbe) == unselectedAlias,
+                "Both aliases must receive character shadows in whole-group mode.");
+            subject.receiveWholeGroup = false;
+            group.selections.Clear();
+            group.Apply();
 
             foreground.gameObject.SetActive(false);
             var revealed = Capture("foreground-disabled", selectedOwner);
@@ -295,7 +322,7 @@ public static class HoCharacterResolveProbe
     }
 
     static Sample Read(Report report, string output, ProbeFeature probe, Camera camera, string name,
-        int width, int height, int expectedOwner, bool expectedProduct)
+        int width, int height, int expectedOwner, bool expectedProduct, int secondaryOwner = 0)
     {
         var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
         var cpu = new Texture2D(width, height, TextureFormat.RGBAFloat, false, true);
@@ -328,7 +355,8 @@ public static class HoCharacterResolveProbe
             foreach (Color pixel in cpu.GetPixels())
             {
                 if (IsNeutral(pixel)) { sample.neutral++; continue; }
-                Require(expectedOwner != 0 && Owner(pixel) == expectedOwner
+                int owner = Owner(pixel);
+                Require(owner != 0 && (owner == expectedOwner || owner == secondaryOwner)
                     && Mathf.Abs(pixel.b - Mathf.Round(pixel.b)) < .002f && Mathf.Abs(pixel.a - Mathf.Round(pixel.a)) < .002f
                     && pixel.r >= 0 && pixel.r <= 1 && pixel.g >= 0 && pixel.g <= 1,
                     name + " unexpected RGBA tuple " + pixel + ".");

@@ -125,6 +125,13 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             return true;
         }
 
+        internal static ReadOnlySpan<HoObjectPartData> GetGroupPartRows(int groupId)
+        {
+            EnsureBuilt();
+            HoObjectGroupData group = groupRows[groupId];
+            return partRows.AsSpan((int)group.rowBase, (int)group.slotCount);
+        }
+
         public static bool TryGetPartName(uint partId, out string name)
         {
             EnsureBuilt();
