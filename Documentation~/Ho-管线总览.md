@@ -1,5 +1,7 @@
 # Ho 管线总览
 
+> 遮罩架构更新。Ho Region Mask 负责身份、覆盖率、具名选区、材质限定、屏幕查询和调试。下文的独立 AC 及 OB 记录用于查阅旧实现。当前接入见 [Ho Region Mask](Ho-ObjectBuffer.md)，调度见 [RendererFeature 顺序](Ho-RenderFeatureOrdering.md)。SurfaceBuffer 继续为 SSS 和 RT 提供表面数值。
+
 > 阴影章节附注。发布后的 Ho Shadows 复用原生场景图集并解析主光与逐灯可见度，统一调度角色局部 PCF 和默认关闭的 RT。本文的旧 ShadowCast、独立 Character 与 RTShadow 列表保留作历史架构记录。当前 Renderer 顺序见 [RendererFeature 顺序](Ho-RenderFeatureOrdering.md)，材质使用见 [Ho Shadows](Ho-Shadows.md)。
 
 > **状态：现行总览**（2026 文档审核时把原来的两份草案合并到这里；**三轴 producer + AC 合成器已经落地**，

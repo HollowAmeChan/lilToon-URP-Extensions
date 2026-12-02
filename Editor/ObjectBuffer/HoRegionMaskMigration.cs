@@ -178,9 +178,14 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 .Concat(profile.components.OfType<HoAttributeCompositeVolume>()).Distinct().ToArray();
             if (legacy.Length == 0)
                 return;
-            if (legacy.Length != 1 || !Owns(profile, legacy[0]))
+            if (legacy.Length != 1)
             {
-                plan.Errors.Add($"{path} 旧 AC Volume 重复或保存在其它资源中。");
+                plan.Errors.Add($"{path} 找到 {legacy.Length} 个不同的旧 AC Volume。");
+                return;
+            }
+            if (!OwnsVolumeComponent(profile, legacy[0]))
+            {
+                plan.Errors.Add($"{path} 旧 AC Volume 缺少该 Profile 对应的持久化 GUID 和本地 ID。");
                 return;
             }
 
@@ -193,13 +198,17 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             }
 
             var masks = profile.components.OfType<HoObjectBufferVolume>().ToArray();
-            if (profile.components.LastIndexOf(old) != index || masks.Length > 1 ||
-                (masks.Length == 1 && !Owns(profile, masks[0])))
+            if (profile.components.LastIndexOf(old) != index || masks.Length > 1)
             {
-                plan.Errors.Add($"{path} Region Mask 或旧 AC Volume 重复，或保存在其它资源中。");
+                plan.Errors.Add($"{path} Region Mask 或旧 AC Volume 在 Profile 列表中重复。");
                 return;
             }
             var mask = masks.FirstOrDefault();
+            if (mask != null && !OwnsVolumeComponent(profile, mask))
+            {
+                plan.Errors.Add($"{path} Region Mask Volume 缺少该 Profile 对应的持久化 GUID 和本地 ID。");
+                return;
+            }
             if (old.active && old.enable.overrideState && !old.enable.value)
             {
                 plan.Errors.Add($"{path} 旧 AC 具有独立的关闭覆盖。合并后的启用参数同时影响身份和遮罩，请先确定整体启用状态。");
@@ -274,6 +283,12 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 
         private static bool Owns(UnityEngine.Object asset, UnityEngine.Object component) =>
             AssetDatabase.IsSubAsset(component) && AssetDatabase.GetAssetPath(asset) == AssetDatabase.GetAssetPath(component);
+
+        // Unity does not classify hidden Volume overrides as subassets even when they share the Profile file.
+        private static bool OwnsVolumeComponent(VolumeProfile profile, VolumeComponent component) =>
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(profile, out string profileGuid, out long profileId) &&
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(component, out string componentGuid, out long componentId) &&
+            componentId != 0 && componentId != profileId && profileGuid == componentGuid;
 
         private sealed class MigrationPlan
         {
