@@ -1,3 +1,5 @@
+#pragma warning disable CS0618 // Read legacy renderer entries as migration sources.
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
