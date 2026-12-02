@@ -11,6 +11,8 @@
 
 几何和材质表面各自绘制，沿用各自的深度、队列与采样域。材质数值继续使用既有 `HoSurfaceBuffer` LightMode 和 shader 绑定，材质限定则进入 Region Mask 的遮罩查询。SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
 
+开启 **表面 → 启用表面数据** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 **高级 → 始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
+
 升级时在 Project 窗口选择旧 Renderer Data，使用 **HoLil → 迁移 → Ho Geometry Buffer** 预检并迁移。工具把旧 Surface Buffer 的配置合入原 Geometry Buffer，保留它的本地 ID，并把它排在 Region Mask 之后。旧 Volume Profile 的脚本 GUID 与调试字段继续使用，Inspector 统一显示为 **Ho Geometry Buffer**。已有仅几何的 Renderer 保持原来的输出配置。
 
 > **2026-11-25 静态化状态**：源码已切换为原生 ShaderLab / HLSL 维护。本轮已停止追加测试，GPU 对照、Player 和安装复开等完整验收未完成，未完成项不记为通过；历史记录仅代表其注明日期与范围。
@@ -367,7 +369,7 @@ VisualSurfaceBuffer
 
 ### 11.3 RT 数量和带宽取舍
 
-当前资源规模（全分辨率、无 MSAA 乘数）：
+本节统计几何、描边与天空资源。材质表面使用独立的[逐相机输出条件](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
 | 资源 | 常见格式 | 约每像素字节 | 1920×1080 近似显存 |
 | --- | --- | ---: | ---: |
@@ -380,7 +382,7 @@ VisualSurfaceBuffer
 
 上表**不含** MSAA 阶段：它只在 output pass 期间存在，但通常是整个系统里最大的一笔带宽（已单列一行）。
 
-分配策略现状（读代码得出，别按"懒分配"假设）：`ReAllocateIfNeeded` **无条件**分配 `NormalDepth` / `DepthTexture` / `OutlineNormalDepth`；MSAA 额外件（两张 MSAA color、MSAA depth、两张 coverage）只在 `msaaSamples > 1` 时分配，否则 `ReleaseMsaaResolveResources()` 回收；只有 sky 是按需的。
+几何启用后，`ReAllocateIfNeeded` 分配 `NormalDepth`、`DepthTexture` 和 `OutlineNormalDepth`。MSAA 附件仅在 `msaaSamples > 1` 时使用。天空使用独立开关。
 
 实际成本还会受到 render scale、MSAA、XR slice、RT 对齐和 RenderGraph 生命周期影响。当前 OutlineNormalDepth 与主 NormalDepth 同构，便于复用采样协议，但会比原先 R8 coverage 占用更多带宽；真正需要关注的是它是否按视觉消费者需求懒分配。
 
@@ -388,7 +390,7 @@ VisualSurfaceBuffer
 
 1. `OutlineNormalDepth` 与主 `NormalDepth` 使用同构格式，避免消费者维护另一套采样协议。
 2. 需要颜色或种类标记时继续扩展同一个 visual surface contract，避免每个效果各自创建一套 RT。
-3. 只有存在 Outline、DOF、motion blur 或明确的 visual surface 消费者时，才分配 VisualSurfaceBuffer；纯 AO/GI 场景不应为它付出成本。**尚未实现**：当前除 sky 外没有按需分配，见 §11.3。
+3. 根据描边、DOF、motion blur 等消费者的需求决定何时分配视觉表面附件。这一项尚未实施。
 4. 模块的单视图与 All 必须覆盖每个新增 visual channel，否则 RT 成本无法在 Frame Debugger 之外被验证。
 
-当前实现处于第 1 阶段：已经有独立 `OutlineNormalDepthTexture`。它目前随 GeometryBuffer 主资源一起创建，后续可以根据项目中的视觉消费者登记做懒分配（目前并没有"消费者登记"这种机制，唯一的按需分配是 `enableSkyBuffer`）；normal/depth 已经在同一张视觉 RT 内打包，不再需要再增加独立 `OutlineDepth` attachment。
+当前 `OutlineNormalDepthTexture` 随几何主资源一起创建，描边法线与视深打包在同一张视觉纹理中。绘制时使用独立的临时深度与模板附件。

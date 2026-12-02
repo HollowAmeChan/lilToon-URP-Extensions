@@ -128,16 +128,15 @@ public sealed class HoObjectBufferVolume : VolumeComponent, IPostProcessComponen
 | | 高级 | `passEvent`、shader、`自建 MSAA 样本数 N = 4`（只读，标注"与相机 AA 解耦"） |
 | | 调试 | 一行 HelpBox → Volume |
 
-### SB — `HoSurfaceBufferVolume` / `HoSurfaceBufferRendererFeature`
+### Ho Geometry Buffer — 材质表面
 
 | 侧 | 分节 | 内容 |
 | --- | --- | --- |
-| **Volume** | 运行 | 启用 |
-| | 调试 | `Color` / `Normal` / `Material` / `Reflection` / `Classification` / `Owner` / `Class Id` / `Semantic Owner`（绿 = 与 OB 层 0 一致 / 橙 = 不一致 / 红 = 没人写 / 洋红 = OB 没产出）/ `Semantic Lanes`（8 条 lane 铺成 4×2 网格，通道 = SemanticId÷255 · value · 写了没有）——视图名照 `HoSurfaceBufferDebugMode` |
-| **Feature** | 运行（兜底） | 启用、五张数值图按需开关、semantic batch 质量/成本状态 |
-| | 声明（只读汇总） | 材质侧参数名；来自 `HoSemanticSchema` 的 surface-writable SemanticId / LaneIndex / sourceMode |
-| | 高级 | `passEvent`、shader、两段式深度说明 |
-| | 调试 | 一行 HelpBox → Volume |
+| **Volume** | 表面调试 | 启用表面调试、调试模式、场景视图、游戏视图。视图名称遵循 `HoSurfaceBufferDebugMode`。 |
+| **Feature** | 表面 | 启用表面数据、层遮罩、渲染队列、材质限定、逐样本关联。 |
+| | 高级 | 表面绘制时机、始终输出材质数值。数值面默认按相机需求生成，兼容开关供尚未登记需求的自定义效果使用。 |
+
+接入方式见[材质数值按相机生成](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
 ### AC — `HoAttributeCompositeVolume` / `HoAttributeCompositeRendererFeature`
 

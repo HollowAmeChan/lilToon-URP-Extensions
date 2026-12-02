@@ -2,6 +2,41 @@
 
 本页记录 **Ho Geometry Buffer 的材质表面输出**。在 Renderer 的 Geometry Buffer 中配置材质表面队列和开关，在同名 Volume 查看表面调试。下文的 SB 指既有材质绘制、着色器绑定和字段协议。配置与升级见 [Ho Geometry Buffer](Ho-GeometryBuffer.md)。
 
+## 材质数值按相机生成
+
+**启用表面数据**允许 Geometry Buffer 生成数值、材质限定和逐样本关联所需的表面输入。数值绘制按相机请求执行，使用七张颜色附件及独立深度。材质限定和逐样本关联根据各自的语义请求执行，只查询 Region Mask 遮罩的相机可以省略整趟数值绘制。
+
+原有的 `SurfaceAttributes`、`SurfaceColor`、`SurfaceNormal` 和 `HighPrecisionSurfaceNormal` 请求也会触发数值绘制。Volume 的 **All** 调试同时请求数值和语义，单独查看语义通道或语义 owner 时只请求语义相关的输入。
+
+自定义 Renderer Feature 在 `AddRenderPasses` 中确认本次相机会执行取样后，使用当前相机和自身实例声明材质数值请求。RenderGraph 在记录 Pass 时冻结需求，兼容路径可在 `OnCameraSetup` 冻结需求。
+
+```csharp
+using lilToon.URP.Extensions.AttributeComposite;
+
+// In AddRenderPasses, after deciding this camera will read the material surface.
+HoAttributeCompositeConsumerRegistry.DeclareForCamera(
+    renderingData.cameraData.camera,
+    this,
+    "My material surface consumer",
+    queries: null,
+    resources: HoACDemandResources.MaterialSurface);
+```
+
+每个消费者在单次相机渲染中的声明按实例保存。需要其他资源时，在同一次调用中合并 flags。读取全局绑定时检查 `_HoSurfaceBufferActive`。未更新需求代码的旧效果可开启 **高级 → 始终输出材质数值**。该开关默认关闭，使用时仍需开启表面数据。
+
+在 Render Graph Viewer 中查看 `Ho-SurfaceBuffer Surface` 可确认数值绘制，语义捕获与样本关联显示为独立 Pass。
+
+### 无消费者的 GPU 测量
+
+2026-12-03 使用 Unity 6000.3.15f1、RTX 4060 和羽啾保存机位。在隔离工程中保留几何与 Region Mask，关闭材质数值消费者，以相同的相机和渲染设置交替测试按需与强制生产。D3D12 的相机 GPU 时间来自原生 Profiler 时间戳。
+
+| 分辨率 | 强制生产 GPU P50 / P95 | 按需 GPU P50 / P95 | P50 差值 |
+| --- | --- | --- | --- |
+| 1920 × 1080 | 2.95 / 4.59 ms | 2.33 / 3.49 ms | 0.62 ms |
+| 3840 × 2160 | 8.01 / 9.90 ms | 6.32 / 8.72 ms | 1.70 ms |
+
+按需模式在所有抽查帧均跳过数值 Pass 及其八个附件。D3D11 同样跳过数值 Pass，整台相机的 GPU 时间未表现出一致降幅。有 SSS 请求的对照组继续产出完整数值附件。
+
 > **2026-11-25 静态化状态**：源码已切换为原生 ShaderLab / HLSL 维护。本轮已停止追加测试，GPU 对照、Player 和安装复开等完整验收未完成，未完成项不记为通过；历史记录仅代表其注明日期与范围。
 
 > 调试架构更新：单视图与模块内 All 共用本模块 shader，并在最终后处理之后显示。DebugTile 已收缩为 APV 等外部系统入口；本文中原 DebugTile 接入要求由模块内 All 替代，见 [Ho-Debug.md](Ho-Debug.md)。
@@ -135,7 +170,7 @@ _UseReflection = 0                → 所有 reflection strength 归零
 
 ### 1.3 主表面深度关联
 
-RenderGraph 直接借用 `HoSurfaceBufferRenderGraphResources.depthTexture`；全局名称为 `_HoSurfaceBufferDepthTexture`，有效性与 `_HoSurfaceBufferActive` 一起使用。禁用、跳过相机和销毁时清有效性并绑定黑色；禁止把这个中性值当成有效的近/远平面。读取时声明 `UseTexture(Read)`。深度格式、单采样与现有分配保持不变，发布只可能延长已有附件的使用生命周期。
+RenderGraph 直接借用 `HoSurfaceBufferRenderGraphResources.depthTexture`。全局名称为 `_HoSurfaceBufferDepthTexture`，有效性与 `_HoSurfaceBufferActive` 一起使用。跳过生产时清有效性并绑定黑色。读取时声明 `UseTexture(Read)`，深度借用现有的单采样附件。
 
 `HoSurfaceAssociationInputs.Read` 为 raster 消费者登记并借用 SB depth/Emission writer、GB depth/normalDepth；`Bind` 显式绑定共享 HLSL `HoSurfaceAssociation.hlsl` 的输入。兼容模式使用 `BindCompatibility`，从实际生产者的 CPU 资源记录取句柄，不用 CPU `Shader.GetGlobalTexture` 推断 GPU 发布结果。
 

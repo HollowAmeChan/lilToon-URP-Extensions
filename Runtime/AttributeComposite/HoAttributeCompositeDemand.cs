@@ -12,7 +12,11 @@ namespace lilToon.URP.Extensions.AttributeComposite
         SurfaceSemantic = 16, LegacySemantic = 32, CorrelatedSemantic = 64,
         SurfaceAttributes = 128, SurfaceColor = 256, SurfaceNormal = 512,
         // Producer precision only: does not request an AC normal copy or semantic lane.
-        HighPrecisionSurfaceNormal = 1024
+        HighPrecisionSurfaceNormal = 1024,
+        // The numeric material surface bundle. Mask qualifiers have their own demand bits.
+        MaterialSurface = 2048,
+        CharacterShadowAtlas = 4096,
+        CharacterScreenShadow = 8192
     }
 
     /// <summary>Immutable declaration. Display names are not ownership keys.</summary>
@@ -91,6 +95,13 @@ namespace lilToon.URP.Extensions.AttributeComposite
         public bool NeedsSurfaceSemantic => (Resources & (HoACDemandResources.SurfaceSemantic |
             HoACDemandResources.LegacySemantic | HoACDemandResources.CorrelatedSemantic)) != 0;
         public bool NeedsHighPrecisionSurfaceNormal => (Resources & HoACDemandResources.HighPrecisionSurfaceNormal) != 0;
+        private const HoACDemandResources CharacterShadowReceiverInputs =
+            HoACDemandResources.CharacterShadowAtlas | HoACDemandResources.CharacterScreenShadow;
+
+        public bool NeedsMaterialSurface => (Resources & (HoACDemandResources.MaterialSurface |
+            HoACDemandResources.SurfaceAttributes | HoACDemandResources.SurfaceColor | HoACDemandResources.SurfaceNormal |
+            HoACDemandResources.HighPrecisionSurfaceNormal)) != 0 ||
+            (Resources & CharacterShadowReceiverInputs) == CharacterShadowReceiverInputs;
 
         internal HoAttributeCompositeDemandSnapshot(Camera camera, long sequence, int frame,
             IEnumerable<HoAttributeCompositeConsumerDeclaration> declarations)

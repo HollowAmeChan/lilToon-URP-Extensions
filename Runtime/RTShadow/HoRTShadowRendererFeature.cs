@@ -662,7 +662,9 @@ namespace lilToon.URP.Extensions.RTShadow
 
         private void EnqueueProducts(ScriptableRenderer renderer, Camera camera)
         {
-            if(scheduled.Count>0)HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera,requestOwner,"RTShadow primary identity and normals",Array.Empty<HoACQueryDescriptor>(),null,HoACDemandResources.Identity|HoACDemandResources.HighPrecisionSurfaceNormal);
+            if (scheduled.Count > 0)
+                HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera, requestOwner, "RTShadow primary material surface and identity",
+                    Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface | HoACDemandResources.Identity | HoACDemandResources.HighPrecisionSurfaceNormal);
             // Metadata pass is separate so rejected products are observable even
             // when there is nothing to trace. No invalid product masquerades as V=1.
             var publish=new ProductPass();publish.camera=camera;publish.products=rejected.ToArray();renderer.EnqueuePass(publish);

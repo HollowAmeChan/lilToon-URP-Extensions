@@ -22,6 +22,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private Material debugMaterial;
         private RTHandle cameraColorTarget;
 
+        internal static bool IsSemanticOnly(HoSurfaceBufferDebugMode mode) =>
+            mode == HoSurfaceBufferDebugMode.SemanticOwner || mode == HoSurfaceBufferDebugMode.SemanticLanes;
+
         private sealed class PassData
         {
             public Vector2Int debugSize;
@@ -87,9 +90,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 return;
             }
 
-            UniversalResourceData resourceData = frameData.Get<UniversalResourceData>();
+            bool semanticOnly = IsSemanticOnly(settings.debugMode);
             HoSurfaceBufferRenderGraphResources resources = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
-            if (!resources.HasRequiredTextures)
+            if (!semanticOnly && !resources.HasRequiredTextures)
             {
                 return;
             }
@@ -119,14 +122,17 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 passData.semanticOwnerTexture = resources.semanticOwnerTexture;
                 passData.semanticLaneTextures = resources.semanticLaneTextures;
 
-                builder.UseTexture(passData.colorTexture, AccessFlags.Read);
-                builder.UseTexture(passData.emissionTexture, AccessFlags.Read);
-                if (passData.depthTexture.IsValid()) builder.UseTexture(passData.depthTexture, AccessFlags.Read);
-                builder.UseTexture(passData.normalTexture, AccessFlags.Read);
-                builder.UseTexture(passData.materialTexture, AccessFlags.Read);
-                builder.UseTexture(passData.reflectionTexture, AccessFlags.Read);
-                builder.UseTexture(passData.classificationTexture, AccessFlags.Read);
-                builder.UseTexture(passData.ownerTexture, AccessFlags.Read);
+                if (!semanticOnly)
+                {
+                    builder.UseTexture(passData.colorTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.emissionTexture, AccessFlags.Read);
+                    if (passData.depthTexture.IsValid()) builder.UseTexture(passData.depthTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.normalTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.materialTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.reflectionTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.classificationTexture, AccessFlags.Read);
+                    builder.UseTexture(passData.ownerTexture, AccessFlags.Read);
+                }
                 if (resources.HasSemanticLanes)
                 {
                     builder.UseTexture(passData.semanticOwnerTexture, AccessFlags.Read);
@@ -140,7 +146,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 builder.AllowPassCulling(false);
                 builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
                 {
-                    context.cmd.SetGlobalFloat("_HoSurfaceBufferActive", 1);
                     context.cmd.SetGlobalFloat("_HoSurfaceSemanticActive", data.semanticAvailable ? 1 : 0);
                     context.cmd.SetGlobalFloat("_HoObjectBufferActive", data.objectId0.IsValid() ? 1 : 0);
                     if (data.objectId0.IsValid()) context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id0TextureId, data.objectId0);
@@ -152,16 +157,19 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                     }
                     data.material.SetFloat(HoSurfaceBufferShaderConstants.DebugModeId, (float)data.debugMode);
                     data.material.SetVector(BlitScaleBiasId, new Vector4(1, 1, 0, 0));
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ColorTextureId, data.colorTexture);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.EmissionTextureId, data.emissionTexture);
-                    if (data.depthTexture.IsValid()) context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId, data.depthTexture);
-                    if (data.debugMode == HoSurfaceBufferDebugMode.GeometryAssociation || data.debugMode == HoSurfaceBufferDebugMode.All)
-                        data.association.Bind(context.cmd);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.NormalTextureId, data.normalTexture);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.MaterialTextureId, data.materialTexture);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ReflectionTextureId, data.reflectionTexture);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ClassificationTextureId, data.classificationTexture);
-                    context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.OwnerTextureId, data.ownerTexture);
+                    if (!IsSemanticOnly(data.debugMode))
+                    {
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ColorTextureId, data.colorTexture);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.EmissionTextureId, data.emissionTexture);
+                        if (data.depthTexture.IsValid()) context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId, data.depthTexture);
+                        if (data.debugMode == HoSurfaceBufferDebugMode.GeometryAssociation || data.debugMode == HoSurfaceBufferDebugMode.All)
+                            data.association.Bind(context.cmd);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.NormalTextureId, data.normalTexture);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.MaterialTextureId, data.materialTexture);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ReflectionTextureId, data.reflectionTexture);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.ClassificationTextureId, data.classificationTexture);
+                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.OwnerTextureId, data.ownerTexture);
+                    }
                     HoDebugGrid.Draw(context.cmd, data.material, (int)data.debugMode, HoSurfaceBufferShaderConstants.DebugModeId, HoSurfaceBufferDebugViewInfo.Views, data.debugSize);
                 });
             }

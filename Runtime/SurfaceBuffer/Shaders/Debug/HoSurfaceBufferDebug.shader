@@ -54,7 +54,8 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
                 float2 uv = input.texcoord;
                 uint mode = (uint)round(_HoSurfaceBufferDebugMode);
 
-                if (_HoSurfaceBufferActive <= 0.5)
+                bool semanticView = mode == 8u || mode == 9u;
+                if (semanticView ? _HoSurfaceSemanticActive <= 0.5 : _HoSurfaceBufferActive <= 0.5)
                 {
                     // 整条链没跑（feature 不在 renderer / 被关掉）：亮红。与下面的"没人写"分开。
                     return half4(0.35, 0.0, 0.0, 1.0);
@@ -143,12 +144,6 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
                         return half4(1, 0, 1, 1);
                     float2 octa = SAMPLE_TEXTURE2D_X(_HoSurfaceBufferNormalTexture, sampler_PointClamp, uv).ba;
                     return half4(HoSurfaceOctDecode(octa) * .5 + .5, 1);
-                }
-
-                if ((mode == 8 || mode == 9) && _HoSurfaceSemanticActive <= 0.5)
-                {
-                    // 语义 lane 这趟没跑（feature 关掉 / MRT 不够）：暗红 = 这一批视图没有内容，与"值是 0"分开。
-                    return half4(0.35, 0.0, 0.0, 1.0);
                 }
 
                 if (mode == 8)

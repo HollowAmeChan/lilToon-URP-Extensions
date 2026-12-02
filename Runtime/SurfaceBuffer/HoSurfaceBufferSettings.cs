@@ -55,6 +55,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     {
         public bool enabled = true;
 
+        [Tooltip("为未登记材质数值需求的外部消费者保留输出。启用表面数据后，此设置会让每台相机都生产数值附件。")]
+        public bool alwaysProduce;
+
         /// <summary>
         /// 语义 lane pass（**逐像素**的 `(SemanticId, value)` + owner）。**这是 AC 的 surface 来源**：
         /// 关掉它，AC 的语义合成就只剩物体位（回落到 OB）。代价是每帧多一趟角色几何 + 5 张附件。
@@ -102,6 +105,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             }
 
             enabled = source.enabled;
+            alwaysProduce = source.alwaysProduce;
             enableSemanticLanes = source.enableSemanticLanes;
             enableCorrelatedSemantics = source.enableCorrelatedSemantics;
             layerMask = source.layerMask;

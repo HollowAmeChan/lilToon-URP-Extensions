@@ -18,6 +18,9 @@ namespace lilToon.URP.Extensions.Shadows
         private static readonly int SoftId = Shader.PropertyToID("_HoCharacterScreenSoft");
         private const GraphicsFormat OutputFormat = GraphicsFormat.R16G16B16A16_SFloat;
 
+        internal static bool IsFormatSupported =>
+            SystemInfo.IsFormatSupported(OutputFormat, GraphicsFormatUsage.Render | GraphicsFormatUsage.Sample);
+
         private readonly Material material;
 
         private sealed class PassData
@@ -39,7 +42,7 @@ namespace lilToon.URP.Extensions.Shadows
             if (!frameData.Contains<HoNativeMainShadowFrameData>()
                 || !frameData.Contains<HoCharacterShadowResources>()
                 || !frameData.Contains<HoSurfaceBufferRenderGraphResources>()
-                || !SystemInfo.IsFormatSupported(OutputFormat, GraphicsFormatUsage.Render | GraphicsFormatUsage.Sample))
+                || !IsFormatSupported)
                 return;
 
             var product = frameData.Get<HoNativeMainShadowFrameData>();

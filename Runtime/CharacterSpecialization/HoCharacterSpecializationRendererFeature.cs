@@ -131,7 +131,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 {
                     "CharacterFull", "Face", "FrontHair", "Eye",
                     "EyeRevealArea", "Accessory", "Body", "Reserved"
-                }, HoACDemandResources.Geometry | HoACDemandResources.SurfaceColor);
+                }, HoACDemandResources.Geometry);
             if (compositeMaterial == null)
             {
                 HoAttributeCompositeConsumerRegistry.Remove(this, renderingData.cameraData.camera);

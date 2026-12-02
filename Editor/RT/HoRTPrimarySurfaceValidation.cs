@@ -1,6 +1,7 @@
 #pragma warning disable CS0618, CS0672
 using System;
 using System.Collections.Generic;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.SurfaceBuffer;
@@ -213,7 +214,14 @@ namespace lilToon.URP.Extensions.RT
         public bool includeOwner, missingAttributes, legacyLayout;
         private ProbePass pass;
         public override void Create() { pass = new ProbePass(); }
-        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data) { pass.owner = this; renderer.EnqueuePass(pass); }
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+        {
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(data.cameraData.camera, this, "RT primary surface validation",
+                Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
+            pass.owner = this;
+            renderer.EnqueuePass(pass);
+        }
+        protected override void Dispose(bool disposing) => HoAttributeCompositeConsumerRegistry.Remove(this);
         private sealed class ProbePass : ScriptableRenderPass
         {
             public HoRTPrimaryProbeFeature owner;

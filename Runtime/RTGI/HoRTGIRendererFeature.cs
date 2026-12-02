@@ -117,7 +117,7 @@ namespace lilToon.URP.Extensions.RTGI
             bool denoise=volume!=null&&volume.denoise.overrideState?volume.denoise.value:settings.denoise;
             context.PrepareDenoiser(denoise,nrdShaders);
             context.PrepareVisibility(scene.CutoutCount>0);
-            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera,this,"RTGI primary normals",System.Array.Empty<HoACQueryDescriptor>(),null,HoACDemandResources.HighPrecisionSurfaceNormal);
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera,this,"RTGI primary material surface",System.Array.Empty<HoACQueryDescriptor>(),null,HoACDemandResources.MaterialSurface|HoACDemandResources.HighPrecisionSurfaceNormal);
             if(materials.TimeVarying)context.historyValid=false;
             pass.Setup(context,sceneView,shader,rayShader,captured,lights.Count>0?lights.ToArray():new HoRTAnalyticLight[1],lights.Count,signature);
             // GI is now a typed producer. ScreenProcess owns the later

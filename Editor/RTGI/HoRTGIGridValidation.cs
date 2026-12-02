@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTGI;
@@ -170,7 +171,14 @@ namespace lilToon.URP.Extensions.Editor.RTGI
         internal ComputeShader shader;internal HoRTGIGrid grid,previousGrid;internal Matrix4x4 previousView,previousProjection;
         internal GraphicsBuffer output,history;internal bool hasHistory;ProbePass pass;
         public override void Create()=>pass=new ProbePass();
-        public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data){pass.owner=this;renderer.EnqueuePass(pass);}
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+        {
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(data.cameraData.camera, this, "RTGI grid validation",
+                Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
+            pass.owner = this;
+            renderer.EnqueuePass(pass);
+        }
+        protected override void Dispose(bool disposing) => HoAttributeCompositeConsumerRegistry.Remove(this);
         sealed class ProbePass:ScriptableRenderPass
         {
             internal HoRTGIGridProbeFeature owner;

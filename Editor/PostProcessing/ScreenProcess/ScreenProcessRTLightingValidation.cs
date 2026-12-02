@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.PostProcessing;
 using lilToon.URP.Extensions.SurfaceBuffer;
@@ -190,8 +191,21 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
                 diffuse ??= Texture(Diffuse); specular ??= Texture(Specular); indirect ??= Texture(Indirect);
                 pass = new PublishPass { owner = this, renderPassEvent = RenderPassEvent.BeforeRenderingOpaques };
             }
-            public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data) { renderer.EnqueuePass(pass); }
-            protected override void Dispose(bool disposing) { diffuse?.Release(); specular?.Release(); indirect?.Release(); diffuse = specular = indirect = null; ScreenProcessRTLightingCompatibility.Clear(); }
+            public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+            {
+                HoAttributeCompositeConsumerRegistry.DeclareForCamera(data.cameraData.camera, this, "Synthetic RT lighting",
+                    Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
+                renderer.EnqueuePass(pass);
+            }
+            protected override void Dispose(bool disposing)
+            {
+                HoAttributeCompositeConsumerRegistry.Remove(this);
+                diffuse?.Release();
+                specular?.Release();
+                indirect?.Release();
+                diffuse = specular = indirect = null;
+                ScreenProcessRTLightingCompatibility.Clear();
+            }
             sealed class PublishPass : ScriptableRenderPass
             {
                 internal Publisher owner;

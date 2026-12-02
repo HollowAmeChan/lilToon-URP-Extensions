@@ -1,11 +1,13 @@
 #pragma warning disable CS0618, CS0672
 
+using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.Debugging;
+using lilToon.URP.Extensions.GeometryBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
-using lilToon.URP.Extensions.AttributeComposite;
 
 namespace lilToon.URP.Extensions.SurfaceBuffer
 {
@@ -19,12 +21,13 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     /// </summary>
     internal sealed class HoSurfaceBufferPass : ScriptableRenderPass
     {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer");
+        private static readonly ProfilingSampler ProfilingSampler = HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer");
         private static readonly Color[] ClearColors = new Color[HoSurfaceBufferShaderConstants.ValueAttachmentCount];
 
         private HoSurfaceBufferSettings settings;
         private FilteringSettings filteringSettings;
         private RenderStateBlock renderStateBlock;
+        private bool compatibilityRequested;
 
         // 兼容（非 RenderGraph）路径的常驻目标。
         private RTHandle colorTexture;
@@ -94,8 +97,14 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         {
             CompatibilityProduced = false;
             Shader.SetGlobalFloat(HoSurfaceBufferShaderConstants.ActiveId, 0.0f);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.ColorTextureId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.EmissionTextureId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.NormalTextureId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.MaterialTextureId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.ReflectionTextureId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.ClassificationTextureId, Texture2D.blackTexture);
+            Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.OwnerTextureId, Texture2D.blackTexture);
             CompatibilityDepthTexture = null;
             CompatibilityWriterTexture = null;
             CompatibilitySource = null;
@@ -114,8 +123,13 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
         {
-            if (settings == null || !settings.enabled)
+            Camera camera = renderingData.cameraData.camera;
+            compatibilityRequested = TryGetDemand(camera, out HoAttributeCompositeDemandSnapshot demand);
+            if (!compatibilityRequested)
             {
+                // A demanded camera may have used this same pass earlier. Leave its cached targets
+                // untouched for reuse, but remove the MRT override from this camera's pass setup.
+                ResetTarget();
                 return;
             }
 
@@ -127,8 +141,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
             AllocateIfNeeded(ref colorTexture, descriptor, HoSurfaceBufferFormatUtility.GetColorGraphicsFormat(), HoSurfaceBufferShaderConstants.ColorTextureName);
             AllocateIfNeeded(ref emissionTexture, descriptor, HoSurfaceBufferFormatUtility.GetEmissionGraphicsFormat(), HoSurfaceBufferShaderConstants.EmissionTextureName);
-            var demand = HoAttributeCompositeConsumerRegistry.Freeze(renderingData.cameraData.camera);
-            AllocateIfNeeded(ref normalTexture, descriptor, HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(demand.NeedsHighPrecisionSurfaceNormal), HoSurfaceBufferShaderConstants.NormalTextureName);
+            AllocateIfNeeded(ref normalTexture, descriptor, HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(demand?.NeedsHighPrecisionSurfaceNormal == true), HoSurfaceBufferShaderConstants.NormalTextureName);
             AllocateIfNeeded(ref materialTexture, descriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.MaterialTextureName);
             AllocateIfNeeded(ref reflectionTexture, descriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.ReflectionTextureName);
             AllocateIfNeeded(ref classificationTexture, descriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.ClassificationTextureName);
@@ -153,7 +166,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
-            if (settings == null || !settings.enabled || colorTexture == null || depthTexture == null)
+            if (!compatibilityRequested || colorTexture == null || depthTexture == null)
             {
                 return;
             }
@@ -208,19 +221,18 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             ReleaseCompatibilityResources();
-            if (settings == null || !settings.enabled)
+            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
+            if (!TryGetDemand(cameraData.camera, out HoAttributeCompositeDemandSnapshot demand))
             {
                 return;
             }
 
             UniversalRenderingData renderingData = frameData.Get<UniversalRenderingData>();
-            UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             UniversalLightData lightData = frameData.Get<UniversalLightData>();
 
             TextureHandle color = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetColorGraphicsFormat(), HoSurfaceBufferShaderConstants.ColorTextureName);
             TextureHandle emission = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetEmissionGraphicsFormat(), HoSurfaceBufferShaderConstants.EmissionTextureName);
-            var demand = HoAttributeCompositeConsumerRegistry.Freeze(cameraData.camera);
-            TextureHandle normal = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(demand.NeedsHighPrecisionSurfaceNormal), HoSurfaceBufferShaderConstants.NormalTextureName);
+            TextureHandle normal = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(demand?.NeedsHighPrecisionSurfaceNormal == true), HoSurfaceBufferShaderConstants.NormalTextureName);
             TextureHandle material = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.MaterialTextureName);
             TextureHandle reflection = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.ReflectionTextureName);
             TextureHandle classification = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.ClassificationTextureName);
@@ -303,6 +315,19 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             resources.classificationTexture = classification;
             resources.ownerTexture = owner;
 
+        }
+
+        private bool TryGetDemand(Camera camera, out HoAttributeCompositeDemandSnapshot demand)
+        {
+            demand = HoAttributeCompositeConsumerRegistry.Freeze(camera);
+            if (settings?.enabled == true && (settings.alwaysProduce || demand?.NeedsMaterialSurface == true))
+            {
+                HoDebugPerformanceRegistry.TrackPass(camera, this, HoGeometryBufferDebugViewInfo.Performance);
+                return true;
+            }
+
+            ResetGlobalState();
+            return false;
         }
 
         private static TextureHandle CreateTexture(RenderGraph renderGraph, RenderTextureDescriptor cameraTextureDescriptor, GraphicsFormat format, string name)

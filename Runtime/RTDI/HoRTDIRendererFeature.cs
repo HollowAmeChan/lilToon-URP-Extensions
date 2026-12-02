@@ -157,7 +157,7 @@ namespace lilToon.URP.Extensions.RTDI
             context.PrepareFinalVisibility(scene.CutoutCount>0);
             context.PreparePower(localCount,viewSettings.localSampling==HoRTDILocalSampling.Power);
             context.PrepareDenoiser(viewSettings.denoise,nrdShaders);
-            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera,this,"RTDI primary normals",System.Array.Empty<HoACQueryDescriptor>(),null,HoACDemandResources.HighPrecisionSurfaceNormal);
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera,this,"RTDI primary material surface",System.Array.Empty<HoACQueryDescriptor>(),null,HoACDemandResources.MaterialSurface|HoACDemandResources.HighPrecisionSurfaceNormal);
             var lightData=lightList.Count>0?lightList.ToArray():new HoRTAnalyticLight[1];
             pass.Setup(context,sceneView,shader,finalVisibilityShader,settings,viewSettings,lightData,lightKeys.ToArray(),lightList.Count,localCount,signature);
             // RTDI is a producer of typed lighting products. It no longer owns

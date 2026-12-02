@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using lilToon.URP.Extensions.Atmosphere;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTGI;
 using UnityEditor;
@@ -44,10 +45,20 @@ namespace lilToon.URP.Extensions.Editor.RTGI
             rayProbe=new GraphicsBuffer(GraphicsBuffer.Target.Structured,pointCount*4,16);
             context=new HoRTGIContext();context.Prepare(samples,pointCount,1,GraphicsFormat.R32G32B32A32_SFloat);
         }
-        public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data)
-        {if(collect&&data.cameraData.camera==targetCamera)renderer.EnqueuePass(pass);}
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+        {
+            Camera camera = data.cameraData.camera;
+            if (!collect || camera != targetCamera)
+                return;
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera, this, "RTGI dense reference",
+                Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
+            renderer.EnqueuePass(pass);
+        }
         protected override void Dispose(bool disposing)
-        {context?.Dispose();context=null;pixels?.Dispose();probe?.Dispose();rayProbe?.Dispose();pixels=probe=rayProbe=null;}
+        {
+            HoAttributeCompositeConsumerRegistry.Remove(this);
+            context?.Dispose();context=null;pixels?.Dispose();probe?.Dispose();rayProbe?.Dispose();pixels=probe=rayProbe=null;
+        }
         sealed class ProbePass:ScriptableRenderPass
         {
             internal HoRTGIDenseReferenceFeature owner;

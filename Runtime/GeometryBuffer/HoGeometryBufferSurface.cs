@@ -113,7 +113,9 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 activeSettings.layerMask.value);
 
             pass.Setup(activeSettings, filteringSettings);
-            HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, pass, HoGeometryBufferDebugViewInfo.Performance);
+            // Consumers later in the Renderer Feature list still have to declare their needs.
+            // The pass will decide before creating any numeric attachments.
+            renderer.EnqueuePass(pass);
 
             // Authored qualifier inputs have their own attachments and can fall back to Region Mask identity.
             if (activeSettings.enableSemanticLanes)
@@ -159,10 +161,10 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 {
                     HoACDemandResources demand = HoACDemandResources.Identity;
                     if (activeSettings.debugMode == HoSurfaceBufferDebugMode.All)
-                        demand |= HoACDemandResources.LegacySemantic | HoACDemandResources.SurfaceAttributes | HoACDemandResources.SurfaceColor | HoACDemandResources.SurfaceNormal;
-                    else if (activeSettings.debugMode == HoSurfaceBufferDebugMode.SemanticLanes || activeSettings.debugMode == HoSurfaceBufferDebugMode.SemanticOwner)
+                        demand |= HoACDemandResources.LegacySemantic | HoACDemandResources.MaterialSurface;
+                    else if (HoSurfaceBufferDebugPass.IsSemanticOnly(activeSettings.debugMode))
                         demand |= HoACDemandResources.LegacySemantic;
-                    else demand |= HoACDemandResources.SurfaceAttributes | HoACDemandResources.SurfaceColor | HoACDemandResources.SurfaceNormal;
+                    else demand |= HoACDemandResources.MaterialSurface;
                     HoAttributeCompositeConsumerRegistry.DeclareForCamera(renderingData.cameraData.camera, owner, "Geometry Buffer Material Surface Debug",
                         Array.Empty<HoACQueryDescriptor>(), null, demand, 0,
                         (demand & HoACDemandResources.LegacySemantic) != 0 ? 255u : 0u);

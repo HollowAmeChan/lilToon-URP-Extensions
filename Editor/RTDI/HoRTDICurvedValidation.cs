@@ -110,9 +110,25 @@ namespace lilToon.URP.Extensions.Editor.RTDI
             Require(rawQuality,"Curved raw/normal/depth reference failed");
             Debug.Log("[HoRTDIValidation] PASS curved primary guides and raw analytic mesh reference; compatibility="+compatibility);
             Require(filteredQuality,"Curved filtered diffuse/specular quality failed");
-            feature.SetActive(false);RenderCamera();Require(!HoAttributeCompositeConsumerRegistry.LastSnapshot.NeedsHighPrecisionSurfaceNormal,"Disabled DI retained the high-precision request");
-            if(compatibility)Require(HoSurfaceBufferPass.CompatibilitySource.NormalTexture.rt.graphicsFormat==HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(false),"Disabled DI did not restore the compact SB normal format");
-            feature.SetActive(true);RenderCamera();Require(HoAttributeCompositeConsumerRegistry.LastSnapshot.NeedsHighPrecisionSurfaceNormal,"DI re-enable lost the precision request");
+            // Keep the compact output available for this readback while DI is disabled.
+            bool alwaysProduce = gb.SurfaceSettings.alwaysProduce;
+            gb.SurfaceSettings.alwaysProduce = alwaysProduce || compatibility;
+            feature.SetActive(false);
+            try
+            {
+                RenderCamera();
+                Require(!HoAttributeCompositeConsumerRegistry.LastSnapshot.NeedsHighPrecisionSurfaceNormal, "Disabled DI retained the high-precision request");
+                if (compatibility)
+                    Require(HoSurfaceBufferPass.CompatibilitySource.NormalTexture.rt.graphicsFormat == HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(false),
+                        "Disabled DI did not restore the compact SB normal format");
+            }
+            finally
+            {
+                gb.SurfaceSettings.alwaysProduce = alwaysProduce;
+                feature.SetActive(true);
+            }
+            RenderCamera();
+            Require(HoAttributeCompositeConsumerRegistry.LastSnapshot.NeedsHighPrecisionSurfaceNormal, "DI re-enable lost the precision request");
             Debug.Log("[HoRTDIValidation] PASS curved single/pair-light NRD energy and shape; compatibility="+compatibility);
         }
 

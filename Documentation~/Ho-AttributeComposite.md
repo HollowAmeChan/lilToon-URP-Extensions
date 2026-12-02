@@ -30,7 +30,7 @@ Ho Region Mask 登记表面身份、覆盖率和具名选区成员，并解析�
 
 **所有语义遮罩与合成属性的唯一逻辑入口**：它屏蔽 OB/SB 的存储布局与 ID 解压规则，并发布 GB 场景几何、描边覆盖率查询；下游不再自行解码遮罩与身份。
 
-> **接入状态（2026-10-05）**：AC 已消费 **GB + OB + SB**。GB 作为独立的几何与描边覆盖范围发布；没有 OB 时仍能查询 GB。ScreenProcess 已接 typed 遮罩选择、范围内反选、直接预览与缺失输入诊断。Scalar V1 已接 OB/SB 样本关联统计；按需求裁剪尚未实现，详见 `计划/Ho-AttributeComposite-Plan.md`。GD 仍负责几何数据生产，不建立 GD 属性覆盖链。
+> **接入状态（2026-10-05）**：AC 已消费 **GB + OB + SB**。GB 发布几何与描边覆盖范围。没有 OB 时仍能查询 GB。ScreenProcess 已接 typed 遮罩选择、范围内反选、直接预览与缺失输入诊断。Scalar V1 已接 OB/SB 样本关联统计，现行的按需分配见 §12.1。GD 负责几何数据生产。
 
 > **历史记录（R4b）**。以下保留当时的 object + surface 实现；现行选区配置以本页开头为准。
 > - 已落地：`HoSemanticSchema`（由 `HoObjectBufferPartTags` 生成 8 条 lane，SemanticId = 位序+1、Lane = 位序；**默认 `Intersection`**）、runtime catalog（按 LaneIndex 首次编译成 GPU 常量表；schema 编辑与变脏版本机制待实现）、`SemanticResolve`（一轮 4 张 RGBA8 = 8 条 lane 的 `(SemanticId, coverage)`）、资源集 `HoAttributeCompositeRenderGraphResources`、`HoAC_*` 查询（Identity / Group / Layer0Group / Predicate / TotalCoverage / Selection）、消费者登记与解析失败诊断、feature 面板（schema 与登记只读汇总）、Volume + 调试直出（lane 覆盖率 / lane ID / catalog）。
@@ -243,7 +243,7 @@ CS/SP 与 AC/SB 调试在入队阶段提交实例所有的本相机需求；Regi
 
 ### 12.1 按需求生产
 
-Selection、旧 surface lane 与 W/V 捕获现已按冻结快照独立判断。没有语义需求时 AC 保留三轴输入发布，Selection flag 为 0；总覆盖率、组/完整身份、GB 几何查询继续可用。需要 Selection 的相机仍保留旧/新 surface 两套输入，确保近似 fallback 的读取有对应资源。SB 数值面沿用自己的启用与消费者契约。
+Selection、旧 surface lane 与 W/V 捕获按冻结快照独立判断。没有语义需求时保留总覆盖率、组/完整身份及 GB 几何查询，Selection flag 为 0。需要 Selection 的相机保留两套语义输入以支持近似回退。材质数值面独立读取同一快照中的数值需求。只查询材质限定遮罩时仍可省略数值附件。自定义消费者的入口见[材质数值按相机生成](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
 `HoAttributeCompositeProductionDiagnostics` 发布最近相机的逻辑 RT 分配计数。兼容与 RG 都处理需求停用/恢复，兼容 target 同步复位，未产出选择图使用中性绑定。SB 自己的语义视图及 All 纳入需求收集。上述变化不重新编号 SemanticId/LaneIndex。
 

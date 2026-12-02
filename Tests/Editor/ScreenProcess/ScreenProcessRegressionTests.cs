@@ -837,6 +837,8 @@ namespace lilToon.URP.Extensions.Tests
             Assert.That(Render()[sample].r, Is.EqualTo(1f).Within(.006f), "The named region must read rendered identity coverage.");
             layer.maskSource = HoACQueryKind.SelectionWithMaterial;
             Assert.That(Render()[sample].r, Is.EqualTo(expectedQualified).Within(.006f), "The qualifier uses a matching surface when available and otherwise keeps object coverage.");
+            Assert.That(HoAttributeCompositeProductionDiagnostics.LastSnapshot.NumericSurfaceTextures, Is.Zero,
+                "A named mask with a material qualifier uses the semantic draws without the numeric surface pass.");
             Assert.That(beforeMask.Ran && afterMask.Ran, Is.True, "Both checkpoints must record for this camera.");
             Assert.That(beforeMask.Published, Is.False, "The late screen publication must follow the earlier render event.");
             Assert.That(afterMask.Published, Is.True, "A later feature at the same event must see the Region Mask publication.");
@@ -856,6 +858,72 @@ namespace lilToon.URP.Extensions.Tests
                 Assert.That(Render()[sample].r, Is.EqualTo(expectedQualified).Within(.006f),
                     "Re-enabling the producer must restore the material qualifier.");
             }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void MaterialSurfaceProductionFollowsEachCameraDemand(bool compatibility)
+        {
+            SetCompatibilityMode(compatibility);
+            var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
+            var mask = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
+            var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
+            var consumer = Keep(ScriptableObject.CreateInstance<MaterialSurfaceDemandProbe>());
+            var atlas = Keep(ScriptableObject.CreateInstance<MaterialSurfaceDemandProbe>());
+            geometry.SurfaceSettings.enabled = true;
+            renderer.rendererFeatures.Add(mask);
+            renderer.rendererFeatures.Add(geometry);
+            renderer.rendererFeatures.Add(consumer);
+            renderer.rendererFeatures.Add(atlas);
+            renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
+            SetPipeline(renderer);
+
+            var idleCamera = GameObject("Camera without material surface demand").AddComponent<Camera>();
+            idleCamera.enabled = false;
+            idleCamera.scene = testScene;
+            idleCamera.cullingMask = camera.cullingMask;
+            idleCamera.transform.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
+            consumer.RequestCamera = camera;
+
+            void Check(Camera view, bool expected)
+            {
+                VolumeManager.instance.Update(view.transform, 1 << TestLayer);
+                RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.StandardRequest { destination = output });
+                var production = HoAttributeCompositeProductionDiagnostics.LastSnapshot;
+                Assert.That(production?.Demand.CameraId, Is.EqualTo(view.GetInstanceID()));
+                Assert.That(production.NumericSurfaceTextures, Is.EqualTo(expected ? 6 : 0));
+                if (compatibility && !expected)
+                    Assert.That(Shader.GetGlobalTexture("_HoSurfaceBufferColorTexture"), Is.SameAs(Texture2D.blackTexture));
+            }
+
+            Check(idleCamera, false);
+            // The consumer is after the producer in the renderer's AddRenderPasses order.
+            consumer.Resources = HoACDemandResources.MaterialSurface;
+            Check(camera, true);
+            Check(idleCamera, false);
+            consumer.Resources = HoACDemandResources.None;
+            Check(camera, false);
+            var volume = GameObject("RT lighting without a product").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
+            var screenProcess = volume.sharedProfile.Add<ScreenProcessStackVolume>(true);
+            screenProcess.Enable.Override(true);
+            screenProcess.layers.Override(new List<ScreenProcessLayer>
+            {
+                new ScreenProcessLayer { effect = ScreenProcessEffect.RTDI, intensity = 1f }
+            });
+            Check(camera, false);
+            geometry.SurfaceSettings.alwaysProduce = true;
+            Check(idleCamera, true);
+            geometry.SurfaceSettings.alwaysProduce = false;
+
+            consumer.Resources = HoACDemandResources.CharacterScreenShadow;
+            Check(camera, false);
+            atlas.Resources = HoACDemandResources.CharacterShadowAtlas;
+            atlas.RequestCamera = idleCamera;
+            Check(idleCamera, false);
+            atlas.RequestCamera = camera;
+            Check(camera, true);
         }
 
         [Category("MaterialPackageIntegration")]
@@ -1060,6 +1128,21 @@ namespace lilToon.URP.Extensions.Tests
             layer.parameters2 = Vector4.zero; layer.color = Color.red; var fog = Render();
             Assert.That(fog[Width/2 + Width*10].r,Is.EqualTo(.5f).Within(.005f),"Actual orthographic depth-fog fallback uses the camera's eye depth 5");
             Assert.That(ScreenProcessRuntimeDiagnostics.CurrentSnapshot.RequiresNormalDepth,Is.True,"DepthFog must declare its desired GB input in diagnostics");
+        }
+    }
+
+    internal sealed class MaterialSurfaceDemandProbe : ScriptableRendererFeature
+    {
+        public Camera RequestCamera;
+        public HoACDemandResources Resources;
+
+        public override void Create() { }
+
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
+        {
+            Camera view = renderingData.cameraData.camera;
+            if (view == RequestCamera && Resources != HoACDemandResources.None)
+                HoAttributeCompositeConsumerRegistry.DeclareForCamera(view, this, "Material surface test", queries: null, resources: Resources);
         }
     }
 

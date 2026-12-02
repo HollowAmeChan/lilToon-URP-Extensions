@@ -1,6 +1,7 @@
 #pragma warning disable CS0618, CS0672
 using System.Collections.Generic;
 using Unity.Collections;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.Debugging;
 using lilToon.URP.Extensions.Shadows;
 using UnityEngine;
@@ -28,10 +29,20 @@ namespace lilToon.URP.Extensions.CharacterShadow
 
         public override void Create() => producer.Create();
 
-        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData) =>
-            producer.AddRenderPasses(renderer, ref renderingData, settings);
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
+        {
+            Camera camera = renderingData.cameraData.camera;
+            HoAttributeCompositeConsumerRegistry.Remove(this, camera);
+            if (producer.TryEnqueue(renderer, ref renderingData, settings))
+                HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera, this, "Character shadow atlas",
+                    System.Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.CharacterShadowAtlas);
+        }
 
-        protected override void Dispose(bool disposing) => producer.Dispose();
+        protected override void Dispose(bool disposing)
+        {
+            HoAttributeCompositeConsumerRegistry.Remove(this);
+            producer.Dispose();
+        }
     }
 
     internal sealed class HoCharacterShadowAtlasProducer : System.IDisposable
@@ -67,44 +78,44 @@ namespace lilToon.URP.Extensions.CharacterShadow
             pass?.DisableLocalLight();
         }
 
-        internal void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData, HoCharacterShadowSettings settings,
+        internal bool TryEnqueue(ScriptableRenderer renderer, ref RenderingData renderingData, HoCharacterShadowSettings settings,
             HoCharacterShadowVolume cameraVolume = null, HoShadowsVolume managedVolume = null,
             float pcfRadiusTexels = HoShadowsCharacterSettings.DefaultPcfRadius)
         {
             ref string status = ref HoCharacterShadowRendererFeature.LastCullStatus;
             status = "add:";
-            if (settings == null || pass == null) { status += "noSettings"; return; }
+            if (settings == null || pass == null) { status += "noSettings"; return false; }
             // Per-camera overrides live in Ho-CharacterShadow Volume; an un-overridden field keeps the
             // RendererFeature value as its fallback.
             HoCharacterShadowVolume volume = cameraVolume ?? HoCharacterShadowVolume.Resolve();
             if (volume != null && !volume.active) volume = null;
             bool enabled = HoShadowsVolume.Value(managedVolume?.characterShadows,
                 HoShadowsVolume.Value(volume?.enable, settings.enabled));
-            if (!enabled) { status += "disabled"; return; }
+            if (!enabled) { status += "disabled"; return false; }
             Camera camera = renderingData.cameraData.camera;
-            if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) { status += "camType"; return; }
+            if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) { status += "camType"; return false; }
             int main = renderingData.lightData.mainLightIndex;
             Light light = main >= 0 ? renderingData.lightData.visibleLights[main].light : null;
             if (light == null || light.type != LightType.Directional || light.shadows == LightShadows.None
                 || !renderingData.shadowData.supportsMainLightShadows || HoCharacterShadow.Active.Count == 0)
-            { status += $"light(main={main},null={light == null},dir={(light != null && light.type == LightType.Directional)},shadows={(light != null && light.shadows != LightShadows.None)},supports={renderingData.shadowData.supportsMainLightShadows},active={HoCharacterShadow.Active.Count})"; return; }
+            { status += $"light(main={main},null={light == null},dir={(light != null && light.type == LightType.Directional)},shadows={(light != null && light.shadows != LightShadows.None)},supports={renderingData.shadowData.supportsMainLightShadows},active={HoCharacterShadow.Active.Count})"; return false; }
             var config = HoCharacterShadowRenderConfig.Resolve(settings, volume);
             config.resolution = (int)HoShadowsVolume.Value(managedVolume?.characterResolution,
                 (HoCharacterShadowResolution)config.resolution);
             config.filterPaddingTexels = filterPaddingTexels;
             var frame = pass.BuildFrame(camera, light, renderingData.cameraData.GetViewMatrix(),
                 renderingData.cameraData.GetProjectionMatrix(), config);
-            if (frame.slices.Count == 0) { status += "noSlices"; return; }
+            if (frame.slices.Count == 0) { status += "noSlices"; return false; }
             pass.Setup(frame, HoShadowsVolume.Value(managedVolume?.characterSoftnessRadius, pcfRadiusTexels));
             HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, pass, HoCharacterShadowDebugViewInfo.Performance);
 
-            if (managedVolume?.HasDebugOverride == true) return;
+            if (managedVolume?.HasDebugOverride == true) return true;
             HoCharacterShadowDebugMode debugMode = volume != null && volume.debugMode.overrideState ? volume.debugMode.value : settings.debugMode;
-            if (debugMode == HoCharacterShadowDebugMode.Off) return;
+            if (debugMode == HoCharacterShadowDebugMode.Off) return true;
             bool debugInSceneView = volume != null && volume.debugInSceneView.overrideState ? volume.debugInSceneView.value : settings.debugInSceneView;
             bool debugInGameView = volume != null && volume.debugInGameView.overrideState ? volume.debugInGameView.value : settings.debugInGameView;
             if (!((camera.cameraType == CameraType.SceneView && debugInSceneView)
-                || (camera.cameraType == CameraType.Game && debugInGameView))) return;
+                || (camera.cameraType == CameraType.Game && debugInGameView))) return true;
             if (debugMaterial == null)
             {
                 Shader shader = settings.debugShader != null ? settings.debugShader : Shader.Find("Hidden/Ho-CharacterShadow/Debug");
@@ -116,6 +127,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 debugPass.Setup(debugMaterial, debugMode, debugCharacter);
                 debugPass.Enqueue(renderer, renderingData.cameraData.camera, HoCharacterShadowDebugViewInfo.Performance);
             }
+            return true;
         }
 
         public void Dispose()

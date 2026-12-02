@@ -1,3 +1,4 @@
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.RTShadow;
 using UnityEngine;
@@ -111,6 +112,7 @@ namespace lilToon.URP.Extensions.Shadows
             Shader shader = Resources.Load<Shader>("HoNativeMainShadowResolve");
             resolveMaterial = shader != null ? CoreUtils.CreateEngineMaterial(shader) : null;
             resolvePass = resolveMaterial != null ? new NativeMainShadowPass(resolveMaterial) : null;
+            HoAttributeCompositeConsumerRegistry.Remove(characterMaterial);
             CoreUtils.Destroy(characterMaterial);
             Shader characterShader = Resources.Load<Shader>("HoCharacterScreenShadowResolve");
             characterMaterial = characterShader != null ? CoreUtils.CreateEngineMaterial(characterShader) : null;
@@ -167,6 +169,7 @@ namespace lilToon.URP.Extensions.Shadows
                 return;
 
             var cameraData = renderingData.cameraData;
+            HoAttributeCompositeConsumerRegistry.Remove(characterMaterial, cameraData.camera);
             VolumeStack stack = preCullCamera == cameraData.camera ? preCullVolumeStack : ResolveVolumeStack(cameraData);
             preCullCamera = null;
             preCullVolumeStack = null;
@@ -179,6 +182,7 @@ namespace lilToon.URP.Extensions.Shadows
                 return;
             }
 
+            bool characterAtlasScheduled = false;
             if (managedCharacterShadows && characterSettings != null)
             {
                 if (HoCharacterShadow.Active.Count != 0)
@@ -190,7 +194,7 @@ namespace lilToon.URP.Extensions.Shadows
                         characterProducer.Create();
                     }
                     characterSettings.SetAtlasSettings(characterProducerSettings);
-                    characterProducer.AddRenderPasses(renderer, ref renderingData, characterProducerSettings,
+                    characterAtlasScheduled = characterProducer.TryEnqueue(renderer, ref renderingData, characterProducerSettings,
                         stack?.GetComponent<HoCharacterShadowVolume>(), volume, characterSettings.softnessRadius);
                 }
             }
@@ -201,8 +205,18 @@ namespace lilToon.URP.Extensions.Shadows
                 && renderingData.lightData.mainLightIndex >= 0)
             {
                 renderer.EnqueuePass(resolvePass);
-                if (characterPass != null)
+                if (characterPass != null && HoCharacterScreenShadowPass.IsFormatSupported
+                    && (cameraData.cameraType == CameraType.Game || cameraData.cameraType == CameraType.SceneView)
+                    && !(GraphicsSettings.TryGetRenderPipelineSettings<RenderGraphSettings>(out var graphSettings)
+                        && graphSettings.enableRenderCompatibilityMode))
+                {
+                    var resources = HoACDemandResources.CharacterScreenShadow;
+                    if (characterAtlasScheduled)
+                        resources |= HoACDemandResources.CharacterShadowAtlas;
+                    HoAttributeCompositeConsumerRegistry.DeclareForCamera(cameraData.camera, characterMaterial,
+                        "Character screen shadow", System.Array.Empty<HoACQueryDescriptor>(), null, resources);
                     renderer.EnqueuePass(characterPass);
+                }
             }
             int budget = HoShadowsVolume.Value(volume?.additionalLightBudget, additionalLightBudget);
             if (additionalPass != null && budget > 0 && renderingData.shadowData.supportsAdditionalLightShadows)
@@ -249,6 +263,7 @@ namespace lilToon.URP.Extensions.Shadows
             CoreUtils.Destroy(resolveMaterial);
             resolveMaterial = null;
             resolvePass = null;
+            HoAttributeCompositeConsumerRegistry.Remove(characterMaterial);
             CoreUtils.Destroy(characterMaterial);
             characterMaterial = null;
             characterPass = null;

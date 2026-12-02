@@ -1,6 +1,7 @@
 #pragma warning disable CS0618, CS0672
 using System;
 using System.Collections.Generic;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.GeometryBuffer;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -178,7 +179,14 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             pass = new ProbePass(); properties = new MaterialPropertyBlock();
             properties.SetVector("_BlitScaleBias", new Vector4(1, 1, 0, 0));
         }
-        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data) { pass.owner = this; renderer.EnqueuePass(pass); }
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
+        {
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(data.cameraData.camera, this, "Surface association validation",
+                Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
+            pass.owner = this;
+            renderer.EnqueuePass(pass);
+        }
+        protected override void Dispose(bool disposing) => HoAttributeCompositeConsumerRegistry.Remove(this);
         private sealed class ProbePass : ScriptableRenderPass
         {
             public HoSurfaceAssociationProbeFeature owner;

@@ -158,6 +158,8 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
+            Camera camera = renderingData.cameraData.camera;
+            HoAttributeCompositeConsumerRegistry.Remove(this, camera);
             HoSubsurfaceScatteringSettings activeSettings = ResolveSettings();
             if (!ShouldRender(in renderingData, activeSettings))
             {
@@ -180,6 +182,8 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
                 return;
             }
 
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(camera, this, "Ho Subsurface Scattering", queries: null,
+                resources: HoACDemandResources.MaterialSurface);
             sourcePass?.SetupRenderGraph(activeSettings, renderTargets, material);
             horizontalBlurPass?.SetupRenderGraph(activeSettings, renderTargets, material, false);
             verticalBlurPass?.SetupRenderGraph(activeSettings, renderTargets, material, true);
@@ -214,6 +218,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
 
         protected override void Dispose(bool disposing)
         {
+            HoAttributeCompositeConsumerRegistry.Remove(this);
             renderTargets.Release();
             CoreUtils.Destroy(material);
             ReleaseDebugMaterial();

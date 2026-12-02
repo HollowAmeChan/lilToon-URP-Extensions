@@ -1,5 +1,6 @@
 #pragma warning disable CS0618, CS0672
 using System;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.GeometryBuffer;
 using System.Collections.Generic;
 using UnityEditor;
@@ -267,9 +268,12 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public override void Create() { pass = new CapturePass(); }
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
+            HoAttributeCompositeConsumerRegistry.DeclareForCamera(data.cameraData.camera, this, "Surface emission validation",
+                Array.Empty<HoACQueryDescriptor>(), null, HoACDemandResources.MaterialSurface);
             pass.destination = destination;
             renderer.EnqueuePass(pass);
         }
+        protected override void Dispose(bool disposing) => HoAttributeCompositeConsumerRegistry.Remove(this);
         private sealed class CapturePass : ScriptableRenderPass
         {
             public RTHandle destination;
