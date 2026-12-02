@@ -46,13 +46,10 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
 
         private void DrawRuntime()
         {
-            SerializedProperty enabled = Find("enabled");
             SerializedProperty renderScale = Find("renderScale");
             SerializedProperty quality = Find("quality");
             SerializedProperty strength = Find("strength");
-            string summary = enabled != null && enabled.boolValue
-                ? $"开 {FormatFloat(strength)} / {LilUrpEditorSectionGui.EnumName(renderScale)} / {LilUrpEditorSectionGui.EnumName(quality)}"
-                : "关";
+            string summary = $"{FormatFloat(strength)} / {LilUrpEditorSectionGui.EnumName(renderScale)} / {LilUrpEditorSectionGui.EnumName(quality)}";
 
             if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行默认值", summary, RuntimeColor))
             {
@@ -61,7 +58,7 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty(enabled);
+                EditorGUILayout.LabelField("启用开关在相机的 Ho SSS Volume 中。", EditorStyles.wordWrappedMiniLabel);
                 DrawProperty(renderScale);
                 DrawProperty(quality);
                 DrawProperty(strength);

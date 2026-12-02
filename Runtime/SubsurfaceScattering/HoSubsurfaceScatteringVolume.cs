@@ -59,8 +59,8 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
 #endif
         }
 
-        [InspectorName("启用"), Tooltip("覆盖当前相机的 SSS 总开关。未勾选覆盖的参数沿用 RendererFeature 设置。Renderer 需包含 SSS 及其 AC/OB/SB/GeometryBuffer 输入。")]
-        public BoolParameter enable = new BoolParameter(true);
+        [InspectorName("启用"), Tooltip("在相机的 Volume 栈中启用 SSS。未启用时不请求材质表面。其他未覆盖的参数沿用 Renderer Feature 设置。")]
+        public BoolParameter enable = new BoolParameter(false);
 
         [InspectorName("场景视图"), Tooltip("是否在 Scene View 运行整个 SSS 效果，不仅是调试输出。")]
         public BoolParameter renderInSceneView = new BoolParameter(true);
@@ -134,7 +134,6 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
         internal void ApplyTo(HoSubsurfaceScatteringSettings target)
         {
             if (!active) return;
-            Apply(enable, ref target.enabled);
             Apply(renderInSceneView, ref target.renderInSceneView);
             Apply(renderScale, ref target.renderScale);
             Apply(quality, ref target.quality);

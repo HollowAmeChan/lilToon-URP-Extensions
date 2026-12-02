@@ -26,6 +26,12 @@ HoAttributeCompositeConsumerRegistry.DeclareForCamera(
 
 在 Render Graph Viewer 中查看 `Ho-SurfaceBuffer Surface` 可确认数值绘制，语义捕获与样本关联显示为独立 Pass。
 
+### SSS 的相机开关
+
+Renderer 中的 **Ho SSS** 提供渲染能力。相机的 Volume 栈开启 **Ho SSS → 启用** 后，才会入队 SSS 并请求材质数值。SSS 关闭时，仍有 RT 或角色阴影等其他请求的相机会继续绘制材质表面。
+
+从 Renderer 默认开启的版本升级时，在需要保留 SSS 的 Volume Profile 中只覆盖 **启用**，场景原有的扩散和透射参数继续由 Renderer 提供。若要保留整套现有项目的画面，可以把旧开启状态迁到项目的 URP 默认 Volume Profile，再用场景或局部 Volume 控制各机位。使用自定义默认 Profile 构建 Player 时，请在其中包含 Ho SSS 组件，供 Unity 注册类型。
+
 ### 无消费者的 GPU 测量
 
 2026-12-03 使用 Unity 6000.3.15f1、RTX 4060 和羽啾保存机位。在隔离工程中保留几何与 Region Mask，关闭材质数值消费者，以相同的相机和渲染设置交替测试按需与强制生产。D3D12 的相机 GPU 时间来自原生 Profiler 时间戳。

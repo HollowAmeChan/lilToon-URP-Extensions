@@ -128,10 +128,6 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
         internal const int DebugOffset = 5;
         internal const int MaxProfileCount = 8;
 
-        [InspectorName("启用")]
-        [Tooltip("SSS 的兜底开关；当前相机的 Ho SSS Volume 可覆盖此值。关闭后跳过所有屏幕空间 SSS pass，不移除 RendererFeature。")]
-        public bool enabled = true;
-
         [InspectorName("源提取时机")]
         [Tooltip("捕获不透明/镂空相机颜色并提取 SSS 源颜色的时机。GeometryBuffer 需要在它之前完成。")]
         public RenderPassEvent sourcePassEvent = RenderPassEvent.AfterRenderingSkybox;
@@ -245,7 +241,6 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
         // Reuse camera working storage; Volume resolution must never modify Feature/Profile assets.
         internal void CopyFrom(HoSubsurfaceScatteringSettings source)
         {
-            enabled = source.enabled;
             sourcePassEvent = source.sourcePassEvent;
             compositePassEvent = source.compositePassEvent;
             renderScale = source.renderScale;

@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.SubsurfaceScattering;
 using UnityEditor;
 using UnityEngine;
@@ -46,13 +47,14 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
                 apply.Invoke(volume, new object[] { copy });
                 Require(JsonUtility.ToJson(copy) == fallback, "Un-overridden Volume changed Feature fallback.");
 
-                // Every runtime setting must be represented, with matching defaults and an operative override.
+                // Every tuning field must be represented, with matching defaults and an operative override.
+                Require(!volume.enable.value && !volume.enable.overrideState, "SSS Volume must default to off.");
                 var defaults = new HoSubsurfaceScatteringSettings();
                 int coverage = 0;
                 foreach (FieldInfo field in typeof(HoSubsurfaceScatteringSettings).GetFields(BindingFlags.Instance | BindingFlags.Public))
                 {
                     if (field.Name == "shader" || field.Name == "sourcePassEvent" || field.Name == "compositePassEvent") continue;
-                    FieldInfo volumeField = typeof(HoSubsurfaceScatteringVolume).GetField(field.Name == "enabled" ? "enable" : field.Name);
+                    FieldInfo volumeField = typeof(HoSubsurfaceScatteringVolume).GetField(field.Name);
                     Require(volumeField != null, "Missing Volume setting: " + field.Name);
                     var parameter = (VolumeParameter)volumeField.GetValue(volume);
                     PropertyInfo value = parameter.GetType().GetProperty("value");
@@ -63,12 +65,7 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
                     Require(field.Name == "profiles" || Equals(field.GetValue(copy), defaultValue), "Override not applied: " + field.Name);
                     coverage++;
                 }
-                volume.enable.Override(false);
-                apply.Invoke(volume, new object[] { copy });
-                Require(!copy.enabled, "Enable=false was ignored through IsActive.");
                 volume.enable.Override(true);
-                apply.Invoke(volume, new object[] { copy });
-                Require(copy.enabled, "Volume cannot enable a disabled Feature fallback.");
                 volume.profiles.value[0].profileId = 21;
                 volume.profiles.value[0].transmissionStrength = .73f;
                 apply.Invoke(volume, new object[] { copy });
@@ -109,43 +106,58 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
                     .Invoke(manager, new object[] { null, null });
             }
             var previous = manager.stack;
+            var previousQuality = manager.qualityDefaultProfile;
             var stackA = manager.CreateStack();
             var stackB = manager.CreateStack();
             var globalObject = new GameObject("SSS volume validation") { layer = 30 };
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var cameraDefaults = ScriptableObject.CreateInstance<VolumeProfile>();
             try
             {
+                var defaultControl = cameraDefaults.Add<HoSubsurfaceScatteringVolume>(false);
+                defaultControl.enable.Override(false);
+                manager.SetQualityDefaultProfile(cameraDefaults);
                 var global = globalObject.AddComponent<Volume>();
                 global.isGlobal = true;
                 global.sharedProfile = profile;
                 var control = profile.Add<HoSubsurfaceScatteringVolume>(false);
-                control.enable.Override(false);
+                control.enable.Override(true);
                 control.strength.Override(1.37f);
                 control.profiles.overrideState = true;
                 control.profiles.value[0].profileId = 37;
-                feature.Settings.enabled = true;
                 feature.Settings.strength = .23f;
                 var resolve = feature.GetType().GetMethod("ResolveSettings", BindingFlags.Instance | BindingFlags.NonPublic);
                 manager.Update(stackA, null, 1 << 30);
                 manager.stack = stackA;
                 var first = (HoSubsurfaceScatteringSettings)resolve.Invoke(feature, null);
-                Require(!first.enabled && Mathf.Approximately(first.strength, 1.37f) && first.profiles[0].profileId == 37, "Camera A did not receive blended Volume values.");
+                Require(first != null && Mathf.Approximately(first.strength, 1.37f) && first.profiles[0].profileId == 37, "Camera A did not receive blended Volume values.");
                 manager.Update(stackB, null, 0);
                 manager.stack = stackB;
                 var second = (HoSubsurfaceScatteringSettings)resolve.Invoke(feature, null);
-                Require(second.enabled && Mathf.Approximately(second.strength, .23f) && second.profiles[0].profileId == 42, "Camera B retained Camera A overrides.");
+                Require(second == null, "Camera B with no enabling Volume inherited SSS from Camera A.");
+                defaultControl.enable.Override(true);
+                manager.OnVolumeProfileChanged(cameraDefaults);
+                manager.Update(stackB, null, 0);
+                var migrated = (HoSubsurfaceScatteringSettings)resolve.Invoke(feature, null);
+                Require(!stackB.GetComponent<HoSubsurfaceScatteringVolume>().enable.overrideState, "Default-profile enable should arrive as a value.");
+                Require(migrated != null && Mathf.Approximately(migrated.strength, .23f) && migrated.profiles[0].profileId == 42,
+                    "Enable-only default profile did not preserve Renderer tuning.");
                 Require(Mathf.Approximately(feature.Settings.strength, .23f) && feature.Settings.profiles[0].profileId == 42, "Resolution mutated Feature defaults.");
                 manager.stack = stackA;
+                manager.Update(stackA, null, 1 << 30);
                 var again = (HoSubsurfaceScatteringSettings)resolve.Invoke(feature, null);
-                Require(!again.enabled && again.profiles[0].profileId == 37, "Switching back to Camera A lost its table.");
+                Require(again != null && again.profiles[0].profileId == 37, "Switching back to Camera A lost its table.");
                 ValidateEnqueue(feature, control, stackA);
             }
             finally
             {
                 manager.stack = previous;
+                manager.SetQualityDefaultProfile(previousQuality);
                 Object.DestroyImmediate(globalObject);
                 foreach (var component in profile.components) Object.DestroyImmediate(component);
                 Object.DestroyImmediate(profile);
+                foreach (var component in cameraDefaults.components) Object.DestroyImmediate(component);
+                Object.DestroyImmediate(cameraDefaults);
                 manager.DestroyStack(stackA);
                 manager.DestroyStack(stackB);
                 if (initializedHere)
@@ -193,25 +205,32 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
                     null, new object[] { frame }, null);
                 control.enable.Override(false);
                 VolumeManager.instance.Update(stack, null, 1 << 30);
-                feature.AddRenderPasses(renderer, ref rendering);
+                void Enqueue(bool expectedDemand)
+                {
+                    using var scope = HoAttributeCompositeConsumerRegistry.BeginStandaloneCamera(camera.camera);
+                    feature.AddRenderPasses(renderer, ref rendering);
+                    Require(HoAttributeCompositeConsumerRegistry.Freeze(camera.camera).NeedsMaterialSurface == expectedDemand,
+                        "SSS material-surface demand did not match the Volume activation.");
+                }
+                Enqueue(false);
                 Require(renderer.Count == 0, "Volume off still enqueued SSS passes.");
                 control.enable.Override(true);
                 control.debugMode.Override(HoSubsurfaceScatteringDebugMode.Off);
                 VolumeManager.instance.Update(stack, null, 1 << 30);
-                feature.AddRenderPasses(renderer, ref rendering);
+                Enqueue(true);
                 Require(renderer.Count == 7, "Normal SSS pass count changed.");
                 renderer.CheckSettings(1.37f);
                 renderer.ClearPasses();
                 control.debugMode.Override(HoSubsurfaceScatteringDebugMode.Mask);
                 VolumeManager.instance.Update(stack, null, 1 << 30);
-                feature.AddRenderPasses(renderer, ref rendering);
+                Enqueue(true);
                 Require(renderer.Count == 9, "Volume debug mode did not enqueue debug capture and presentation.");
                 renderer.CheckSettings(1.37f);
                 renderer.ClearPasses();
                 camera.cameraType = CameraType.SceneView;
                 control.renderInSceneView.Override(false);
                 VolumeManager.instance.Update(stack, null, 1 << 30);
-                feature.AddRenderPasses(renderer, ref rendering);
+                Enqueue(false);
                 Require(renderer.Count == 0, "Scene View off still enqueued SSS passes.");
                 Debug.Log("HO_SSS_VOLUME_ENQUEUE_PASSED off=0 normal=7 debugWithPresentation=9 sceneOff=0 allPassesUseVolume=passed");
             }

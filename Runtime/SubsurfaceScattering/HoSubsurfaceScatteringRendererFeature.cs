@@ -238,16 +238,19 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
         private HoSubsurfaceScatteringSettings ResolveSettings()
         {
             if (settings == null) return null;
-            resolvedSettings.CopyFrom(settings);
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
-            stack?.GetComponent<HoSubsurfaceScatteringVolume>()?.ApplyTo(resolvedSettings);
+            var volume = stack?.GetComponent<HoSubsurfaceScatteringVolume>();
+            if (volume == null || !volume.active || !volume.IsActive()) return null;
+
+            resolvedSettings.CopyFrom(settings);
+            volume.ApplyTo(resolvedSettings);
             resolvedSettings.ClampPassEvents();
             return resolvedSettings;
         }
 
         private static bool ShouldRender(in RenderingData renderingData, HoSubsurfaceScatteringSettings activeSettings)
         {
-            if (activeSettings == null || !activeSettings.enabled)
+            if (activeSettings == null)
             {
                 return false;
             }
@@ -263,9 +266,9 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
 
         private static string GetSkipReason(in RenderingData renderingData, HoSubsurfaceScatteringSettings activeSettings)
         {
-            if (activeSettings == null || !activeSettings.enabled)
+            if (activeSettings == null)
             {
-                return "SSS 已关闭。";
+                return "当前相机的 Volume 未启用 SSS。";
             }
 
             CameraType cameraType = renderingData.cameraData.cameraType;
