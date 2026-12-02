@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using lilToon.URP.Extensions.Debugging;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,6 +14,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
     /// <summary>Publishes the scene catalog before any pass needs per-draw surface queries.</summary>
     internal sealed class HoACSurfacePublicationPass : ScriptableRenderPass
     {
+        private const string PassName = "Ho Region Mask Publish Surface Queries";
+        private static readonly ProfilingSampler ProfilingSampler = HoDebugPerformanceRegistry.GetSampler(PassName);
         private static readonly int RegionInfoId = Shader.PropertyToID("_HoACRegionInfo");
         private static readonly int MembershipId = Shader.PropertyToID("_HoACRegionMembership");
         // Binding names are also used by installed material writers.
@@ -175,7 +178,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             Vector4 info = Capture(out GraphicsBuffer membership, out GraphicsBuffer bindings);
             if (membership == null) return;
             var resources = frameData.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
-            using (var builder = graph.AddRasterRenderPass<PassData>("Ho-AC Publish Surface Queries", out var data))
+            using (var builder = graph.AddRasterRenderPass<PassData>(PassName, out var data, ProfilingSampler))
             {
                 data.membership = resources.regionMembership = graph.ImportBuffer(membership);
                 data.semanticBindings = resources.surfaceSemanticBindings = membership == bindings
@@ -199,11 +202,14 @@ namespace lilToon.URP.Extensions.AttributeComposite
         {
             Vector4 info = Capture(out GraphicsBuffer membership, out GraphicsBuffer bindings);
             if (membership == null) return;
-            CommandBuffer cmd = CommandBufferPool.Get("Ho-AC Publish Surface Queries");
-            cmd.SetGlobalBuffer(MembershipId, membership);
-            cmd.SetGlobalBuffer(SemanticBindingsId, bindings);
-            cmd.SetGlobalVector(RegionInfoId, info);
-            cmd.SetGlobalFloat(SemanticBindingsEnabledId, info.z);
+            CommandBuffer cmd = CommandBufferPool.Get();
+            using (new ProfilingScope(cmd, ProfilingSampler))
+            {
+                cmd.SetGlobalBuffer(MembershipId, membership);
+                cmd.SetGlobalBuffer(SemanticBindingsId, bindings);
+                cmd.SetGlobalVector(RegionInfoId, info);
+                cmd.SetGlobalFloat(SemanticBindingsEnabledId, info.z);
+            }
             context.ExecuteCommandBuffer(cmd);
             CommandBufferPool.Release(cmd);
         }

@@ -1,4 +1,5 @@
 using System;
+using lilToon.URP.Extensions.AttributeComposite;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -45,6 +46,25 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         [InspectorName("游戏视图")]
         public BoolParameter debugInGameView = new BoolParameter(false);
+
+        [InspectorName("遮罩调试模式")]
+        public HoAttributeCompositeDebugModeParameter maskDebugMode =
+            new HoAttributeCompositeDebugModeParameter(HoAttributeCompositeDebugMode.Off);
+
+        [Tooltip("选择当前已登记的分类。彩色总览中点击名称可突出显示，重叠选区或语义会混色。")]
+        public HoACDebugCategoryParameter maskDebugCategory = new HoACDebugCategoryParameter(HoACDebugCategory.Parts);
+
+        public HoACSemanticNameParameter maskDebugTarget = new HoACSemanticNameParameter(string.Empty);
+
+        [Tooltip("单项遮罩与对照诊断使用材质限定的稳定名称。")]
+        public HoACSemanticNameParameter maskDebugSemanticName = new HoACSemanticNameParameter("Face");
+
+        [Tooltip("按 Region Mask 组件登记的具名选区查询其屏幕覆盖率。")]
+        public HoACSemanticNameParameter maskDebugSelectionName = new HoACSemanticNameParameter("Selection");
+
+        public NoInterpClampedIntParameter maskDebugGroupId = new NoInterpClampedIntParameter(1, 1, 255);
+        public BoolParameter maskDebugInSceneView = new BoolParameter(true);
+        public BoolParameter maskDebugInGameView = new BoolParameter(true);
 
         public bool IsActive()
         {

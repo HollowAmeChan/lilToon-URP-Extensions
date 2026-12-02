@@ -18,7 +18,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
     /// </summary>
     internal sealed class HoAttributeCompositePass : ScriptableRenderPass
     {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-AttributeComposite");
+        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho Region Mask Screen Resolve");
 
         private HoAttributeCompositeSettings settings;
         private Material resolveMaterial;
@@ -81,7 +81,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             ResetGlobalState();
         }
 
-        /// <summary>AC 不在 renderer 里 / 被关掉时把"有没有产出"归零，免得消费者读到上一帧的绑定。</summary>
+        /// <summary>Clear camera-local availability before a camera can consume the bindings.</summary>
         internal static void ResetGlobalState()
         {
             HoACSurfacePublicationPass.ResetGlobalState();
@@ -303,7 +303,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 selectionTextures[i] = renderGraph.CreateTexture(descriptor);
             }
 
-            using (var builder = renderGraph.AddRasterRenderPass<ResolvePassData>("Ho-AC Selection Resolve", out ResolvePassData passData, ProfilingSampler))
+            using (var builder = renderGraph.AddRasterRenderPass<ResolvePassData>("Ho Region Mask Selection Resolve", out ResolvePassData passData, ProfilingSampler))
             {
                 passData.identityId0Texture = objectBufferResources.id0Texture;
                 passData.identityId1Texture = objectBufferResources.id1Texture;
@@ -422,7 +422,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         private static void RecordInputPublication(RenderGraph graph, HoAttributeCompositeRenderGraphResources r, bool textureArray)
         {
-            using (var builder = graph.AddRasterRenderPass<PublishPassData>("Ho-AC Publish Inputs", out var data, ProfilingSampler))
+            using (var builder = graph.AddRasterRenderPass<PublishPassData>("Ho Region Mask Publish Screen Inputs", out var data, ProfilingSampler))
             {
                 data.inputFlags = r.InputFlags;
                 data.geometryFlags = r.GeometryFlags;

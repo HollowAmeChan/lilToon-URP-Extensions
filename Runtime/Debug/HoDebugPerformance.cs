@@ -221,7 +221,6 @@ namespace lilToon.URP.Extensions.Debugging
             initialized = true;
             // Feature declarations self-register when the shared debug catalog is touched.
             _ = HoDebugViewRegistry.AllViews;
-            _ = AttributeComposite.HoAttributeCompositeRendererFeature.Performance;
             _ = OIT.WeightedOITRendererFeature.Performance;
             _ = RT.HoRTRendererFeature.Performance;
         }

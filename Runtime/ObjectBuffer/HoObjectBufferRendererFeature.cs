@@ -1,6 +1,7 @@
-using lilToon.URP.Extensions.Debugging;
 #pragma warning disable CS0618, CS0672
 
+using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.Debugging;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -8,18 +9,21 @@ using UnityEngine.Rendering.Universal;
 namespace lilToon.URP.Extensions.ObjectBuffer
 {
     /// <summary>
-    /// Ho-ObjectBuffer：用"ID + 覆盖率"取代旧的位掩码方案（OB 架构 §5）。
-    /// 旧的位掩码方案（MetadataBuffer）已整块删除：它的 maskId / 自定义通道由 OB 与 AC 接管。
+    /// Owns mask identity, coverage, named selection and the surface and screen query entry points.
     /// </summary>
     [DisallowMultipleRendererFeature("Ho Region Mask")]
     public sealed class HoObjectBufferRendererFeature : ScriptableRendererFeature
     {
         [SerializeField]
         private HoObjectBufferSettings settings = new HoObjectBufferSettings();
+        [SerializeField]
+        private HoAttributeCompositeSettings maskSettings = new HoAttributeCompositeSettings();
 
+        private readonly HoObjectBufferSettings runtimeSettings = new HoObjectBufferSettings();
         private readonly HoObjectBufferRenderTargets renderTargets = new HoObjectBufferRenderTargets();
         private HoObjectBufferPass outputPass;
         private HoObjectBufferDebugPass debugPass;
+        private HoRegionMaskPublication publication;
         private Material fallbackMaterial;
         private Material resolveMaterial;
         private Material debugMaterial;
@@ -34,6 +38,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private bool warnedSelectionLayers;
 
         public HoObjectBufferSettings Settings => settings;
+        public HoAttributeCompositeSettings MaskSettings => maskSettings;
 
         public override void Create()
         {
@@ -41,45 +46,40 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             outputPass = new HoObjectBufferPass();
             debugPass?.ReleaseDebugResources();
             debugPass = new HoObjectBufferDebugPass();
+            publication?.Dispose();
+            publication = new HoRegionMaskPublication(this);
         }
 
         public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
         {
-            ResolveVolume();
-            if (!ShouldRender(in renderingData))
-            {
-                ReleaseCompatibilityResources(true);
-                return;
-            }
-
-            bool shouldDebug = ShouldDebug(in renderingData);
-            EnsureMaterials(shouldDebug);
-            outputPass?.Setup(settings, renderTargets, fallbackMaterial, resolveMaterial, settings.RequestedSampleCount, ShouldProduceSelections());
-            debugPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, debugMaterial);
+            publication?.SetupRenderPasses(renderer, in renderingData);
+            if (ShouldRender(in renderingData) && ShouldDebug(in renderingData))
+                debugPass?.Setup(runtimeSettings, renderTargets, renderer.cameraColorTargetHandle, debugMaterial);
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-            ResolveVolume();
-            if (!ShouldRender(in renderingData))
-            {
+            HoObjectBufferVolume volume = ResolveVolume();
+            bool rendersIdentity = outputPass != null && ShouldRender(in renderingData);
+            if (rendersIdentity)
+                EnqueueIdentity(renderer, in renderingData);
+            else
                 ReleaseCompatibilityResources(true);
-                return;
-            }
 
+            publication?.Enqueue(renderer, in renderingData, volume, rendersIdentity ? outputPass.renderPassEvent : null);
+        }
+
+        private void EnqueueIdentity(ScriptableRenderer renderer, in RenderingData renderingData)
+        {
             bool shouldDebug = ShouldDebug(in renderingData);
             EnsureMaterials(shouldDebug);
-            if (outputPass == null)
-            {
-                return;
-            }
 
-            outputPass.Setup(settings, renderTargets, fallbackMaterial, resolveMaterial, settings.RequestedSampleCount, ShouldProduceSelections());
+            outputPass.Setup(runtimeSettings, renderTargets, fallbackMaterial, resolveMaterial, runtimeSettings.RequestedSampleCount, ShouldProduceSelections());
             HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, outputPass, HoObjectBufferDebugViewInfo.Performance);
 
             if (debugPass != null && shouldDebug)
             {
-                debugPass.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, debugMaterial);
+                debugPass.Setup(runtimeSettings, renderTargets, null, debugMaterial);
                 debugPass.Enqueue(renderer, renderingData.cameraData.camera, HoObjectBufferDebugViewInfo.Performance);
             }
             else debugPass?.ReleaseDebugResources();
@@ -88,6 +88,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         protected override void Dispose(bool disposing)
         {
             UnregisterCameraReset();
+            publication?.Dispose();
+            publication = null;
             renderTargets.Release();
             outputPass?.ReleaseCompatibilityResources();
             outputPass = null;
@@ -131,6 +133,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             // Renderer user values must be ready before URP culls and snapshots draw metadata.
             HoObjectBufferRegistry.EnsureBuilt();
             HoObjectBufferPass.ResetGlobalState();
+            HoRegionMaskPublication.ResetCameraState(camera);
         }
 
         private void ReleaseCompatibilityResources(bool resetGlobalState = false)
@@ -141,7 +144,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         private bool ShouldRender(in RenderingData renderingData)
         {
-            if (settings == null || !settings.enabled)
+            if (!runtimeSettings.enabled)
             {
                 return false;
             }
@@ -164,7 +167,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 return false;
             }
 
-            if (settings.RequestedSelectionLayerCount > 2 && !warnedSelectionLayers)
+            if (runtimeSettings.RequestedSelectionLayerCount > 2 && !warnedSelectionLayers)
             {
                 warnedSelectionLayers = true;
                 Debug.LogWarning("[Ho-ObjectBuffer] P1 只实现 2 个选择层/像素（一张选择图）；4 层配置暂按 2 跑。");
@@ -173,38 +176,37 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             return true;
         }
 
-        private void ResolveVolume()
+        private HoObjectBufferVolume ResolveVolume()
         {
+            runtimeSettings.CopyFrom(settings);
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             HoObjectBufferVolume volume = stack != null ? stack.GetComponent<HoObjectBufferVolume>() : null;
-            if (volume == null || settings == null)
-            {
-                return;
-            }
+            if (volume == null || !volume.active)
+                return null;
 
-            if (volume.enable.overrideState) settings.enabled = volume.enable.value;
-            if (volume.debugMode.overrideState) settings.debugMode = volume.debugMode.value;
-            if (volume.debugInSceneView.overrideState) settings.debugInSceneView = volume.debugInSceneView.value;
-            if (volume.debugInGameView.overrideState) settings.debugInGameView = volume.debugInGameView.value;
+            if (volume.enable.overrideState) runtimeSettings.enabled = volume.enable.value;
+            if (volume.debugMode.overrideState) runtimeSettings.debugMode = volume.debugMode.value;
+            if (volume.debugInSceneView.overrideState) runtimeSettings.debugInSceneView = volume.debugInSceneView.value;
+            if (volume.debugInGameView.overrideState) runtimeSettings.debugInGameView = volume.debugInGameView.value;
+            return volume;
         }
 
         private bool ShouldProduceSelections()
         {
-            return settings != null &&
-                settings.RequestedSelectionLayerCount > 0 &&
+            return runtimeSettings.RequestedSelectionLayerCount > 0 &&
                 HoObjectBufferRegistry.SelectionCount > 0;
         }
 
         private bool ShouldDebug(in RenderingData renderingData)
         {
-            if (settings == null || settings.debugMode == HoObjectBufferDebugMode.Off)
+            if (runtimeSettings.debugMode == HoObjectBufferDebugMode.Off)
             {
                 return false;
             }
 
             CameraType cameraType = renderingData.cameraData.cameraType;
-            return (cameraType == CameraType.SceneView && settings.debugInSceneView)
-                || (cameraType == CameraType.Game && settings.debugInGameView);
+            return (cameraType == CameraType.SceneView && runtimeSettings.debugInSceneView)
+                || (cameraType == CameraType.Game && runtimeSettings.debugInGameView);
         }
 
         private void EnsureMaterials(bool includeDebug)
@@ -219,8 +221,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         private void EnsureFallbackMaterial()
         {
-            Shader shader = settings != null && settings.fallbackShader != null
-                ? settings.fallbackShader
+            Shader shader = runtimeSettings.fallbackShader != null
+                ? runtimeSettings.fallbackShader
                 : Shader.Find(HoObjectBufferShaderConstants.FallbackShaderName);
 
             if (fallbackMaterial != null && fallbackShader == shader)
@@ -274,8 +276,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         private void EnsureDebugMaterial()
         {
-            Shader shader = settings != null && settings.debugShader != null
-                ? settings.debugShader
+            Shader shader = runtimeSettings.debugShader != null
+                ? runtimeSettings.debugShader
                 : Shader.Find(HoObjectBufferShaderConstants.DebugShaderName);
 
             if (debugMaterial != null && debugShader == shader)

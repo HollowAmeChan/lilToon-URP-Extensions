@@ -53,5 +53,25 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         public int RequestedSampleCount => Mathf.Max(1, (int)sampleCount);
 
         internal int RequestedSelectionLayerCount => 0;
+
+        internal void CopyFrom(HoObjectBufferSettings source)
+        {
+            enabled = source != null && source.enabled;
+            if (source == null)
+                return;
+
+            layerMask = source.layerMask;
+            minRenderQueue = source.minRenderQueue;
+            maxRenderQueue = source.maxRenderQueue;
+            passEvent = source.passEvent;
+            debugPassEvent = source.debugPassEvent;
+            sampleCount = source.sampleCount;
+            useFallbackMaterial = source.useFallbackMaterial;
+            fallbackShader = source.fallbackShader;
+            debugShader = source.debugShader;
+            debugMode = source.debugMode;
+            debugInSceneView = source.debugInSceneView;
+            debugInGameView = source.debugInGameView;
+        }
     }
 }

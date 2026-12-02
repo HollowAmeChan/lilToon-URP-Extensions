@@ -20,7 +20,9 @@ namespace lilToon.URP.Extensions.Editor
             int count = 0, tooltips = 0;
             foreach (Type type in TypeCache.GetTypesDerivedFrom<VolumeComponent>())
             {
-                if (type.IsAbstract || type.Assembly != typeof(HoVolumeNames).Assembly) continue;
+                if (type.IsAbstract || type.Assembly != typeof(HoVolumeNames).Assembly ||
+                    type.IsDefined(typeof(ObsoleteAttribute), false) ||
+                    type.IsDefined(typeof(HideInInspector), false)) continue;
                 var menu = type.GetCustomAttribute<VolumeComponentMenu>();
                 Require(menu != null && menu.menu.StartsWith("Ho ") && !menu.menu.Contains("/") && !menu.menu.EndsWith("Volume"),
                     type.Name + " must declare a flat Ho menu name without a Volume suffix.");

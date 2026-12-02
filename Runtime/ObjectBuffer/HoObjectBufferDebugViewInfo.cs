@@ -5,7 +5,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     public static class HoObjectBufferDebugViewInfo
     {
         public static readonly HoDebugPerformanceInfo Performance = HoDebugPerformanceRegistry.Register(
-            "Region Mask", "RegionMask", "Ho-ObjectBuffer Output", "Ho-ObjectBuffer MSAA Resolve", "Ho-ObjectBuffer Debug");
+            "Region Mask", "RegionMask", "Ho-ObjectBuffer Output", "Ho-ObjectBuffer MSAA Resolve", "Ho-ObjectBuffer Debug",
+            "Ho Region Mask Publish Surface Queries", "Ho Region Mask Screen Resolve", "Ho Region Mask Query Debug");
 
         private const string FeatureName = "Region Mask";
         private const string ShaderName = "Hidden/lilToon/URP/ObjectBuffer/DebugView";

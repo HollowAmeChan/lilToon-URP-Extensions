@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using Hollow.HoMmdStages;
-using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
@@ -39,12 +39,16 @@ public static class HoMmdFeatureRepair
         string folder=HoMmdStageBuilder.Root+name;
         var renderer=HoMmdStageBuilder.ResolveRenderer(folder);
         if(renderer==null)throw new InvalidOperationException("Missing renderer "+name);
+        string profilePath = folder + "/Rendering/后处理.asset";
+        if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath) != null)
+            HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer), profilePath);
+        else
+            HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer));
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(folder+"/"+name+".unity",UnityEditor.SceneManagement.OpenSceneMode.Single);
         Ensure<HoGeometryDataRendererFeature>(renderer,"Ho-GeometryData");
         Ensure<HoGeometryBufferRendererFeature>(renderer,"Ho-GeometryBuffer");
-        Ensure<HoObjectBufferRendererFeature>(renderer,"Ho-ObjectBuffer");
+        Ensure<HoObjectBufferRendererFeature>(renderer,"Ho Region Mask");
         Ensure<HoSurfaceBufferRendererFeature>(renderer,"Ho-SurfaceBuffer");
-        Ensure<HoAttributeCompositeRendererFeature>(renderer,"Ho-AttributeComposite");
         bool unified = HoMmdSharedRenderAssets.ActiveHoShadows(renderer) != null;
         var ordered = HoMmdSharedRenderAssets.OrderFeatures(renderer.rendererFeatures, unified);
         HoMmdSharedRenderAssets.ApplyFeatureOrder(renderer, ordered);

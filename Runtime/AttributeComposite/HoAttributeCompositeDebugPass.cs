@@ -17,7 +17,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
     /// </summary>
     internal sealed class HoAttributeCompositeDebugPass : HoDebugRenderPass
     {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-AttributeComposite Debug");
+        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho Region Mask Query Debug");
         private static readonly int BlitScaleBiasId = Shader.PropertyToID("_BlitScaleBias");
         private static readonly int DebugQueryId = Shader.PropertyToID("_HoACDebugQuery");
         private static readonly int DebugCategoryId = Shader.PropertyToID("_HoACDebugCategory");
@@ -114,7 +114,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
             TextureHandle destination = CreateDebugTarget(renderGraph, frameData);
 
-            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho-AttributeComposite Debug", out PassData passData, ProfilingSampler))
+            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho Region Mask Query Debug", out PassData passData, ProfilingSampler))
             {
                 passData.material = debugMaterial;
                 passData.debugMode = settings.debugMode;

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Hollow.HoMmdStages;
-using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.Atmosphere;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.CharacterSpecialization;
@@ -45,7 +45,7 @@ public static class HoMmdSharedRenderAssets
         typeof(HoGeometryDataRendererFeature), typeof(HoRTRendererFeature), typeof(HoCharacterShadowRendererFeature),
         typeof(HoAtmosphereRendererFeature),
         typeof(HoGeometryBufferRendererFeature), typeof(HoObjectBufferRendererFeature), typeof(HoSurfaceBufferRendererFeature),
-        typeof(HoRTShadowRendererFeature), typeof(HoAttributeCompositeRendererFeature), typeof(HoGTAORendererFeature),
+        typeof(HoRTShadowRendererFeature), typeof(HoGTAORendererFeature),
         typeof(HoSSGIRendererFeature), typeof(HoRTDIRendererFeature), typeof(HoRTGIRendererFeature),
         typeof(HoSubsurfaceScatteringRendererFeature), typeof(HoVolumeLightRendererFeature), typeof(WeightedOITRendererFeature),
         typeof(HoCharacterSpecializationRendererFeature), typeof(ScreenProcessRendererFeature), typeof(ImageProcessRendererFeature),
@@ -141,6 +141,7 @@ public static class HoMmdSharedRenderAssets
         if (ActiveHoShadows(renderer) == null)
             throw new InvalidOperationException("PC_RPAsset 的默认 Renderer 缺少已启用的 Ho Shadows。");
 
+        HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer));
         ConfigureRenderer(renderer);
         var pipelineObject = new SerializedObject(pipeline);
         var volumeProfile = pipelineObject.FindProperty("m_VolumeProfile");
@@ -170,9 +171,8 @@ public static class HoMmdSharedRenderAssets
         Ensure<HoRTRendererFeature>(unique, types, renderer, "Ho-RT");
         Ensure<HoGeometryDataRendererFeature>(unique, types, renderer, "Ho-GeometryData");
         Ensure<HoGeometryBufferRendererFeature>(unique, types, renderer, "Ho-GeometryBuffer");
-        Ensure<HoObjectBufferRendererFeature>(unique, types, renderer, "Ho-ObjectBuffer");
+        Ensure<HoObjectBufferRendererFeature>(unique, types, renderer, "Ho Region Mask");
         Ensure<HoSurfaceBufferRendererFeature>(unique, types, renderer, "Ho-SurfaceBuffer");
-        Ensure<HoAttributeCompositeRendererFeature>(unique, types, renderer, "Ho-AttributeComposite");
         Ensure<HoAtmosphereRendererFeature>(unique, types, renderer, "Ho-Atmosphere");
         Ensure<HoGTAORendererFeature>(unique, types, renderer, "Ho-GTAO");
         Ensure<HoVolumeLightRendererFeature>(unique, types, renderer, "Ho-VolumeLight");

@@ -36,19 +36,16 @@ namespace lilToon.URP.Extensions.AttributeComposite
         public override void Interp(string from, string to, float t) { value = t > 0f ? to : from; }
     }
 
-    /// <summary>AC 调试入口与逐相机启用；声明仍由 feature/schema 管理。</summary>
+    /// <summary>旧 Volume 配置的迁移桥，保留脚本 GUID 以读取已保存的调试参数。</summary>
     [Serializable]
-    [VolumeComponentMenu(HoVolumeNames.AttributeComposite)]
+    [HideInInspector]
     [SupportedOnRenderPipeline(typeof(UniversalRenderPipelineAsset))]
-#if UNITY_6000_3_OR_NEWER
-    [DisplayInfo(name = HoVolumeNames.AttributeComposite)]
-#endif
     public sealed class HoAttributeCompositeVolume : VolumeComponent, IPostProcessComponent
     {
         public HoAttributeCompositeVolume()
         {
 #if !UNITY_6000_3_OR_NEWER
-            displayName = HoVolumeNames.AttributeComposite;
+            displayName = "Ho AttributeComposite";
 #endif
         }
 

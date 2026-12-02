@@ -8,7 +8,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
 {
     /// <summary>AC 调试视图：与 debug shader 的 mode 数值一一对应，只能往后加。</summary>
     /// <remarks>显示名只写视图名；每个模式的说明在 Volume 面板里跟着调试模式单独画一行
-    /// （`Editor/AttributeComposite/HoAttributeCompositeVolumeEditor.cs` 的 `DescribeDebugMode`）。</remarks>
+    /// （`Editor/ObjectBuffer/HoObjectBufferVolumeEditor.cs` 的 `DescribeDebugMode`）。</remarks>
     public enum HoAttributeCompositeDebugMode
     {
         [InspectorName("Off")]

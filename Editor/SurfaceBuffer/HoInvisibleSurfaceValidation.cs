@@ -45,8 +45,7 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());var ob=Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
                 ob.Settings.sampleCount=HoObjectBufferSampleCount.Four;
                 var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableCorrelatedSemantics=false;
-                var ac=Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>());
-                renderer.rendererFeatures.Add(probe);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(ob);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(ac);
+                renderer.rendererFeatures.Add(probe);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(ob);renderer.rendererFeatures.Add(sb);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=QualitySettings.renderPipeline=pipeline;
                 var camera=Keep(new GameObject("Infrastructure alpha camera")).AddComponent<Camera>();camera.enabled=false;camera.orthographic=false;camera.fieldOfView=40;camera.aspect=1;
                 camera.nearClipPlane=.1f;camera.farClipPlane=10;camera.transform.position=new Vector3(0,0,-3);camera.GetUniversalAdditionalCameraData().volumeLayerMask=-1;

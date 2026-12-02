@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using lilToon.URP.Extensions.AttributeComposite;
@@ -541,7 +542,6 @@ namespace lilToon.URP.Extensions.Tests
             ob.Settings.useFallbackMaterial = false; ob.Settings.sampleCount = HoObjectBufferSampleCount.Four;
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(ob); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,cameraSamples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = cameraSamples; output.Create();
@@ -593,7 +593,7 @@ namespace lilToon.URP.Extensions.Tests
         public void AcColorOverviewCompositesEveryRankWithoutRenormalizingCoverage()
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
+            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
             SetPipeline(rd); Render(); // Bind the shared lane SRV as well as the OB placeholder SRVs.
             var identities = new List<float>();
             foreach (var color in new[] { Color.red, Color.green, Color.blue, new Color(1, 1, 0) })
@@ -639,7 +639,6 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             var ob = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()); ob.Settings.useFallbackMaterial = false;
             rd.rendererFeatures.Add(ob); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
             var group = GameObject("AC color group").AddComponent<HoObjectBufferGroup>();
@@ -660,9 +659,9 @@ namespace lilToon.URP.Extensions.Tests
             group.Apply();
             var volume = GameObject("Color overview volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
-            var ac = profile.Add<HoAttributeCompositeVolume>(true);
+            var regionMask = profile.Add<HoObjectBufferVolume>(true);
             var original = Render();
-            ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
+            regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
             void AssertColors(Color[] pixels, Color lower, Color upper, string context)
             {
                 for (int i = 0; i < pixels.Length; i++)
@@ -674,32 +673,32 @@ namespace lilToon.URP.Extensions.Tests
                     Assert.That(pixels[i].b,Is.EqualTo(expected.b).Within(.007f),context + " blue " + i);
                 }
             }
-            ac.debugCategory.Override(HoACDebugCategory.Parts); AssertColors(Render(),Color.green,Color.green,"Registered surfaces, ranked coverage and outlines");
+            regionMask.maskDebugCategory.Override(HoACDebugCategory.Parts); AssertColors(Render(),Color.green,Color.green,"Registered surfaces, ranked coverage and outlines");
             var entries = HoACDebugCatalog.GetEntries(HoACDebugCategory.Parts);
             Assert.That(entries.Count,Is.EqualTo(2),"Selection aliases must not duplicate the name legend");
-            foreach (var entry in entries) if (entry.Label.EndsWith(" · Lower",StringComparison.Ordinal)) ac.debugTarget.Override(entry.Key);
+            foreach (var entry in entries) if (entry.Label.EndsWith(" · Lower",StringComparison.Ordinal)) regionMask.maskDebugTarget.Override(entry.Key);
             var focus = Render();
             Assert.That(focus[30+Width*32].g,Is.GreaterThan(.9f));
             Assert.That(focus[30+Width*96].g,Is.LessThan(.2f),"Nonselected parts dim in the overview");
-            ac.debugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); var mask = Render();
+            regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); var mask = Render();
             for (int i = 0; i < mask.Length; i++) Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r+original[i].g : 0).Within(.007f));
-            ac.debugTarget.Override(string.Empty); ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
-            ac.debugCategory.Override(HoACDebugCategory.IdentityGroups); var groupColor = HoACDebugCatalog.GroupColor((uint)group.groupId);
+            regionMask.maskDebugTarget.Override(string.Empty); regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
+            regionMask.maskDebugCategory.Override(HoACDebugCategory.IdentityGroups); var groupColor = HoACDebugCatalog.GroupColor((uint)group.groupId);
             AssertColors(Render(),groupColor,groupColor,"Identity group");
             var roleTint = new Color(.2f, .6f, 1);
             var lowerTint = (Color.red * 2 + roleTint * 2 + Color.blue) / 5;
             var upperTint = (Color.green + roleTint * 2 + Color.blue) / 4;
-            ac.debugCategory.Override(HoACDebugCategory.SelectionGroups);
+            regionMask.maskDebugCategory.Override(HoACDebugCategory.SelectionGroups);
             AssertColors(Render(), lowerTint, upperTint, "Overlapping named selections, one contribution per declaration");
-            ac.debugTarget.Override("Lower selection"); ac.debugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); mask = Render();
+            regionMask.maskDebugTarget.Override("Lower selection"); regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); mask = Render();
             for (int i = 0; i < mask.Length; i++) Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r+original[i].g : 0).Within(.007f));
-            ac.debugTarget.Override(string.Empty); ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview); ac.debugCategory.Override(HoACDebugCategory.Semantics);
+            regionMask.maskDebugTarget.Override(string.Empty); regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.ColorOverview); regionMask.maskDebugCategory.Override(HoACDebugCategory.Semantics);
             AssertColors(Render(),new Color(1,.86f,.725f),new Color(.675f,.975f,.975f),"Composed semantics, no doubled AA edge");
-            ac.debugTarget.Override("Face"); ac.debugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); mask = Render();
+            regionMask.maskDebugTarget.Override("Face"); regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); mask = Render();
             for (int i = 0; i < mask.Length; i++) Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r+original[i].g : 0).Within(.007f));
-            ac.debugCategory.Override(HoACDebugCategory.SelectionGroups); ac.debugTarget.Override("Deleted selection");
+            regionMask.maskDebugCategory.Override(HoACDebugCategory.SelectionGroups); regionMask.maskDebugTarget.Override("Deleted selection");
             foreach (var pixel in Render()) Assert.That(pixel.r,Is.EqualTo(.35f).Within(.002f),"Missing target stays visibly invalid");
-            ac.debugTarget.Override(string.Empty); ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
+            regionMask.maskDebugTarget.Override(string.Empty); regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
             group.selections.Clear(); group.Apply();
             AssertColors(Render(),new Color(.025f,.025f,.025f),new Color(.025f,.025f,.025f),"Removed selections clear their colors");
         }
@@ -711,7 +710,6 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             var ob = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()); ob.Settings.useFallbackMaterial = false;
             rd.rendererFeatures.Add(ob);
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             var group = GameObject("Selection GPU group").AddComponent<HoObjectBufferGroup>();
@@ -742,27 +740,100 @@ namespace lilToon.URP.Extensions.Tests
             var original = Render(); layer.intensity = 1; var mask = Render();
             for (int i = 0; i < mask.Length; i++)
                 Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r + original[i].g : 0).Within(.006f),"Only lower-band member (including outline) pixel " + i);
-            var ac = profile.Add<HoAttributeCompositeVolume>(true);
-            ac.debugMode.Override(HoAttributeCompositeDebugMode.SelectionGroupCoverage); ac.debugSelectionName.Override(selection.name);
+            var regionMask = profile.Add<HoObjectBufferVolume>(true);
+            regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.SelectionGroupCoverage); regionMask.maskDebugSelectionName.Override(selection.name);
             var debug = Render();
             for (int i = 0; i < debug.Length; i++) Assert.That(debug[i].r,Is.EqualTo(mask[i].r).Within(.006f),"Explicit selection debug pixel " + i);
             selection.renderers = new Object[]{actors[1]}; group.Apply();
             var changed = Render();
             for (int i = 0; i < changed.Length; i++)
                 Assert.That(changed[i].r,Is.EqualTo(i / Width >= 64 ? original[i].r + original[i].g : 0).Within(.006f),"Selection edited pixel " + i);
-            ac.debugMode.Override(HoAttributeCompositeDebugMode.IdentityGroupCoverage); ac.debugGroupId.Override(group.groupId);
+            regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.IdentityGroupCoverage); regionMask.maskDebugGroupId.Override(group.groupId);
             var identity = Render();
             for (int i = 0; i < identity.Length; i++) Assert.That(identity[i].r,Is.EqualTo(original[i].r+original[i].g).Within(.006f),"Identity debug still includes both members pixel " + i);
-            ac.debugMode.Override(HoAttributeCompositeDebugMode.Off); layer.maskSemanticName = "Deleted selection"; layer.invertMask = true;
+            regionMask.maskDebugMode.Override(HoAttributeCompositeDebugMode.Off); layer.maskSemanticName = "Deleted selection"; layer.invertMask = true;
             foreach (var pixel in Render()) Assert.That(pixel.r,Is.LessThan(.001f),"Unresolved inverted group must fail closed");
             layer.maskSemanticName = selection.sharedName;
-            ac.enable.Override(false);
-            foreach (var pixel in Render()) Assert.That(pixel.r, Is.LessThan(.001f), "Region Mask alone must not publish an AC query");
-            ac.enable.Override(true);
+            regionMask.enable.Override(false);
+            foreach (var pixel in Render()) Assert.That(pixel.r, Is.LessThan(.001f), "Queries must fail closed when Region Mask is disabled");
+            regionMask.enable.Override(true);
             layer.invertMask = false;
             var republished = Render();
             for (int i = 0; i < republished.Length; i++)
-                Assert.That(republished[i].r, Is.EqualTo(changed[i].r).Within(.006f), "Re-enabling AC rebuilds the camera's publication");
+                Assert.That(republished[i].r, Is.EqualTo(changed[i].r).Within(.006f), "Re-enabling Region Mask rebuilds the camera's publication");
+        }
+
+        [TestCase(250, 250, 0.25f)]
+        [TestCase(254, 250, 1f)]
+        [TestCase(254, 255, 0.25f)]
+        [TestCase(-1, 250, 1f)]
+        public void RegionMaskPublishesScreenQueriesAfterAvailableSurfaceInputs(int surfaceEvent, int maskEvent, float expectedQualified)
+        {
+            SetCompatibilityMode(false);
+            var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
+            var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
+            var regionMask = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
+            regionMask.Settings.useFallbackMaterial = false;
+            regionMask.MaskSettings.passEvent = (RenderPassEvent)maskEvent;
+            int effectiveMaskEvent = Mathf.Max(maskEvent, (int)RenderPassEvent.BeforeRenderingOpaques + 1);
+            var beforeMask = Keep(ScriptableObject.CreateInstance<RegionMaskScheduleProbe>());
+            beforeMask.Event = (RenderPassEvent)(effectiveMaskEvent - 1);
+            var afterMask = Keep(ScriptableObject.CreateInstance<RegionMaskScheduleProbe>());
+            afterMask.Event = (RenderPassEvent)effectiveMaskEvent;
+            renderer.rendererFeatures.Add(geometry);
+            renderer.rendererFeatures.Add(regionMask);
+            renderer.rendererFeatures.Add(beforeMask);
+            if (surfaceEvent >= 0)
+            {
+                var surface = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
+                surface.Settings.passEvent = (RenderPassEvent)surfaceEvent;
+                surface.Settings.enableCorrelatedSemantics = false;
+                renderer.rendererFeatures.Add(surface);
+            }
+            renderer.rendererFeatures.Add(afterMask);
+            renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
+            SetPipeline(renderer);
+
+            var subject = Keep(UnityEngine.GameObject.CreatePrimitive(PrimitiveType.Quad));
+            subject.layer = TestLayer;
+            SceneManager.MoveGameObjectToScene(subject, testScene);
+            subject.transform.localScale = Vector3.one * 4f;
+            var surfaceRenderer = subject.GetComponent<Renderer>();
+            var material = Keep(new Material(Shader.Find("Hidden/lilToon/URP/Tests/OutlineHandoffSubject")));
+            material.enableInstancing = true;
+            material.SetFloat("_HoSemanticWeight", 0.25f);
+            surfaceRenderer.sharedMaterial = material;
+            var group = subject.AddComponent<HoObjectBufferGroup>();
+            RegionFixture.Add(group, new RegionFixture
+            {
+                name = "Face", roles = RegionFixtureRole.Face, renderers = new Object[] { surfaceRenderer }
+            });
+            const string sharedSelection = "Region mask schedule witness";
+            group.selections.Add(new HoObjectBufferSelectionEntry
+            {
+                name = sharedSelection, sharedName = sharedSelection, renderers = new Object[] { surfaceRenderer }
+            });
+            group.Apply();
+
+            var volume = GameObject("Region mask schedule volume").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
+            var stack = volume.sharedProfile.Add<ScreenProcessStackVolume>(true);
+            stack.Enable.Override(true);
+            var layer = new ScreenProcessLayer
+            {
+                effect = ScreenProcessEffect.DepthOfField, intensity = 1f, debugMask = true,
+                maskSource = HoACQueryKind.SelectionGroup, maskSemanticName = sharedSelection, maskMaterialSemanticName = "Face"
+            };
+            stack.layers.Override(new List<ScreenProcessLayer> { layer });
+
+            int sample = 48 + Width * (Height / 2);
+            Assert.That(Render()[sample].r, Is.EqualTo(1f).Within(.006f), "The named region must read rendered identity coverage.");
+            layer.maskSource = HoACQueryKind.SelectionWithMaterial;
+            Assert.That(Render()[sample].r, Is.EqualTo(expectedQualified).Within(.006f), "The qualifier uses a matching surface when available and otherwise keeps object coverage.");
+            Assert.That(beforeMask.Ran && afterMask.Ran, Is.True, "Both checkpoints must record for this camera.");
+            Assert.That(beforeMask.Published, Is.False, "The late screen publication must follow the earlier render event.");
+            Assert.That(afterMask.Published, Is.True, "A later feature at the same event must see the Region Mask publication.");
         }
 
         [Category("MaterialPackageIntegration")]
@@ -774,7 +845,6 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
@@ -834,7 +904,6 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd); SetCompatibilityMode(compatibility);
             HoObjectBufferGroup Actor(string name, string family, Vector3 position, Color color, RegionFixtureRole tags)
@@ -879,7 +948,6 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
@@ -938,8 +1006,8 @@ namespace lilToon.URP.Extensions.Tests
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
             var gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
-            var ac = Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>());
-            rd.rendererFeatures.Add(gb); rd.rendererFeatures.Add(ac); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
+            var regionMask = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
+            rd.rendererFeatures.Add(gb); rd.rendererFeatures.Add(regionMask); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
             var actor = Keep(UnityEngine.GameObject.CreatePrimitive(PrimitiveType.Quad)); actor.layer = TestLayer;
@@ -962,8 +1030,8 @@ namespace lilToon.URP.Extensions.Tests
                 if (mask[i].r > .5f) shellCount++;
             }
             Assert.That(shellCount,Is.GreaterThan(200),"Fixture must contain a visible outline");
-            layer.debugMask = false; ac.SetActive(false); var noAc = Render();
-            for (int i = 0; i < dof.Length; ++i) Assert.That(noAc[i].r,Is.EqualTo(dof[i].r).Within(LeakTolerance));
+            layer.debugMask = false; regionMask.SetActive(false); var noRegionMask = Render();
+            for (int i = 0; i < dof.Length; ++i) Assert.That(noRegionMask[i].r,Is.EqualTo(dof[i].r).Within(LeakTolerance));
             gb.SetActive(false); layer.parameters0 = new Vector4(1,5,50,5.6f);
             var fallback = Render(); // The real quad is at eye depth 5, even though the fixture's GB encoded 3/40.
             for (int i = 0; i < fallback.Length; ++i)
@@ -973,6 +1041,37 @@ namespace lilToon.URP.Extensions.Tests
             layer.parameters2 = Vector4.zero; layer.color = Color.red; var fog = Render();
             Assert.That(fog[Width/2 + Width*10].r,Is.EqualTo(.5f).Within(.005f),"Actual orthographic depth-fog fallback uses the camera's eye depth 5");
             Assert.That(ScreenProcessRuntimeDiagnostics.CurrentSnapshot.RequiresNormalDepth,Is.True,"DepthFog must declare its desired GB input in diagnostics");
+        }
+    }
+
+    internal sealed class RegionMaskScheduleProbe : ScriptableRendererFeature
+    {
+        public RenderPassEvent Event;
+        public bool Ran { get; private set; }
+        public bool Published { get; private set; }
+        private WitnessPass pass;
+
+        public override void Create() => pass = new WitnessPass(this);
+
+        public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
+        {
+            Ran = Published = false;
+            pass.renderPassEvent = Event;
+            renderer.EnqueuePass(pass);
+        }
+
+        private sealed class WitnessPass : ScriptableRenderPass
+        {
+            private readonly RegionMaskScheduleProbe owner;
+            public WitnessPass(RegionMaskScheduleProbe owner) => this.owner = owner;
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
+            {
+                var demand = HoAttributeCompositeConsumerRegistry.Freeze(frameData.Get<UniversalCameraData>().camera);
+                var publication = HoAttributeCompositeProductionDiagnostics.LastSnapshot;
+                owner.Ran = true;
+                owner.Published = demand != null && publication?.Demand?.RenderSequence == demand.RenderSequence;
+            }
         }
     }
 }

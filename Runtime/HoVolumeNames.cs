@@ -5,7 +5,6 @@ namespace lilToon.URP.Extensions
     public static class HoVolumeNames
     {
         public const string Atmosphere = "Ho Atmosphere";
-        public const string AttributeComposite = "Ho AttributeComposite";
         public const string CharacterShadow = "Ho CharacterShadow";
         public const string CharacterSpecialization = "Ho CharacterSpecialization";
         public const string DebugHUD = "Ho DebugHUD";

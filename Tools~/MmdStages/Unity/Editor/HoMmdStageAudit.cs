@@ -26,7 +26,7 @@ using lilToon.URP.Extensions.Shadows;
 public static class HoMmdStageAudit
 {
     [Serializable]sealed class Audit
-    {public string stage,scene,pipeline,renderer,profile,giMode;public int meshes,triangles,materials,lights,enabledLights,regions,modelShadowCasters,modelRenderers,lowFillPoints,exteriorLights,advancedImageLayers,advancedScreenLayers,reflectionResolution,ssgiFeatures,ssgiFeatureAssets,ssgiVolumes,aoArtMaterials,aoEligibleMaterials,plrProbes,plrProbeReceivers,reviewCameras;public string[] features,externalStageReferences,missingShaders;public bool hasCamera,postProcessing,skySphere,depthOfField,cinematicBars,centeredLogo,logoContrast,exteriorLayerIsolation,centerPostLighting,hasObjectBuffer,hasAttributeComposite,plrSceneView,sharedRenderAssets,canonicalFeatureOrder,disabledFeaturesPresent;}
+    {public string stage,scene,pipeline,renderer,profile,giMode;public int meshes,triangles,materials,lights,enabledLights,regions,modelShadowCasters,modelRenderers,lowFillPoints,exteriorLights,advancedImageLayers,advancedScreenLayers,reflectionResolution,ssgiFeatures,ssgiFeatureAssets,ssgiVolumes,aoArtMaterials,aoEligibleMaterials,plrProbes,plrProbeReceivers,reviewCameras;public string[] features,externalStageReferences,missingShaders;public bool hasCamera,postProcessing,skySphere,depthOfField,cinematicBars,centeredLogo,logoContrast,exteriorLayerIsolation,centerPostLighting,hasRegionMask,plrSceneView,sharedRenderAssets,canonicalFeatureOrder,disabledFeaturesPresent;}
     [Serializable]sealed class Report{public string date;public Audit[] stages;public string[] errors;}
     public static void RunBatch()
     {
@@ -76,8 +76,7 @@ public static class HoMmdStageAudit
                 var rtgiExcluded=rtgi!=null&&rtgi.Settings.excludedRayMaterials!=null&&rtgi.Settings.excludedRayMaterials.Length==1?rtgi.Settings.excludedRayMaterials:
                     rtgiVolume!=null&&rtgiVolume.excludedRayMaterials.overrideState?rtgiVolume.excludedRayMaterials.value:null;
                 bool rtgiSkyExcluded=rtgiExcluded!=null&&rtgiExcluded.Length==1&&rtgiExcluded[0]!=null&&rtgiExcluded[0].shader!=null&&rtgiExcluded[0].shader.name=="Ho/MMD/Stage/Sky Sphere";
-                var objectBuffer=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.ObjectBuffer.HoObjectBufferRendererFeature>().FirstOrDefault(x=>x.isActive);
-                var attribute=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.AttributeComposite.HoAttributeCompositeRendererFeature>().FirstOrDefault(x=>x.isActive);
+                var regionMask=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.ObjectBuffer.HoObjectBufferRendererFeature>().FirstOrDefault(x=>x.isActive);
                 var ssgiAssets=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(renderer)).OfType<ScriptableRendererFeature>().Where(x=>x.GetType().Name=="HoSSGIRendererFeature").ToArray();
                 int ssgiFeatureAssets=ssgiAssets.Length;int ssgiFeatures=ssgiAssets.Count(x=>x.isActive);
                 int ssgiVolumes=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(profile)).Count(x=>x!=null&&x.GetType().Name=="HoSSGIVolume");
@@ -100,7 +99,7 @@ public static class HoMmdStageAudit
                     cinematicBars=bars!=null,centeredLogo=centeredLogo,logoContrast=contrast,
                     reviewCameras=roots.SelectMany(x=>x.GetComponentsInChildren<Camera>()).Count(),
                     centerPostLighting=screen.layers.value.Any(x=>x.enabled&&x.effect==ScreenProcessEffect.PostLighting)||image.layers.value.Any(x=>x.enabled&&x.effect==ImageProcessEffect.CenterColorCorrection),
-                    hasObjectBuffer=objectBuffer!=null,hasAttributeComposite=attribute!=null,
+                    hasRegionMask=regionMask!=null&&regionMask.Settings.enabled&&regionMask.MaskSettings.enabled,
                     plrSceneView=plrProbes
                         .Any(x=>new SerializedObject(x).FindProperty("reflectSceneView").boolValue),
                     lowFillPoints=lowPoints,exteriorLights=exterior.Length,exteriorLayerIsolation=layerIsolation,
@@ -130,8 +129,8 @@ public static class HoMmdStageAudit
                     errors.Add(recipe.name+": an enabled planar probe has no explicit receiver");
                 if(File.Exists(folder+"/Rendering/细节灯光.json")&&(audit.reviewCameras!=3||audit.centerPostLighting))
                     errors.Add(recipe.name+": three cameras / world-space lighting audit failed");
-                if(!audit.hasObjectBuffer||!audit.hasAttributeComposite)
-                    errors.Add(recipe.name+": ObjectBuffer / AttributeComposite dependency audit failed");
+                if(!audit.hasRegionMask)
+                    errors.Add(recipe.name+": Region Mask dependency audit failed");
                 if(!audit.canonicalFeatureOrder)
                     errors.Add(recipe.name+": Ho Shadows Renderer feature order audit failed");
                 if(advanced)
