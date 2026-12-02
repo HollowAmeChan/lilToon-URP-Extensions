@@ -26,6 +26,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         private static int lastCatalogRevision = -1;
         private static bool projectionDirty = true;
         private static bool projectionUploadDirty;
+        private static bool shuttingDown;
 
         internal HoACSurfacePublicationPass() { renderPassEvent = RenderPassEvent.BeforeRendering; }
 
@@ -50,44 +51,69 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         internal static void Invalidate() => projectionDirty = true;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-#if UNITY_EDITOR
-        [UnityEditor.InitializeOnLoadMethod]
-#endif
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Initialize()
         {
-            if (HoObjectBufferRegistry.SupportsStructuredBuffer)
-            {
-                emptyBuffer ??= new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, sizeof(uint)) { name = "Ho AC Empty Surface Data" };
-                emptyBuffer.SetData(new uint[1]);
-                Shader.SetGlobalBuffer(MembershipId, emptyBuffer);
-                Shader.SetGlobalBuffer(SemanticBindingsId, emptyBuffer);
-            }
-            ResetGlobalState();
+            shuttingDown = false;
+            RenderPipelineManager.beginCameraRendering -= BeginCamera;
+            RenderPipelineManager.beginCameraRendering += BeginCamera;
             Application.quitting -= Release;
             Application.quitting += Release;
+            ResetGlobalState();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void BeforeSceneLoad() => ResetGlobalState();
+
 #if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void InitializeEditor()
+        {
+            Initialize();
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
             UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Release;
             UnityEditor.EditorApplication.quitting -= Release;
             UnityEditor.EditorApplication.quitting += Release;
-#endif
         }
+#endif
+
+        private static void BeginCamera(ScriptableRenderContext context, Camera camera) => ResetGlobalState();
 
         internal static void ResetGlobalState()
         {
             Shader.SetGlobalVector(RegionInfoId, Vector4.zero);
             Shader.SetGlobalFloat(SemanticBindingsEnabledId, 0);
+            // D3D12 validates both SRVs before executing the shader's feature gates.
+            // Camera previews and other renderers can draw these shaders without an AC pass.
+            var fallback = GetEmptyBuffer();
+            if (fallback == null) return;
+            Shader.SetGlobalBuffer(MembershipId, fallback);
+            Shader.SetGlobalBuffer(SemanticBindingsId, fallback);
+        }
+
+        private static GraphicsBuffer GetEmptyBuffer()
+        {
+            if (shuttingDown || !HoObjectBufferRegistry.SupportsStructuredBuffer) return null;
+            if (emptyBuffer == null || !emptyBuffer.IsValid())
+            {
+                emptyBuffer?.Dispose();
+                emptyBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 1, sizeof(uint))
+                    { name = "Ho AC Empty Surface Data" };
+                emptyBuffer.SetData(new uint[1]);
+            }
+            return emptyBuffer;
         }
 
         private static void Release()
         {
+            shuttingDown = true;
+            RenderPipelineManager.beginCameraRendering -= BeginCamera;
+            ResetGlobalState();
             semanticBuffer?.Dispose();
             emptyBuffer?.Dispose();
             semanticBuffer = null;
             emptyBuffer = null;
             Invalidate();
-            ResetGlobalState();
         }
 
         private static void RebuildSemanticBits()
@@ -116,6 +142,13 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         private static Vector4 Capture(out GraphicsBuffer membership, out GraphicsBuffer bindings)
         {
+            var fallback = GetEmptyBuffer();
+            if (fallback == null)
+            {
+                membership = bindings = null;
+                return Vector4.zero;
+            }
+
             RebuildSemanticBits();
             bool hasBindings = CompiledScopes.Count != 0;
             if (hasBindings)
@@ -132,15 +165,15 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     projectionUploadDirty = false;
                 }
             }
-            membership = HoObjectBufferRegistry.MembershipBuffer ?? emptyBuffer;
-            bindings = hasBindings ? semanticBuffer : emptyBuffer;
+            membership = HoObjectBufferRegistry.MembershipBuffer ?? fallback;
+            bindings = hasBindings ? semanticBuffer : fallback;
             return new Vector4(HoObjectBufferRegistry.SelectionCount, HoObjectBufferRegistry.PartRowCount, hasBindings ? 1 : 0, 0);
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frameData)
         {
-            if (emptyBuffer == null || !emptyBuffer.IsValid()) return;
             Vector4 info = Capture(out GraphicsBuffer membership, out GraphicsBuffer bindings);
+            if (membership == null) return;
             var resources = frameData.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
             using (var builder = graph.AddRasterRenderPass<PassData>("Ho-AC Publish Surface Queries", out var data))
             {
@@ -164,8 +197,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         public override void Execute(ScriptableRenderContext context, ref RenderingData data)
         {
-            if (emptyBuffer == null || !emptyBuffer.IsValid()) return;
             Vector4 info = Capture(out GraphicsBuffer membership, out GraphicsBuffer bindings);
+            if (membership == null) return;
             CommandBuffer cmd = CommandBufferPool.Get("Ho-AC Publish Surface Queries");
             cmd.SetGlobalBuffer(MembershipId, membership);
             cmd.SetGlobalBuffer(SemanticBindingsId, bindings);
