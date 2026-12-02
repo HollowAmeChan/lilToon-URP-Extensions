@@ -19,7 +19,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static RenderPipelineAsset previousDefault, previousQuality;
         private static bool compatibility, previousAsync;
         private static UniversalRenderPipelineAsset pipeline;
-        private static HoSurfaceBufferRendererFeature sb;
         private static HoGeometryBufferRendererFeature gb;
         private static HoSurfaceBufferVolume volume;
         private static HoSurfaceAssociationProbeFeature probe;
@@ -43,9 +42,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
                 gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
                 renderer.rendererFeatures.Add(gb);
-                sb = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                sb.Settings.enableSemanticLanes = sb.Settings.enableCorrelatedSemantics = false;
-                renderer.rendererFeatures.Add(sb);
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 probe = Keep(ScriptableObject.CreateInstance<HoSurfaceAssociationProbeFeature>());
                 probe.material = Mat("Hidden/lilToon/URP/SurfaceBuffer/AssociationValidation");
                 probe.material.SetVector("_BlitScaleBias", new Vector4(1, 1, 0, 0));
@@ -119,10 +117,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 Status(Render(), 4, "2mm foreground depth separation"); foreground.SetActive(false);
                 camera.transform.rotation = Quaternion.Euler(0, 7, 0); Status(Render(), 5, "sloped view agrees"); camera.transform.rotation = Quaternion.identity;
                 probe.material.SetFloat("_TestOutOfBounds", 1); Status(Render(), 6, "out of bounds rejected"); probe.material.SetFloat("_TestOutOfBounds", 0);
-                gb.SetActive(false); Status(Render(), 0, "GB disabled"); gb.SetActive(true); Status(Render(), 5, "GB re-enabled");
-                sb.SetActive(false); Status(Render(), 0, "SB disabled");
+                gb.Settings.enabled = false; Status(Render(), 0, "GB disabled"); gb.Settings.enabled = true; Status(Render(), 5, "GB re-enabled");
+                gb.SurfaceSettings.enabled = false; Status(Render(), 0, "SB disabled");
                 Require(Shader.GetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId) == Texture2D.blackTexture, "disabled SB depth binding");
-                sb.SetActive(true); Status(Render(), 5, "SB re-enabled");
+                gb.SurfaceSettings.enabled = true; Status(Render(), 5, "SB re-enabled");
                 volume.debugMode.value = HoSurfaceBufferDebugMode.All; Render();
                 // New views are indices 10/11 in the 4x4 All grid.
                 Near(Read(target, 40, 24).r, .75f, "depth All tile"); Near(Read(target, 56, 24).g, 1, "association All tile");
@@ -132,7 +130,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 pipeline.msaaSampleCount = 4; camera.allowMSAA = true; Status(Render(), 3, "resolved MSAA is not centre sample");
                 Require(probe.samples > 1, "MSAA test did not enable GB multi-sampling");
                 target = priorTarget; pipeline.msaaSampleCount = 1; Status(Render(), 5, "single sample restored");
-                sb.Dispose(); Require(Shader.GetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId) == Texture2D.blackTexture, "disposed SB depth binding");
+                gb.Dispose(); Require(Shader.GetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId) == Texture2D.blackTexture, "disposed SB depth binding");
                 Debug.Log("[HoSurfaceAssociationValidation] PASS: borrowed depth, ortho/perspective, zero/unregistered writer, foreground mismatch, cutout, missing geometry, resolution/MSAA domains, lifecycle, debug; API=" + SystemInfo.graphicsDeviceType + "; compatibility=" + compatibility);
                 Finish(null);
             }

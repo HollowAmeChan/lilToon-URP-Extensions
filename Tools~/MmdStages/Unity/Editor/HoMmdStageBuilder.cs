@@ -11,6 +11,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using lilToon.URP.Extensions.Atmosphere;
+using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.GTAO;
 using lilToon.URP.Extensions.VolumeLight;
 using Object=UnityEngine.Object;
@@ -195,8 +196,13 @@ public static class HoMmdStageBuilder
             var rendererData=ResolveRenderer(Root+r.name, camera);
             if(rendererData==null)throw new InvalidOperationException("Stage renderer is missing");
             bool unified=HoMmdSharedRenderAssets.ActiveHoShadows(rendererData)!=null;
-            if(!unified&&!AssetDatabase.GetAssetPath(rendererData).StartsWith(Root,StringComparison.Ordinal))
-                throw new InvalidOperationException("Only stage-owned renderer copies may be pruned");
+            if(!unified)
+            {
+                string rendererPath=AssetDatabase.GetAssetPath(rendererData);
+                if(!rendererPath.StartsWith(Root,StringComparison.Ordinal))
+                    throw new InvalidOperationException("Only stage-owned renderer copies may be pruned");
+                HoGeometryBufferMigration.Apply(rendererPath);
+            }
             var renderers=root.GetComponentsInChildren<MeshRenderer>(true);
             foreach(var mat in renderers.Select(x=>x.sharedMaterial).Where(x=>x!=null).Distinct())TuneMaterial(mat,r);
             foreach(var surface in renderers)
@@ -242,7 +248,7 @@ public static class HoMmdStageBuilder
                 {
                     if(feature==null)continue;
                     string n=feature.GetType().Name;
-                    feature.SetActive(new[]{"HoGeometryDataRendererFeature","HoGeometryBufferRendererFeature","HoSurfaceBufferRendererFeature",
+                    feature.SetActive(new[]{"HoGeometryDataRendererFeature","HoGeometryBufferRendererFeature",
                         "HoAtmosphereRendererFeature","HoGTAORendererFeature","HoShadowCastRendererFeature","HoVolumeLightRendererFeature",
                         "ImageProcessRendererFeature","WeightedOITRendererFeature"}.Contains(n)&&kept.Add(n));
                     if(feature is HoGTAORendererFeature gtao)gtao.Settings.temporalFrameCount=0;

@@ -1,11 +1,11 @@
 using lilToon.URP.Extensions.Debugging;
+using lilToon.URP.Extensions.GeometryBuffer;
 
 namespace lilToon.URP.Extensions.SurfaceBuffer
 {
     public static class HoSurfaceBufferDebugViewInfo
     {
-        public static readonly HoDebugPerformanceInfo Performance = HoDebugPerformanceRegistry.Register(
-            "SurfaceBuffer", "SurfaceBuffer", "Ho-SurfaceBuffer", "Ho-SurfaceBuffer Semantic", "Ho-Surface Semantic Association", "Ho-SurfaceBuffer Debug");
+        public static readonly HoDebugPerformanceInfo Performance = HoGeometryBufferDebugViewInfo.Performance;
 
         private const string FeatureName = "SurfaceBuffer";
         private const string ShaderName = "Hidden/lilToon/URP/SurfaceBuffer/DebugView";

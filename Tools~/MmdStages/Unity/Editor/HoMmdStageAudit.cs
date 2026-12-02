@@ -16,7 +16,6 @@ using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.OIT;
 using lilToon.URP.Extensions.PostProcessing;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTGI;
 using lilToon.URP.Extensions.RTShadow;
@@ -164,10 +163,13 @@ public static class HoMmdStageAudit
         int IndexOfActive<T>() where T : ScriptableRendererFeature => Array.FindIndex(actual,x=>x is T&&x.isActive);
         bool Before(int index) => index>=0&&index<shadowIndex;
         bool AfterIfPresent(int index) => index<0||index>shadowIndex;
+        int regionIndex=IndexOfActive<HoObjectBufferRendererFeature>();
+        int geometryIndex=IndexOfActive<HoGeometryBufferRendererFeature>();
+        var geometry=geometryIndex>=0 ? (HoGeometryBufferRendererFeature)actual[geometryIndex] : null;
         return actual.OfType<HoShadowsRendererFeature>().Count(x=>x.isActive)==1&&
             IndexOfActive<HoCharacterShadowRendererFeature>()<0&&IndexOfActive<HoRTShadowRendererFeature>()<0&&
-            Before(IndexOfActive<HoGeometryDataRendererFeature>())&&Before(IndexOfActive<HoGeometryBufferRendererFeature>())&&
-            Before(IndexOfActive<HoObjectBufferRendererFeature>())&&Before(IndexOfActive<HoSurfaceBufferRendererFeature>())&&
+            Before(IndexOfActive<HoGeometryDataRendererFeature>())&&Before(geometryIndex)&&
+            regionIndex>=0&&regionIndex<geometryIndex&&geometry.SurfaceSettings.enabled&&
             (!unified.RayTracedShadowsEnabled||Before(IndexOfActive<HoRTRendererFeature>()))&&
             AfterIfPresent(IndexOfActive<WeightedOITRendererFeature>())&&AfterIfPresent(IndexOfActive<HoCharacterSpecializationRendererFeature>());
     }

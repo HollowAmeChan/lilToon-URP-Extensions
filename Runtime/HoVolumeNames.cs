@@ -20,7 +20,7 @@ namespace lilToon.URP.Extensions
         public const string Shadows = "Ho Shadows";
         public const string SSGI = "Ho SSGI";
         public const string SSS = "Ho SSS";
-        public const string SurfaceBuffer = "Ho SurfaceBuffer";
+        public const string SurfaceBuffer = "Ho Geometry Buffer";
         public const string VolumeLight = "Ho VolumeLight";
     }
 }

@@ -49,11 +49,12 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>()));
                 gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var sky=Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>());sky.Settings.source=HoAtmosphereSource.Constant;sky.Settings.constantColor=new Color(.4f,.2f,.1f,1);
                 di=Keep(ScriptableObject.CreateInstance<HoRTDIRendererFeature>());di.Settings.useEnvironment=false;di.Settings.temporal=di.Settings.spatial=false;di.Settings.initialSamples=1;di.SetActive(false);
                 gi=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());gi.Settings.temporal=gi.Settings.spatial=false;gi.Settings.secondaryEnvironmentSamples=0;gi.Settings.includeDirectEnvironment=true;
-                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(sky);renderer.rendererFeatures.Add(di);renderer.rendererFeatures.Add(gi);
+                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sky);renderer.rendererFeatures.Add(di);renderer.rendererFeatures.Add(gi);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE
                 GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=compatibility;

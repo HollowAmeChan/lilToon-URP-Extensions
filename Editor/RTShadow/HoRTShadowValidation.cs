@@ -24,8 +24,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
         private static Report report; private static bool compatibility,previousAsync,rawOnly; private static int tick;
         private static RenderPipelineAsset previousDefault,previousQuality;
         private static HoRTRendererFeature host;private static HoRTShadowRendererFeature shadow;
-        private static HoGeometryBufferRendererFeature gb;private static HoSurfaceBufferRendererFeature sb;
-        private static HoRTShadowLifetimeProbeFeature lifetime;
+        private static HoGeometryBufferRendererFeature gb;private static HoRTShadowLifetimeProbeFeature lifetime;
         private static HoRTShadowReceiver receiver;private static HoObjectBufferGroup group;
         private static Renderer near,far;private static Material alpha,toon;private static Camera camera;private static Light light;
         private static RenderTexture target;private static uint bodyId,detailId;
@@ -45,10 +44,11 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                 report=new Report{compatibility=compatibility,rawOnly=rawOnly,sigma=sigmaAudit};EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 host=Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>());gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
-                sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 shadow=Keep(ScriptableObject.CreateInstance<HoRTShadowRendererFeature>());shadow.Settings.geometryLayers=1<<29;
                 lifetime=Keep(ScriptableObject.CreateInstance<HoRTShadowLifetimeProbeFeature>());lifetime.shadow=shadow;
-                renderer.rendererFeatures.Add(host);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(shadow);renderer.rendererFeatures.Add(lifetime);
+                renderer.rendererFeatures.Add(host);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(shadow);renderer.rendererFeatures.Add(lifetime);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.msaaSampleCount=1;pipeline.supportsHDR=true;
                 if(nprIntegration){var serializedPipeline=new SerializedObject(pipeline);serializedPipeline.FindProperty("m_MainLightShadowsSupported").boolValue=false;serializedPipeline.ApplyModifiedPropertiesWithoutUndo();}
                 GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
@@ -120,7 +120,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                 receiver.receiverSelectionIds.Clear();receiver.receiverSelectionIds.Add("body");image=Render();Valid(image,32,32,0,bodyId,"Selected part receives");Check(image[32*64+48]==Color.clear,"Unrequested part stays invalid instead of visible");
                 receiver.receiverSelectionIds.Clear();Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0&&shadow.LastOutput==null,"Empty selection disables publication");receiver.receiverSelectionIds.AddRange(new[]{"body","detail"});
                 gb.Settings.renderScale=HoGeometryBufferRenderScale.Half;image=Render();Check(image[32*64+32].b==2,"Mismatched surface sample domain rejected");gb.Settings.renderScale=HoGeometryBufferRenderScale.Full;
-                sb.SetActive(false);image=Render();Check(image[32*64+32].b==2,"Missing SB rejected");sb.SetActive(true);
+                gb.SurfaceSettings.enabled = false;image=Render();Check(image[32*64+32].b==2,"Missing SB rejected");gb.SurfaceSettings.enabled = true;
                 host.SetActive(false);Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0,"Missing host explicitly disables output");host.SetActive(true);
                 shadow.SetActive(false);Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0,"Disabled feature never leaks previous camera output");shadow.SetActive(true);
                 light.cullingMask=1<<29;Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0,"Unsupported restricted light does not publish all-world shadow");light.cullingMask=-1;

@@ -44,8 +44,9 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
                 for(int i=0;i<6;i++)probe.outputs[i]=RTHandles.Alloc(64,64,colorFormat:GraphicsFormat.R32G32B32A32_SFloat,name:"Invisible surface probe "+i);
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());var ob=Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
                 ob.Settings.sampleCount=HoObjectBufferSampleCount.Four;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableCorrelatedSemantics=false;
-                renderer.rendererFeatures.Add(probe);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(ob);renderer.rendererFeatures.Add(sb);
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableCorrelatedSemantics = false;
+                renderer.rendererFeatures.Add(probe);renderer.rendererFeatures.Add(ob);renderer.rendererFeatures.Add(gb);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=QualitySettings.renderPipeline=pipeline;
                 var camera=Keep(new GameObject("Infrastructure alpha camera")).AddComponent<Camera>();camera.enabled=false;camera.orthographic=false;camera.fieldOfView=40;camera.aspect=1;
                 camera.nearClipPlane=.1f;camera.farClipPlane=10;camera.transform.position=new Vector3(0,0,-3);camera.GetUniversalAdditionalCameraData().volumeLayerMask=-1;

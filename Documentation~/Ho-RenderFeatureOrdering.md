@@ -23,9 +23,9 @@ HoUrp 的 `ScriptableRenderer` 在每帧开始清空 active pass queue，并给�
 
 ## 资源依赖规则
 
-`Ho-Shadows` 依赖原生主光与逐灯图集、相机深度，以及需要的 Geometry、Object 和 Surface 通道。把 `Ho-Shadows` 排在这些输入 Feature 后，把 Weighted OIT 与角色 Capture 放在其对应输入生产之后。启用 RT 时，把 `Ho-RT` 和 SurfaceBuffer 排在对应的 RT 生产 Feature 前。
+`Ho-Shadows` 依赖原生主光与逐灯图集、相机深度，以及需要的几何、身份和材质表面。把 `Ho-Shadows` 排在这些输入 Feature 后，把 Weighted OIT 与角色 Capture 放在其对应输入生产之后。启用 RT 时，把 `Ho-RT` 和提供材质表面的 Ho Geometry Buffer 排在对应的 RT 生产 Feature 前。
 
-默认输入顺序为 GeometryBuffer → Ho Region Mask → SurfaceBuffer。Region Mask 在 `BeforeRendering` 发布表面查询，在 `BeforeRenderingOpaques` 写入身份与覆盖率，屏幕查询默认排在同事件的缓冲生产之后（`BeforeRenderingOpaques + 1`）。角色特化、SSS 和 ScreenProcess 从屏幕查询读取所需结果。
+默认输入顺序为 **Ho Region Mask → Ho Geometry Buffer**。Region Mask 在 `BeforeRendering` 发布表面查询，在 `BeforeRenderingOpaques` 写入身份与覆盖率。同事件下，Geometry Buffer 随后独立写几何和材质表面，并为 Region Mask 生成材质限定输入。屏幕查询默认在 `BeforeRenderingOpaques + 1` 发布，供角色特化、SSS 和 ScreenProcess 使用。
 
 同事件顺序只保证 RenderGraph 的记录顺序。真正的 GPU 依赖仍必须声明：
 

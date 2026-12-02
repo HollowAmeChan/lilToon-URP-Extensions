@@ -151,9 +151,8 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                     var gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
                     gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
                     renderer.rendererFeatures.Add(gb);
-                    var sb = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                    sb.Settings.enableSemanticLanes = sb.Settings.enableCorrelatedSemantics = false;
-                    renderer.rendererFeatures.Add(sb);
+                    gb.SurfaceSettings.enabled = true;
+                    gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                     var sky = Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>());
                     sky.Settings.source = HoAtmosphereSource.Constant;
                     sky.Settings.constantColor = Color.black;
@@ -187,9 +186,8 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                     var gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
                     gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
                     renderer.rendererFeatures.Add(gb);
-                    var sb = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                    sb.Settings.enableSemanticLanes = sb.Settings.enableCorrelatedSemantics = false;
-                    renderer.rendererFeatures.Add(sb);
+                    gb.SurfaceSettings.enabled = true;
+                    gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                     renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>()));
                     gi = Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());
                     renderer.rendererFeatures.Add(gi);

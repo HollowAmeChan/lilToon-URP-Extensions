@@ -21,7 +21,6 @@ namespace lilToon.URP.Extensions.RT
         private static RenderPipelineAsset previousDefault, previousQuality;
         private static bool compatibility, previousAsync;
         private static UniversalRenderPipelineAsset pipeline;
-        private static HoSurfaceBufferRendererFeature sb;
         private static HoGeometryBufferRendererFeature gb;
         private static HoRTPrimaryProbeFeature probe;
         private static RTHandle raster, compute;
@@ -45,8 +44,9 @@ namespace lilToon.URP.Extensions.RT
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()); gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
-                sb = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()); sb.Settings.enableSemanticLanes = sb.Settings.enableCorrelatedSemantics = false;
-                renderer.rendererFeatures.Add(gb); renderer.rendererFeatures.Add(sb);
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
+                renderer.rendererFeatures.Add(gb);
                 probe = Keep(ScriptableObject.CreateInstance<HoRTPrimaryProbeFeature>());
                 probe.material = Mat("Hidden/lilToon/URP/RayTracing/PrimarySurfaceValidation");
                 probe.shader = AssetDatabase.LoadAssetAtPath<ComputeShader>("Packages/jp.lilxyzw.liltoon.urp.extensions/Editor/RT/HoRTPrimarySurfaceValidation.compute");
@@ -119,8 +119,8 @@ namespace lilToon.URP.Extensions.RT
                 probe.missingAttributes = true; Invalid(Render(), 8, "missing material channel"); probe.missingAttributes = false;
                 probe.legacyLayout = true; Invalid(Render(), 8, "old writer without mesh-normal marker"); probe.legacyLayout = false;
                 camera.projectionMatrix = camera.CalculateObliqueMatrix(new Vector4(.1f, 0, 1, -.5f)); Invalid(Render(), 7, "oblique projection unsupported"); camera.ResetProjectionMatrix();
-                gb.SetActive(false); Invalid(Render(), 0, "GB disabled"); gb.SetActive(true);
-                sb.SetActive(false); Invalid(Render(), 0, "SB disabled"); sb.SetActive(true);
+                gb.Settings.enabled = false; Invalid(Render(), 0, "GB disabled"); gb.Settings.enabled = true;
+                gb.SurfaceSettings.enabled = false; Invalid(Render(), 0, "SB disabled"); gb.SurfaceSettings.enabled = true;
                 material.SetColor("_Color", BaseColor); material.SetFloat("_UseEmission", 1); material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f);
                 Validate("re-enabled", Render());
                 foreach (var message in ShaderUtil.GetComputeShaderMessages(probe.shader))

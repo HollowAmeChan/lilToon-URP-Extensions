@@ -6,14 +6,13 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.CharacterSpecialization;
+using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.OIT;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTShadow;
-using lilToon.URP.Extensions.ShadowCast;
 using lilToon.URP.Extensions.Shadows;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using Microsoft.Win32.SafeHandles;
 using UnityEditor;
 using UnityEngine;
@@ -117,7 +116,7 @@ public static class HoShadowsPilotCutover
         var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(chosenRendererPath);
         Require(renderer != null, "The pilot renderer is missing.");
         var features = new List<ScriptableRendererFeature>(renderer.rendererFeatures);
-        var cast = Find<HoShadowCastRendererFeature>(features);
+        var cast = features.SingleOrDefault(feature => feature && feature.GetType().Name == "HoShadowCastRendererFeature");
         var oldCharacter = Find<HoCharacterShadowRendererFeature>(features);
         var oldRt = Find<HoRTShadowRendererFeature>(features);
         var capture = Find<HoCharacterSpecializationRendererFeature>(features);
@@ -135,22 +134,26 @@ public static class HoShadowsPilotCutover
             pipelineBefore = separateRenderer ? Hash(pipelineFile) : null,
         };
 
-        if (unified != null)
-            features.Remove(unified);
-        var retiredFeatures = new ScriptableRendererFeature[] { cast, oldCharacter, oldRt };
-        foreach (var retired in retiredFeatures)
-            features.Remove(retired);
-        int insertion = Math.Min(features.IndexOf(capture), features.IndexOf(oit));
-        foreach (var input in new ScriptableRendererFeature[] {
-            Find<HoRTRendererFeature>(features), Find<HoGeometryBufferRendererFeature>(features),
-            Find<HoObjectBufferRendererFeature>(features), Find<HoSurfaceBufferRendererFeature>(features) })
-            Require(features.IndexOf(input) < insertion, input.name + " must precede the pilot's capture/OIT insertion point.");
-
         Backup(legacyRendererFile, output);
         Backup(legacyRendererFile + ".meta", output);
         Backup(volumeFile, output);
         Backup(volumeFile + ".meta", output);
         File.WriteAllText(Path.Combine(output, "pilot-before.json"), JsonUtility.ToJson(report, true));
+
+        HoGeometryBufferMigration.Apply(chosenRendererPath);
+        features = new List<ScriptableRendererFeature>(renderer.rendererFeatures);
+        if (unified != null)
+            features.Remove(unified);
+        var retiredFeatures = new[] { cast, oldCharacter, oldRt }.Where(feature => feature).ToArray();
+        foreach (var retired in retiredFeatures)
+            features.Remove(retired);
+        int insertion = Math.Min(features.IndexOf(capture), features.IndexOf(oit));
+        var region = Find<HoObjectBufferRendererFeature>(features);
+        var geometry = Find<HoGeometryBufferRendererFeature>(features);
+        Require(geometry.isActive && geometry.SurfaceSettings.enabled && features.IndexOf(region) < features.IndexOf(geometry),
+            "The pilot needs Geometry Buffer surface production after Region Mask.");
+        foreach (var input in new ScriptableRendererFeature[] { Find<HoRTRendererFeature>(features), region, geometry })
+            Require(features.IndexOf(input) < insertion, input.name + " must precede the pilot's capture/OIT insertion point.");
 
         if (unified == null)
         {
@@ -189,7 +192,7 @@ public static class HoShadowsPilotCutover
         for (int i = 0; i < report.after.Length; i++)
             map.GetArrayElementAtIndex(i).longValue = report.after[i].fileId;
         serialized.ApplyModifiedPropertiesWithoutUndo();
-        foreach (var changed in new ScriptableRendererFeature[] { unified, cast, oldCharacter, oldRt, capture })
+        foreach (var changed in retiredFeatures.Append(unified).Append(capture))
             EditorUtility.SetDirty(changed);
         renderer.SetDirty();
         EditorUtility.SetDirty(renderer);

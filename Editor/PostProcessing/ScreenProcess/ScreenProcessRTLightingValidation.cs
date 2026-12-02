@@ -43,10 +43,10 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
                 ShaderUtil.allowAsyncCompilation = false;
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); RenderSettings.fog = false;
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-                renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
-                var sb = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                sb.Settings.enableSemanticLanes = sb.Settings.enableCorrelatedSemantics = false;
-                renderer.rendererFeatures.Add(sb);
+                var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
+                geometry.SurfaceSettings.enabled = true;
+                geometry.SurfaceSettings.enableSemanticLanes = geometry.SurfaceSettings.enableCorrelatedSemantics = false;
+                renderer.rendererFeatures.Add(geometry);
                 publisher = Keep(ScriptableObject.CreateInstance<Publisher>()); renderer.rendererFeatures.Add(publisher);
                 var sp = Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()); renderer.rendererFeatures.Add(sp);
                 var pipeline = Keep(UniversalRenderPipelineAsset.Create(renderer)); pipeline.supportsHDR = true; pipeline.msaaSampleCount = 1;

@@ -6,8 +6,7 @@ using UnityEngine;
 namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
 {
     /// <summary>
-    /// SB 的调试入口面板（SB 架构 §14：调试在 Volume，feature 只放高级设置 + 兜底默认值）。
-    /// 下拉只显示视图名，当前视图的通道含义放在控件的悬停提示中。
+    /// Ho Geometry Buffer 的逐相机表面调试。
     /// </summary>
     [CustomEditor(typeof(HoSurfaceBufferVolume))]
     internal sealed class HoSurfaceBufferVolumeEditor : HoVolumeComponentEditor
@@ -28,9 +27,9 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
 
         public override void OnInspectorGUI()
         {
-            PropertyField(enable);
+            PropertyField(enable, new GUIContent("启用表面调试", "允许当前相机使用此 Volume 的表面调试设置。"));
             string description = DescribeDebugMode((HoSurfaceBufferDebugMode)debugMode.value.intValue);
-            PropertyField(debugMode, new GUIContent("调试模式", description));
+            PropertyField(debugMode, new GUIContent("表面调试模式", description));
 
             PropertyField(debugInSceneView);
             PropertyField(debugInGameView);
@@ -42,7 +41,7 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
             switch (mode)
             {
                 case HoSurfaceBufferDebugMode.All:
-                    return "平铺所有 SB 视图，沿用各单视图的解码与颜色；在最终后处理之后显示。";
+                    return "平铺所有表面视图，在最终后处理之后显示。";
                 case HoSurfaceBufferDebugMode.Color:
                     return "写入的着色色：lilToon 的最终颜色，未过后处理。";
                 case HoSurfaceBufferDebugMode.Emission:

@@ -46,12 +46,13 @@ namespace lilToon.URP.Extensions.Editor.RTDI
                 var renderers=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.InstanceID);var skyMaterials=renderers.SelectMany(r=>r.sharedMaterials).Where(m=>m!=null&&m.name=="天空").Distinct().ToArray();if(skyMaterials.Length==0)throw new Exception("Known fixture sky material missing");
                 var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();owned.Add(renderer);
                 var gb=ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>();owned.Add(gb);gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>();owned.Add(sb);sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var atmosphere=ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>();owned.Add(atmosphere);atmosphere.Settings.source=HoAtmosphereSource.SceneSkybox;
                 di=ScriptableObject.CreateInstance<HoRTDIRendererFeature>();owned.Add(di);di.Settings.excludedRayMaterials=skyMaterials;di.Settings.finalSampling=single?HoRTDIFinalSampling.Single:HoRTDIFinalSampling.TripleAnalytic;di.Settings.localSampling=HoRTDILocalSampling.Power;di.Settings.denoise=true;
                 using var surfaceOverride=surfaceRIS?HoRTDISurfaceAuxiliaryValidation.Apply(di):null;
                 var rtHost=ScriptableObject.CreateInstance<HoRTRendererFeature>();owned.Add(rtHost);
-                renderer.rendererFeatures.Add(rtHost);renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(di);
+                renderer.rendererFeatures.Add(rtHost);renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(di);
                 var pipeline=UniversalRenderPipelineAsset.Create(renderer);owned.Add(pipeline);pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE
                 GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=compatibility;

@@ -72,10 +72,11 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>()));
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var atmosphere=Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>());atmosphere.Settings.source=HoAtmosphereSource.SceneSkybox;
                 gi=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());gi.Settings.excludedRayMaterials=sky;gi.Settings.denoise=true;gi.Settings.composite=false;if(endpointAudit)gi.Settings.useEnvironment=false;
-                renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(gi);
+                renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(gi);
                 if(denseReference||seedAudit||feedbackAudit||localStages){denseFeature=Keep(ScriptableObject.CreateInstance<HoRTGIDenseReferenceFeature>());denseFeature.source=gi;renderer.rendererFeatures.Add(denseFeature);}
                 if(lineageAudit){lineageTrace=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());lineageTrace.Settings.excludedRayMaterials=sky;lineageTrace.Settings.denoise=true;lineageTrace.Settings.composite=false;if(endpointAudit)lineageTrace.Settings.useEnvironment=false;lineageTrace.Create();renderer.rendererFeatures.Add(lineageTrace);}
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;

@@ -129,7 +129,6 @@ public static class HoManagedRTShadowProbe
             var host = Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>());
             var companion = Keep(ScriptableObject.CreateInstance<CompanionFeature>());
             var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
-            var surface = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
             var shadows = Keep(ScriptableObject.CreateInstance<HoShadowsRendererFeature>());
             var standalone = order == ProducerOrder.Managed ? null : Keep(ScriptableObject.CreateInstance<HoRTShadowRendererFeature>());
             if (standalone != null)
@@ -137,13 +136,13 @@ public static class HoManagedRTShadowProbe
             var candidateProbe = Keep(ScriptableObject.CreateInstance<CandidateProbeFeature>());
             var productProbe = Keep(ScriptableObject.CreateInstance<ProductProbeFeature>());
             geometry.Settings.layerMask = ~(1 << CameraOnlyLayer);
-            surface.Settings.enableSemanticLanes = false;
-            surface.Settings.enableCorrelatedSemantics = false;
+            geometry.SurfaceSettings.enabled = true;
+            geometry.SurfaceSettings.enableSemanticLanes = false;
+            geometry.SurfaceSettings.enableCorrelatedSemantics = false;
             data.renderingMode = RenderingMode.Forward;
             data.rendererFeatures.Add(host);
             data.rendererFeatures.Add(companion);
             data.rendererFeatures.Add(geometry);
-            data.rendererFeatures.Add(surface);
             if (order == ProducerOrder.StandaloneBeforeShadows)
                 data.rendererFeatures.Add(standalone);
             data.rendererFeatures.Add(shadows);
@@ -555,7 +554,7 @@ public static class HoManagedRTShadowProbe
                 }
                 if (resources.TryGet(owner.LightId, out var current) && current.Status == HoRTShadowProductStatus.Available)
                 {
-                    Type surfaceResource = typeof(HoSurfaceBufferRendererFeature).Assembly.GetType(
+                    Type surfaceResource = typeof(HoGeometryBufferRendererFeature).Assembly.GetType(
                         "lilToon.URP.Extensions.SurfaceBuffer.HoSurfaceBufferRenderGraphResources", true);
                     object surfaces = typeof(ContextContainer).GetMethod("Get").MakeGenericMethod(surfaceResource).Invoke(frameData, null);
                     var surfaceDepth = (TextureHandle)surfaceResource.GetField("depthTexture", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(surfaces);

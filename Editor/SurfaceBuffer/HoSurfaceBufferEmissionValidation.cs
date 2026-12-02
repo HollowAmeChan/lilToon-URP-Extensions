@@ -1,5 +1,6 @@
 #pragma warning disable CS0618, CS0672
 using System;
+using lilToon.URP.Extensions.GeometryBuffer;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -22,7 +23,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static Renderer surface;
         private static RenderTexture target;
         private static RTHandle capture;
-        private static HoSurfaceBufferRendererFeature feature;
+        private static HoGeometryBufferRendererFeature feature;
         private static HoSurfaceBufferVolume volumeSettings;
         private static UniversalRenderPipelineAsset pipeline;
         private static int frame;
@@ -42,17 +43,18 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 ShaderUtil.allowAsyncCompilation = false;
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-                feature = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                feature.Settings.enableSemanticLanes = false;
-                feature.Settings.enableCorrelatedSemantics = false;
-                feature.Settings.debugMode = HoSurfaceBufferDebugMode.Emission;
+                feature = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
+                feature.Settings.enabled = false;
+                feature.SurfaceSettings.enabled = true;
+                feature.SurfaceSettings.enableSemanticLanes = false;
+                feature.SurfaceSettings.enableCorrelatedSemantics = false;
+                feature.SurfaceSettings.debugMode = HoSurfaceBufferDebugMode.Emission;
                 renderer.rendererFeatures.Add(feature);
                 var captureFeature = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferEmissionCaptureFeature>());
                 var captureTexture = Keep(new RenderTexture(64, 64, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
                 captureTexture.Create();
                 capture = RTHandles.Alloc(captureTexture);
                 captureFeature.destination = capture;
-                captureFeature.sourceFeature = feature;
                 renderer.rendererFeatures.Add(captureFeature);
                 pipeline = Keep(UniversalRenderPipelineAsset.Create(renderer));
                 pipeline.supportsHDR = true;
@@ -261,29 +263,21 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     internal sealed class HoSurfaceBufferEmissionCaptureFeature : ScriptableRendererFeature
     {
         public RTHandle destination;
-        public HoSurfaceBufferRendererFeature sourceFeature;
         private CapturePass pass;
         public override void Create() { pass = new CapturePass(); }
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
             pass.destination = destination;
-            pass.sourceFeature = sourceFeature;
             renderer.EnqueuePass(pass);
         }
         private sealed class CapturePass : ScriptableRenderPass
         {
             public RTHandle destination;
-            public HoSurfaceBufferRendererFeature sourceFeature;
             public CapturePass() { renderPassEvent = RenderPassEvent.AfterRenderingOpaques; }
             private sealed class ClearData { }
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer data)
             {
-                var type = typeof(HoSurfaceBufferRendererFeature).Assembly.GetType("lilToon.URP.Extensions.SurfaceBuffer.HoSurfaceBufferRenderGraphResources", true);
-                var method = typeof(ContextContainer).GetMethod("GetOrCreate").MakeGenericMethod(type);
-                var args = new object[method.GetParameters().Length];
-                for (int i = 0; i < args.Length; ++i) args[i] = Type.Missing;
-                var resources = method.Invoke(data, args);
-                var source = (TextureHandle)type.GetField("emissionTexture").GetValue(resources);
+                var source = data.GetOrCreate<HoSurfaceBufferRenderGraphResources>().emissionTexture;
                 var target = graph.ImportTexture(destination);
                 if (source.IsValid())
                     graph.AddBlitPass(source, target, Vector2.one, Vector2.zero, passName: "Emission validation capture");
@@ -300,10 +294,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             public override void Execute(ScriptableRenderContext context, ref RenderingData data)
             {
                 var cmd = CommandBufferPool.Get();
-                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-                var producer = typeof(HoSurfaceBufferRendererFeature).GetField("pass", flags).GetValue(sourceFeature);
-                var source = producer != null ? (RTHandle)producer.GetType().GetField("emissionTexture", flags).GetValue(producer) : null;
-                if (sourceFeature.isActive && source != null)
+                var source = HoSurfaceBufferPass.CompatibilityWriterTexture;
+                if (HoSurfaceBufferPass.CompatibilityProduced && source != null)
                     cmd.Blit(source.nameID, destination.nameID);
                 else
                 {

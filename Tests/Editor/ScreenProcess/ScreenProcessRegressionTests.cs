@@ -66,6 +66,13 @@ namespace lilToon.URP.Extensions.Tests
             GraphicsSettings.defaultRenderPipeline = pipeline; QualitySettings.renderPipeline = pipeline;
         }
 
+        void AddGeometryBufferWithSurface(UniversalRendererData renderer)
+        {
+            var geometry = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
+            geometry.SurfaceSettings.enabled = true;
+            renderer.rendererFeatures.Add(geometry);
+        }
+
         static void SetCompatibilityMode(bool compatibility)
         {
             #if URP_COMPATIBILITY_MODE
@@ -540,8 +547,8 @@ namespace lilToon.URP.Extensions.Tests
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
             var ob = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
             ob.Settings.useFallbackMaterial = false; ob.Settings.sampleCount = HoObjectBufferSampleCount.Four;
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
-            rd.rendererFeatures.Add(ob); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
+            rd.rendererFeatures.Add(ob);
+            AddGeometryBufferWithSurface(rd);
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,cameraSamples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = cameraSamples; output.Create();
@@ -636,9 +643,9 @@ namespace lilToon.URP.Extensions.Tests
         public void AcColorOverviewAndNamedMaskUseVisualOwnership(bool compatibility, int samples)
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             var ob = Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()); ob.Settings.useFallbackMaterial = false;
-            rd.rendererFeatures.Add(ob); rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
+            rd.rendererFeatures.Add(ob);
+            AddGeometryBufferWithSurface(rd);
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
             var group = GameObject("AC color group").AddComponent<HoObjectBufferGroup>();
@@ -780,16 +787,15 @@ namespace lilToon.URP.Extensions.Tests
             beforeMask.Event = (RenderPassEvent)(effectiveMaskEvent - 1);
             var afterMask = Keep(ScriptableObject.CreateInstance<RegionMaskScheduleProbe>());
             afterMask.Event = (RenderPassEvent)effectiveMaskEvent;
-            renderer.rendererFeatures.Add(geometry);
             renderer.rendererFeatures.Add(regionMask);
-            renderer.rendererFeatures.Add(beforeMask);
             if (surfaceEvent >= 0)
             {
-                var surface = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());
-                surface.Settings.passEvent = (RenderPassEvent)surfaceEvent;
-                surface.Settings.enableCorrelatedSemantics = false;
-                renderer.rendererFeatures.Add(surface);
+                geometry.SurfaceSettings.enabled = true;
+                geometry.SurfaceSettings.passEvent = (RenderPassEvent)surfaceEvent;
+                geometry.SurfaceSettings.enableCorrelatedSemantics = false;
             }
+            renderer.rendererFeatures.Add(geometry);
+            renderer.rendererFeatures.Add(beforeMask);
             renderer.rendererFeatures.Add(afterMask);
             renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(renderer);
@@ -834,6 +840,22 @@ namespace lilToon.URP.Extensions.Tests
             Assert.That(beforeMask.Ran && afterMask.Ran, Is.True, "Both checkpoints must record for this camera.");
             Assert.That(beforeMask.Published, Is.False, "The late screen publication must follow the earlier render event.");
             Assert.That(afterMask.Published, Is.True, "A later feature at the same event must see the Region Mask publication.");
+
+            if (expectedQualified < 1f)
+            {
+                var surfaces = volume.sharedProfile.Add<HoSurfaceBufferVolume>(false);
+                surfaces.enable.Override(false);
+                Assert.That(Render()[sample].r, Is.EqualTo(expectedQualified).Within(.006f),
+                    "Disabling the surface debug override must preserve the material qualifier.");
+                Assert.That(geometry.Settings.enabled && geometry.SurfaceSettings.enabled, Is.True,
+                    "A Volume override must preserve authored GBuffer settings.");
+                geometry.SurfaceSettings.enabled = false;
+                Assert.That(Render()[sample].r, Is.EqualTo(1f).Within(.006f),
+                    "Disabling the surface producer must preserve the Region Mask object fallback.");
+                geometry.SurfaceSettings.enabled = true;
+                Assert.That(Render()[sample].r, Is.EqualTo(expectedQualified).Within(.006f),
+                    "Re-enabling the producer must restore the material qualifier.");
+            }
         }
 
         [Category("MaterialPackageIntegration")]
@@ -842,9 +864,8 @@ namespace lilToon.URP.Extensions.Tests
         public void SpecializedOutlineRetainsItsRendererOwnerDuringCameraMotion(string family, bool compatibility, int samples)
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
+            AddGeometryBufferWithSurface(rd);
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();
@@ -901,9 +922,8 @@ namespace lilToon.URP.Extensions.Tests
         public void OverlappingNativeOutlinesInheritTheForwardVisibleCharacter(bool compatibility)
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
+            AddGeometryBufferWithSurface(rd);
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd); SetCompatibilityMode(compatibility);
             HoObjectBufferGroup Actor(string name, string family, Vector3 position, Color color, RegionFixtureRole tags)
@@ -945,9 +965,8 @@ namespace lilToon.URP.Extensions.Tests
         public void MovingStencilCharacterCannotLeaveAnyAcMaskOutsideCurrentForwardSilhouette(string family, bool compatibility, int samples)
         {
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>()));
-            rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>()));
+            AddGeometryBufferWithSurface(rd);
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd,samples); SetCompatibilityMode(compatibility);
             output.Release(); output.antiAliasing = samples; output.Create();

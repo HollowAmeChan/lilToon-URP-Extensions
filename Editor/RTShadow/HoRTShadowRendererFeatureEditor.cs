@@ -102,7 +102,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
             if (host < 0) warnings.Add("缺少已启用的 Ho-RT。请添加公共宿主并放在 RTShadow 前面。");
             else if (host > consumer) warnings.Add("Ho-RT 必须位于 RTShadow 前面：pre-cull 请求依赖列表顺序，修改 Pass Event 不能代替宿主排序。");
             int gb = features.FindIndex(item => item is HoGeometryBufferRendererFeature value && item.isActive && value.Settings.enabled);
-            int sb = features.FindIndex(item => item is HoSurfaceBufferRendererFeature value && item.isActive && value.Settings.enabled);
+            int sb = features.FindIndex(item => item is HoGeometryBufferRendererFeature value && item.isActive && value.SurfaceSettings.enabled);
             if (gb < 0) warnings.Add("缺少已启用的 Ho-GeometryBuffer；RTShadow 需要当前相机的 GB 主表面输入。");
             else
             {
@@ -111,8 +111,8 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                 if (settings.renderScale != HoGeometryBufferRenderScale.Full)
                     warnings.Add("Ho-GeometryBuffer 的 Render Scale 必须为 Full：缩小的 GB 与 SB / RTShadow 不属于同一像素采样域。");
             }
-            if (sb < 0) warnings.Add("缺少已启用的 Ho-SurfaceBuffer；RTShadow 需要当前相机的 SB 表面、深度和 owner。");
-            else CheckProducer("Ho-SurfaceBuffer", sb, ((HoSurfaceBufferRendererFeature)features[sb]).Settings.passEvent);
+            if (sb < 0) warnings.Add("Ho GBuffer 未启用表面输出。RTShadow 需要当前相机的表面、深度和 owner。");
+            else CheckProducer("Ho GBuffer 表面输出", sb, ((HoGeometryBufferRendererFeature)features[sb]).SurfaceSettings.passEvent);
             return warnings;
 
             void CheckProducer(string name, int producer, RenderPassEvent eventValue)

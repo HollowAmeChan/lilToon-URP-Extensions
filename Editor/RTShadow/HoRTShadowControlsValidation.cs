@@ -79,7 +79,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
             Check(Read(target)[32 * 64 + 32].maxColorComponent > .2f, "Receiver identity debug produces a visible identity color"); SaveControl("receiver", Read(target));
             volume.debugMode.Override(HoRTShadowDebugMode.Status); Render();
             NearColor(Read(target)[32 * 64 + 32], Color.green, "Status valid is green"); SaveControl("status", Read(target));
-            sb.SetActive(false); Render(false); NearColor(Read(target)[32 * 64 + 32], Color.red, "Missing primary surface is red, not a valid shadow"); sb.SetActive(true);
+            gb.SurfaceSettings.enabled = false; Render(false); NearColor(Read(target)[32 * 64 + 32], Color.red, "Missing primary surface is red, not a valid shadow"); gb.SurfaceSettings.enabled = true;
             volume.debugLight.Override(999); Render(false); NearColor(Read(target)[32 * 64 + 32], Color.magenta, "Missing slot is purple instead of stale product");
             volume.debugLight.Override(0); host.SetActive(false); Render(false); NearColor(Read(target)[32 * 64 + 32], Color.magenta, "Missing host clears debug source"); host.SetActive(true);
 

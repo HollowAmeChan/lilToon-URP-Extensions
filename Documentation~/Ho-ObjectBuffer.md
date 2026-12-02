@@ -6,7 +6,7 @@
 
 在效果的 Inspector 中选择区域遮罩与所需选区。局部阴影和光追阴影使用「接收选区」，边光可选择本地或共享选区，并单独设置投射选区。角色特化在「Ho Character Specialization Regions」中设置来源、接收范围与轮廓。场景级 ScreenProcess 通过「共享名称」引用具名选区。本地引用以所属遮罩和稳定选区 ID 定位，显示名称可以修改。
 
-在 Renderer Data 添加一个 **Ho Region Mask**。它在相机渲染开始时发布具名选区成员与表面查询，生成身份与覆盖率，并在 GeometryBuffer 和 SurfaceBuffer 默认输出完成后发布屏幕查询。自定义这两个生产步骤的时机时，将「屏幕查询时机」设在它们之后。着色器查询继续使用现有的 `HoAC_*` 接口。
+在 Renderer Data 把 **Ho Region Mask** 排在 **Ho Geometry Buffer** 前。它在相机渲染开始时发布具名选区成员与表面查询，生成身份与覆盖率，并在 Geometry Buffer 的几何和材质表面输出完成后发布屏幕查询。自定义生产时机时，将「屏幕查询时机」设在相应输入之后。着色器查询沿用 `HoAC_*` 接口。
 
 在 Volume 的 **Ho Region Mask** 中开启调试，可查看彩色总览、单项区域遮罩、材质限定与身份缓冲。Renderer Data 的「遮罩声明」列出消费者、缺失名称和最近一帧的报告。ScreenProcess 组合具名选区与材质限定时，交集取两者覆盖率的较小值。
 

@@ -1,4 +1,5 @@
 using lilToon.URP.Extensions.Debugging;
+using lilToon.URP.Extensions.SurfaceBuffer;
 #pragma warning disable CS0618, CS0672
 
 using UnityEngine;
@@ -7,13 +8,16 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.GeometryBuffer
 {
-    [DisallowMultipleRendererFeature("Ho-GeometryBuffer")]
+    [DisallowMultipleRendererFeature("Ho Geometry Buffer")]
     public sealed class HoGeometryBufferRendererFeature : ScriptableRendererFeature
     {
         [SerializeField]
         private HoGeometryBufferSettings settings = new HoGeometryBufferSettings();
+        [SerializeField]
+        private HoSurfaceBufferSettings surfaceSettings = new HoSurfaceBufferSettings { enabled = false };
 
         private readonly HoGeometryBufferRenderTargets renderTargets = new HoGeometryBufferRenderTargets();
+        private HoGeometryBufferSurface surface;
         private HoGeometryBufferPass outputPass;
         private HoGeometryBufferSkyPass skyPass;
         private HoGeometryBufferDebugPass debugPass;
@@ -32,6 +36,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private bool warnedMissingResolveShader;
 
         public HoGeometryBufferSettings Settings => settings;
+        public HoSurfaceBufferSettings SurfaceSettings => surfaceSettings;
 
         public override void Create()
         {
@@ -40,10 +45,13 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             skyPass = new HoGeometryBufferSkyPass();
             debugPass?.ReleaseDebugResources();
             debugPass = new HoGeometryBufferDebugPass();
+            surface?.Dispose();
+            surface = new HoGeometryBufferSurface(this);
         }
 
         public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
         {
+            surface?.SetupRenderPasses(renderer, in renderingData);
             if (!ShouldRender(in renderingData))
             {
                 ReleaseCompatibilityResources(true);
@@ -61,6 +69,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             if (!ShouldRender(in renderingData))
             {
                 ReleaseCompatibilityResources(true);
+                surface?.Enqueue(renderer, in renderingData);
                 return;
             }
 
@@ -91,11 +100,15 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             {
                 debugPass?.ReleaseCompatibilityResources();
             }
+
+            surface?.Enqueue(renderer, in renderingData);
         }
 
         protected override void Dispose(bool disposing)
         {
             UnregisterCameraReset();
+            surface?.Dispose();
+            surface = null;
             renderTargets.Release();
             outputPass = null;
             skyPass?.ReleaseCompatibilityResources();
@@ -138,9 +151,10 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             registeredCameraReset = false;
         }
 
-        private static void ResetGeometryBufferState(ScriptableRenderContext context, Camera camera)
+        private void ResetGeometryBufferState(ScriptableRenderContext context, Camera camera)
         {
             HoGeometryBufferPass.ResetGlobalState();
+            surface?.ResetCameraState(camera);
         }
 
         private void ReleaseCompatibilityResources(bool resetGlobalState = false)

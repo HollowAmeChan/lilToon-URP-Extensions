@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Hollow.HoMmdStages;
+using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.Atmosphere;
 using lilToon.URP.Extensions.CharacterShadow;
@@ -22,7 +23,6 @@ using lilToon.URP.Extensions.RTShadow;
 using lilToon.URP.Extensions.Shadows;
 using lilToon.URP.Extensions.SSGI;
 using lilToon.URP.Extensions.SubsurfaceScattering;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using lilToon.URP.Extensions.VolumeLight;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -44,7 +44,7 @@ public static class HoMmdSharedRenderAssets
     {
         typeof(HoGeometryDataRendererFeature), typeof(HoRTRendererFeature), typeof(HoCharacterShadowRendererFeature),
         typeof(HoAtmosphereRendererFeature),
-        typeof(HoGeometryBufferRendererFeature), typeof(HoObjectBufferRendererFeature), typeof(HoSurfaceBufferRendererFeature),
+        typeof(HoObjectBufferRendererFeature), typeof(HoGeometryBufferRendererFeature),
         typeof(HoRTShadowRendererFeature), typeof(HoGTAORendererFeature),
         typeof(HoSSGIRendererFeature), typeof(HoRTDIRendererFeature), typeof(HoRTGIRendererFeature),
         typeof(HoSubsurfaceScatteringRendererFeature), typeof(HoVolumeLightRendererFeature), typeof(WeightedOITRendererFeature),
@@ -141,7 +141,9 @@ public static class HoMmdSharedRenderAssets
         if (ActiveHoShadows(renderer) == null)
             throw new InvalidOperationException("PC_RPAsset 的默认 Renderer 缺少已启用的 Ho Shadows。");
 
-        HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer));
+        string rendererPath = AssetDatabase.GetAssetPath(renderer);
+        HoRegionMaskMigration.Apply(rendererPath);
+        HoGeometryBufferMigration.Apply(rendererPath);
         ConfigureRenderer(renderer);
         var pipelineObject = new SerializedObject(pipeline);
         var volumeProfile = pipelineObject.FindProperty("m_VolumeProfile");
@@ -170,9 +172,9 @@ public static class HoMmdSharedRenderAssets
         }
         Ensure<HoRTRendererFeature>(unique, types, renderer, "Ho-RT");
         Ensure<HoGeometryDataRendererFeature>(unique, types, renderer, "Ho-GeometryData");
-        Ensure<HoGeometryBufferRendererFeature>(unique, types, renderer, "Ho-GeometryBuffer");
+        Ensure<HoGeometryBufferRendererFeature>(unique, types, renderer, "Ho Geometry Buffer",
+            geometry => geometry.SurfaceSettings.enabled = true);
         Ensure<HoObjectBufferRendererFeature>(unique, types, renderer, "Ho Region Mask");
-        Ensure<HoSurfaceBufferRendererFeature>(unique, types, renderer, "Ho-SurfaceBuffer");
         Ensure<HoAtmosphereRendererFeature>(unique, types, renderer, "Ho-Atmosphere");
         Ensure<HoGTAORendererFeature>(unique, types, renderer, "Ho-GTAO");
         Ensure<HoVolumeLightRendererFeature>(unique, types, renderer, "Ho-VolumeLight");
@@ -231,12 +233,13 @@ public static class HoMmdSharedRenderAssets
         EditorUtility.SetDirty(renderer);
     }
 
-    static void Ensure<T>(List<ScriptableRendererFeature> list, HashSet<Type> types, UniversalRendererData renderer, string name)
-        where T : ScriptableRendererFeature
+    static void Ensure<T>(List<ScriptableRendererFeature> list, HashSet<Type> types, UniversalRendererData renderer, string name,
+        Action<T> initialize = null) where T : ScriptableRendererFeature
     {
         if (types.Contains(typeof(T))) return;
         var feature = ScriptableObject.CreateInstance<T>();
         feature.name = name;
+        initialize?.Invoke(feature);
         AssetDatabase.AddObjectToAsset(feature, renderer);
         feature.Create();
         EditorUtility.SetDirty(feature);

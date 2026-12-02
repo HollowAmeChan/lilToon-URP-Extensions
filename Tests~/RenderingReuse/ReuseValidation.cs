@@ -40,10 +40,11 @@ namespace lilToon.URP.Extensions.Editor.NrdReuse
             {
                 Require(Application.dataPath.Replace('\\','/').Contains("/.codex-research/RTGIValidation/"),"Dedicated project");ShaderUtil.allowAsyncCompilation=false;EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var sky=Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>());sky.Settings.source=HoAtmosphereSource.Constant;sky.Settings.constantColor=new Color(.3f,.2f,.1f,1);
                 var di=Keep(ScriptableObject.CreateInstance<HoRTDIRendererFeature>());di.Settings.denoise=true;di.Settings.useEnvironment=false;var gi=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());gi.Settings.denoise=true;gi.Settings.useEnvironment=false;
-                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(sky);renderer.rendererFeatures.Add(di);renderer.rendererFeatures.Add(gi);
+                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sky);renderer.rendererFeatures.Add(di);renderer.rendererFeatures.Add(gi);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE
                 GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=compatibility;

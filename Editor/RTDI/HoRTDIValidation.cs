@@ -90,11 +90,12 @@ namespace lilToon.URP.Extensions.Editor.RTDI
                 rtHost=Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>());
                 renderer.rendererFeatures.Add(rtHost);
                 gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 feature=Keep(ScriptableObject.CreateInstance<HoRTDIRendererFeature>());feature.Settings.temporal=false;feature.Settings.spatial=false;feature.Settings.initialSamples=1;
                 if(forcePower)feature.Settings.localSampling=HoRTDILocalSampling.Power;
                 feature.Settings.denoise=forceDenoise;
-                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(feature);
+                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(feature);
                 if(forceEnvironment)SetupEnvironment(renderer);
                 if(multiCameraDIAudit)SetupMultiCameraCapture(renderer);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;

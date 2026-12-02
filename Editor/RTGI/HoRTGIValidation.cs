@@ -51,13 +51,14 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 rtHost=Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>());renderer.rendererFeatures.Add(rtHost);
                 gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 atmosphere=Keep(ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>());atmosphere.Settings.source=HoAtmosphereSource.Constant;
                 atmosphere.Settings.constantColor=new Color(.5f,.25f,.125f,1);
                 feature=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());if(legacyHistoryControl){legacyHistoryShader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/HoRTGIProductionLegacyControl/Legacy.compute");if(legacyHistoryShader==null)throw new Exception("Frozen legacy control missing");typeof(HoRTGIRendererFeature).GetField("shader",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).SetValue(feature,legacyHistoryShader);}feature.Settings.temporal=false;feature.Settings.spatial=false;feature.Settings.secondaryLightSamples=1;
                 feature.Settings.includeDirectEnvironment=true;feature.Settings.secondaryEnvironmentSamples=0;
                 direct=Keep(ScriptableObject.CreateInstance<HoRTDIRendererFeature>());direct.Settings.useEnvironment=false;direct.Settings.temporal=false;direct.Settings.spatial=false;direct.Settings.initialSamples=1;direct.SetActive(false);
-                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(direct);renderer.rendererFeatures.Add(feature);
+                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(atmosphere);renderer.rendererFeatures.Add(direct);renderer.rendererFeatures.Add(feature);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;
                 GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE

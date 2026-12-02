@@ -63,8 +63,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             if (resolveMaterial == null)
                 return;
 
-            // The default GB, identity and SB passes share BeforeRenderingOpaques. Region Mask is
-            // listed ahead of SB, so a stable sort at the same event would resolve before SB publishes.
+            // Region Mask identity and the default Geometry Buffer outputs share BeforeRenderingOpaques.
+            // Resolve in the next slot so the surface inputs can be recorded first.
             int firstResolveEvent = (int)FirstScreenResolveEvent;
             if (identityEvent.HasValue)
                 firstResolveEvent = Mathf.Max(firstResolveEvent, (int)identityEvent.Value + 1);

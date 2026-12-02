@@ -53,11 +53,12 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 renderer.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoRTRendererFeature>()));
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 feature=Keep(ScriptableObject.CreateInstance<HoRTGIRendererFeature>());
                 feature.Settings.temporal=feature.Settings.spatial=!noReuse;feature.Settings.secondaryLightSamples=1;feature.Settings.useEnvironment=false;
                 feature.Settings.maxHistory=20;feature.Settings.spatialSamples=4;feature.Settings.spatialRadius=16;
-                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(feature);
+                renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(feature);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;
                 GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE

@@ -1,12 +1,12 @@
 using System;
 using System.Linq;
 using Hollow.HoMmdStages;
+using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.RTGI;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -14,12 +14,15 @@ using UnityEngine.Rendering.Universal;
 
 public static class HoMmdFeatureRepair
 {
-    static T Ensure<T>(UniversalRendererData renderer,string name) where T:ScriptableRendererFeature
+    static T Ensure<T>(UniversalRendererData renderer,string name, Action<T> initialize = null) where T:ScriptableRendererFeature
     {
         var feature=renderer.rendererFeatures.OfType<T>().FirstOrDefault();
         if(feature==null)
         {
-            feature=ScriptableObject.CreateInstance<T>();feature.name=name;AssetDatabase.AddObjectToAsset(feature,renderer);
+            feature=ScriptableObject.CreateInstance<T>();
+            feature.name=name;
+            initialize?.Invoke(feature);
+            AssetDatabase.AddObjectToAsset(feature,renderer);
             renderer.rendererFeatures.Add(feature);feature.Create();
             feature.SetActive(true);
         }
@@ -44,11 +47,12 @@ public static class HoMmdFeatureRepair
             HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer), profilePath);
         else
             HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer));
+        HoGeometryBufferMigration.Apply(AssetDatabase.GetAssetPath(renderer));
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(folder+"/"+name+".unity",UnityEditor.SceneManagement.OpenSceneMode.Single);
         Ensure<HoGeometryDataRendererFeature>(renderer,"Ho-GeometryData");
-        Ensure<HoGeometryBufferRendererFeature>(renderer,"Ho-GeometryBuffer");
+        Ensure<HoGeometryBufferRendererFeature>(renderer,"Ho Geometry Buffer",
+            geometry => geometry.SurfaceSettings.enabled = true);
         Ensure<HoObjectBufferRendererFeature>(renderer,"Ho Region Mask");
-        Ensure<HoSurfaceBufferRendererFeature>(renderer,"Ho-SurfaceBuffer");
         bool unified = HoMmdSharedRenderAssets.ActiveHoShadows(renderer) != null;
         var ordered = HoMmdSharedRenderAssets.OrderFeatures(renderer.rendererFeatures, unified);
         HoMmdSharedRenderAssets.ApplyFeatureOrder(renderer, ordered);

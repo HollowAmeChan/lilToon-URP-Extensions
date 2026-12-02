@@ -1,5 +1,18 @@
 # GeometryBuffer 公共契约
 
+**Ho Geometry Buffer** 在 Renderer Data 中管理四组输出。
+
+| 输出 | 内容 |
+| --- | --- |
+| 几何 | 原始深度、法线与线性视深、几何覆盖率 |
+| 材质表面 | 独立深度、写入有效性与 owner、底色、自发光、两类法线、PBR 与 SSS 参数 |
+| 描边 | 描边法线与视深、覆盖率、用于身份继承的 owner 数据 |
+| 天空 | 可单独设置分辨率的天空 HDR 图 |
+
+几何和材质表面各自绘制，沿用各自的深度、队列与采样域。材质数值继续使用既有 `HoSurfaceBuffer` LightMode 和 shader 绑定，材质限定则进入 Region Mask 的遮罩查询。SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
+
+升级时在 Project 窗口选择旧 Renderer Data，使用 **HoLil → 迁移 → Ho Geometry Buffer** 预检并迁移。工具把旧 Surface Buffer 的配置合入原 Geometry Buffer，保留它的本地 ID，并把它排在 Region Mask 之后。旧 Volume Profile 的脚本 GUID 与调试字段继续使用，Inspector 统一显示为 **Ho Geometry Buffer**。已有仅几何的 Renderer 保持原来的输出配置。
+
 > **2026-11-25 静态化状态**：源码已切换为原生 ShaderLab / HLSL 维护。本轮已停止追加测试，GPU 对照、Player 和安装复开等完整验收未完成，未完成项不记为通过；历史记录仅代表其注明日期与范围。
 
 > **状态：现行契约**（2026 文档审核时按当前实现校正：语义数值现由 SB / OB / AC 提供，MetadataBuffer 已删除）。

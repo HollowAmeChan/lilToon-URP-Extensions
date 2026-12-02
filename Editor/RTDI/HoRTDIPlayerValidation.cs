@@ -51,7 +51,8 @@ namespace lilToon.URP.Extensions.Editor.RTDI
                 const string assets="Assets/RTDIPlayerProbe/";
                 var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();AssetDatabase.CreateAsset(renderer,assets+"Renderer.asset");
                 var gb=ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>();gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>();sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var di=ScriptableObject.CreateInstance<HoRTDIRendererFeature>();di.Settings.denoise=true;di.Settings.inSceneView=false;di.Settings.composite=composite;di.Settings.finalSampling=multi?HoRTDIFinalSampling.TripleAnalytic:HoRTDIFinalSampling.Single;di.Create();
                 var sky=ScriptableObject.CreateInstance<HoAtmosphereRendererFeature>();sky.Settings.source=HoAtmosphereSource.Constant;sky.Settings.constantColor=new Color(1,.5f,.25f,1);sky.Settings.enabled=false;sky.Create();
                 var captureType=Type.GetType("HoRTDIPlayerCaptureFeature, Assembly-CSharp");var probeType=Type.GetType("HoRTDIPlayerProbe, Assembly-CSharp");
@@ -59,7 +60,7 @@ namespace lilToon.URP.Extensions.Editor.RTDI
                 var capture=(ScriptableRendererFeature)ScriptableObject.CreateInstance(captureType);
                 var captureSerialized=new SerializedObject(capture);Set(captureSerialized,"captureShader",AssetDatabase.LoadAssetAtPath<Shader>(assets+"HoRTDIPlayerCapture.shader"));captureSerialized.ApplyModifiedPropertiesWithoutUndo();
                 var rtHost=ScriptableObject.CreateInstance<HoRTRendererFeature>();
-                foreach(var feature in new ScriptableRendererFeature[]{rtHost,sky,gb,sb,di,capture}){feature.name=feature.GetType().Name;AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);EditorUtility.SetDirty(feature);}
+                foreach(var feature in new ScriptableRendererFeature[]{rtHost,sky,gb,di,capture}){feature.name=feature.GetType().Name;AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);EditorUtility.SetDirty(feature);}
                 EditorUtility.SetDirty(renderer);
                 var serialized=new SerializedObject(di);if(serialized.FindProperty("shader").objectReferenceValue==null||serialized.FindProperty("nrdShaders").arraySize!=15)throw new Exception("DI shader serialization missing");
                 if(serialized.FindProperty("finalVisibilityShader").objectReferenceValue==null||serialized.FindProperty("visibilityMaterialShader").objectReferenceValue==null)throw new Exception("DI alpha visibility shader references missing");

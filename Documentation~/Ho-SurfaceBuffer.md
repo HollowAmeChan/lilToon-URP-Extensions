@@ -1,5 +1,7 @@
 # Ho-SurfaceBuffer（SB）
 
+本页记录 **Ho Geometry Buffer 的材质表面输出**。在 Renderer 的 Geometry Buffer 中配置材质表面队列和开关，在同名 Volume 查看表面调试。下文的 SB 指既有材质绘制、着色器绑定和字段协议。配置与升级见 [Ho Geometry Buffer](Ho-GeometryBuffer.md)。
+
 > **2026-11-25 静态化状态**：源码已切换为原生 ShaderLab / HLSL 维护。本轮已停止追加测试，GPU 对照、Player 和安装复开等完整验收未完成，未完成项不记为通过；历史记录仅代表其注明日期与范围。
 
 > 调试架构更新：单视图与模块内 All 共用本模块 shader，并在最终后处理之后显示。DebugTile 已收缩为 APV 等外部系统入口；本文中原 DebugTile 接入要求由模块内 All 替代，见 [Ho-Debug.md](Ho-Debug.md)。

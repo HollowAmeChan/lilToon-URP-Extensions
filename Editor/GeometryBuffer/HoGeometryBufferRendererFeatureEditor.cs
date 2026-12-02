@@ -9,17 +9,21 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
     internal sealed class HoGeometryBufferRendererFeatureEditor : UnityEditor.Editor
     {
         private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
+        private static readonly Color SurfaceColor = new Color(0.42f, 0.72f, 0.63f);
         private static readonly Color DebugColor = new Color(0.86f, 0.62f, 0.38f);
         private static readonly Color AdvancedColor = new Color(0.62f, 0.58f, 0.78f);
 
         private static bool showRuntime;
+        private static bool showSurface;
         private static bool showDebug;
         private static bool showAdvancedSettings;
         private SerializedProperty settingsProperty;
+        private SerializedProperty surfaceSettingsProperty;
 
         private void OnEnable()
         {
             settingsProperty = serializedObject.FindProperty("settings");
+            surfaceSettingsProperty = serializedObject.FindProperty("surfaceSettings");
         }
 
         public override void OnInspectorGUI()
@@ -34,10 +38,11 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
             }
 
             EditorGUILayout.HelpBox(
-                "GeometryBuffer writes world normal and linear depth for screen-space semantic effects. Add it before ScreenProcess, SSS, and CharacterSpecialization consumers.",
+                "输出几何与表面数据，供 Region Mask、次表面散射和其他屏幕空间效果读取。使用逐样本关联时，请在 Renderer Features 中将 Region Mask 排在此项之前。",
                 MessageType.Info);
 
             DrawRuntime();
+            DrawSurface();
             DrawDebug();
             DrawAdvanced();
 
@@ -50,20 +55,44 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
             SerializedProperty renderScale = Find("renderScale");
             string summary = LilUrpEditorSectionGui.BoolSummary(enabled) + " / " + LilUrpEditorSectionGui.EnumName(renderScale);
 
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", summary, RuntimeColor))
+            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "几何", summary, RuntimeColor))
             {
                 return;
             }
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty("enabled");
-                DrawProperty("layerMask");
-                DrawProperty("minRenderQueue");
-                DrawProperty("maxRenderQueue");
-                DrawProperty("renderScale");
-                DrawProperty("enableSkyBuffer");
-                DrawProperty("skyRenderScale");
+                DrawProperty(settingsProperty, "enabled", "启用几何数据");
+                DrawProperty(settingsProperty, "layerMask", "几何层遮罩");
+                DrawProperty(settingsProperty, "minRenderQueue", "最低渲染队列");
+                DrawProperty(settingsProperty, "maxRenderQueue", "最高渲染队列");
+                DrawProperty(settingsProperty, "renderScale", "几何分辨率");
+                DrawProperty(settingsProperty, "enableSkyBuffer", "捕获天空");
+                DrawProperty(settingsProperty, "skyRenderScale", "天空分辨率");
+            }
+        }
+
+        private void DrawSurface()
+        {
+            if (surfaceSettingsProperty == null)
+                return;
+
+            SerializedProperty enabled = surfaceSettingsProperty.FindPropertyRelative("enabled");
+            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showSurface, "表面", LilUrpEditorSectionGui.BoolSummary(enabled), SurfaceColor))
+                return;
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                DrawProperty(surfaceSettingsProperty, "enabled", "启用表面数据");
+                using (new EditorGUI.DisabledScope(enabled != null && !enabled.hasMultipleDifferentValues && !enabled.boolValue))
+                {
+                    DrawProperty(surfaceSettingsProperty, "layerMask", "表面层遮罩");
+                    DrawProperty(surfaceSettingsProperty, "minRenderQueue", "最低渲染队列");
+                    DrawProperty(surfaceSettingsProperty, "maxRenderQueue", "最高渲染队列");
+                    DrawProperty(surfaceSettingsProperty, "enableSemanticLanes", "材质限定");
+                    DrawProperty(surfaceSettingsProperty, "enableCorrelatedSemantics", "逐样本关联");
+                }
+                EditorGUILayout.LabelField("表面调试位于 Ho Geometry Buffer Volume。", EditorStyles.wordWrappedMiniLabel);
             }
         }
 
@@ -72,18 +101,18 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
             SerializedProperty debugMode = Find("debugMode");
             string summary = LilUrpEditorSectionGui.EnumName(debugMode);
 
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDebug, "调试", summary, DebugColor))
+            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDebug, "几何调试", summary, DebugColor))
             {
                 return;
             }
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty("debugMode");
-                DrawProperty("debugInSceneView");
-                DrawProperty("debugInGameView");
-                DrawProperty("debugDepthNear");
-                DrawProperty("debugDepthFar");
+                DrawProperty(settingsProperty, "debugMode", "调试模式");
+                DrawProperty(settingsProperty, "debugInSceneView", "场景视图");
+                DrawProperty(settingsProperty, "debugInGameView", "游戏视图");
+                DrawProperty(settingsProperty, "debugDepthNear", "深度近端");
+                DrawProperty(settingsProperty, "debugDepthFar", "深度远端");
                 DrawDebugInteractionNotice();
             }
         }
@@ -97,20 +126,21 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                DrawProperty("passEvent");
-                DrawProperty("skyPassEvent");
-                DrawProperty("fallbackShader");
-                DrawProperty("skyCaptureShader");
-                DrawProperty("debugShader");
+                DrawProperty(settingsProperty, "passEvent", "几何绘制时机");
+                DrawProperty(surfaceSettingsProperty, "passEvent", "表面绘制时机");
+                DrawProperty(settingsProperty, "skyPassEvent", "天空捕获时机");
+                DrawProperty(settingsProperty, "fallbackShader", "几何兜底 Shader");
+                DrawProperty(settingsProperty, "skyCaptureShader", "天空捕获 Shader");
+                DrawProperty(settingsProperty, "debugShader", "几何调试 Shader");
             }
         }
 
-        private void DrawProperty(string relativeName)
+        private static void DrawProperty(SerializedProperty group, string relativeName, string label)
         {
-            SerializedProperty property = settingsProperty.FindPropertyRelative(relativeName);
+            SerializedProperty property = group?.FindPropertyRelative(relativeName);
             if (property != null)
             {
-                EditorGUILayout.PropertyField(property);
+                EditorGUILayout.PropertyField(property, new GUIContent(label, property.tooltip));
             }
         }
 
@@ -128,7 +158,7 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
             }
 
             EditorGUILayout.HelpBox(
-                "The debug preview writes to the current view color. If ScreenProcess or ImageProcess is also active in Scene View, those passes can still process the preview image.",
+                "调试预览在最终抗锯齿和画面合成之后显示。",
                 MessageType.Info);
         }
     }

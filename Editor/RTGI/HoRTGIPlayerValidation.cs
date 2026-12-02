@@ -42,7 +42,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
         {
             try
             {
-                foreach(var type in new[]{typeof(HoRTGIRendererFeature),typeof(HoGeometryBufferRendererFeature),typeof(HoSurfaceBufferRendererFeature),typeof(HoRTGIVolume)})
+                foreach(var type in new[]{typeof(HoRTGIRendererFeature),typeof(HoGeometryBufferRendererFeature),typeof(HoRTGIVolume)})
                 {
                     var value=ScriptableObject.CreateInstance(type);var from=MonoScript.FromScriptableObject(value);
                     string[] guids=AssetDatabase.FindAssets(type.Name+" t:MonoScript");Debug.Log("[HoGIScriptAudit] type="+type.FullName+" from="+(from==null?"NULL":AssetDatabase.GetAssetPath(from)));
@@ -72,9 +72,10 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);RenderSettings.fog=false;
                 var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();AssetDatabase.CreateAsset(renderer,assets+"Renderer.asset");
                 var gb=ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>();gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                var sb=ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>();sb.Settings.enableSemanticLanes=sb.Settings.enableCorrelatedSemantics=false;
+                gb.SurfaceSettings.enabled = true;
+                gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var gi=ScriptableObject.CreateInstance<HoRTGIRendererFeature>();gi.Settings.denoise=true;gi.Settings.composite=true;gi.Settings.intensity=1;gi.Settings.useEnvironment=false;gi.Settings.inSceneView=false;gi.Create();
-                foreach(var feature in new ScriptableRendererFeature[]{ScriptableObject.CreateInstance<HoRTRendererFeature>(),gb,sb,gi}){BoundScript(feature);feature.name=feature.GetType().Name;AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);EditorUtility.SetDirty(feature);}EditorUtility.SetDirty(renderer);
+                foreach(var feature in new ScriptableRendererFeature[]{ScriptableObject.CreateInstance<HoRTRendererFeature>(),gb,gi}){BoundScript(feature);feature.name=feature.GetType().Name;AssetDatabase.AddObjectToAsset(feature,renderer);renderer.rendererFeatures.Add(feature);EditorUtility.SetDirty(feature);}EditorUtility.SetDirty(renderer);
                 var serialized=new SerializedObject(gi);
                 foreach(string name in new[]{"shader","rayShader","secondaryMaterialShader","compositeShader"})if(serialized.FindProperty(name).objectReferenceValue==null)throw new Exception("Missing serialized GI shader: "+name);
                 var library=serialized.FindProperty("nrdShaders");if(library.arraySize!=15)throw new Exception("Missing GI NRD library");for(int i=0;i<15;i++)if(library.GetArrayElementAtIndex(i).objectReferenceValue==null)throw new Exception("Missing GI NRD shader "+i);
