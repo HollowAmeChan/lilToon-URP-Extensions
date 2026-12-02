@@ -1,7 +1,7 @@
 #ifndef HO_CHARACTER_RIM_SAMPLING_INCLUDED
 #define HO_CHARACTER_RIM_SAMPLING_INCLUDED
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/ShaderLibrary/Shadow/Receiver/HoRendererIdentity.hlsl"
-#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACQuery.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceQuery.hlsl"
 
 struct HoRimLightData
 {
@@ -18,19 +18,6 @@ float _HoRimActive;
 uint _HoRimLightCount;
 float4 _HoRimAtlasSize; // inverse width/height, width/height
 TEXTURE2D_FLOAT(_HoRimShadowAtlas);
-
-// Object-only AC queries evaluated against THIS draw's identity. No union of pixel layers.
-// Group scoping is performed before this function. Alias identities retain their canonical part.
-float HoRimReceivesIdentity(uint identity, float4 query)
-{
-    if (identity == 0u) return 0;
-    uint kind = (uint)round(query.x), value = (uint)round(query.y);
-    if (kind == 2u) return value > 0u && value < 256u && HoRendererIdentityGroup(identity) == value ? 1 : 0;
-    HoObjectPartData part = HoObjectBufferLoadPart(identity);
-    if (kind == 3u) return value >= 256u && value <= 65535u && (identity == value || part.reserved == value) ? 1 : 0;
-    if (kind == 7u) return HoAC_IdentityInSelection(identity, value) ? 1 : 0;
-    return 0;
-}
 
 float HoRimShadowVisibility(HoRimLightData source, float3 positionWS, float3 normalWS)
 {
@@ -73,7 +60,7 @@ float HoRimEdgeGate(float edge, float width, float softness)
 float3 HoRimEvaluateLights(float3 positionWS, float3 N, float3 V, uint identity)
 {
     if (_HoRimActive < .5 || identity == 0u || _HoRimLightCount == 0u) return 0;
-    uint groupId = HoRendererIdentityGroup(identity);
+    uint groupId = HoAC_SurfaceScope(identity);
     if (groupId == 0u) return 0;
     float4 range = _HoRimGroupRanges[groupId];
     uint begin = min((uint)range.x, _HoRimLightCount);
@@ -87,7 +74,7 @@ float3 HoRimEvaluateLights(float3 positionWS, float3 N, float3 V, uint identity)
     [loop] for (uint i = begin; i < end; ++i)
     {
         HoRimLightData source = _HoRimLights[i];
-        if (HoRimReceivesIdentity(identity, source.region) < .5) continue;
+        if (!HoAC_MatchesSurface(identity, source.region)) continue;
         float3 D = source.directionWidth.xyz - B * dot(B, source.directionWidth.xyz);
         float lengthSquared = dot(D, D);
         // Parallel-to-view source has no defined side: contribute zero instead of choosing a new light.

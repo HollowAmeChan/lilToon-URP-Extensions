@@ -25,6 +25,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         public int laneCount;
         public HoAttributeCompositeDemandSnapshot demand;
+        public BufferHandle regionMembership;
+        public BufferHandle surfaceSemanticBindings;
 
         /// <summary>引用：OB 身份池（ranked 4 层）。</summary>
         public TextureHandle identityId0Texture = TextureHandle.nullHandle;
@@ -81,7 +83,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         public string DescribeMissingInput(HoACQueryDescriptor query)
         {
-            return query.DescribeMissingInput(published, InputFlags);
+            return query.DescribeMissingInput(published, InputFlags) ??
+                (query.NeedsNamedSelection && !regionMembership.IsValid() ? "AC 本相机未发布具名选区。" : null);
         }
 
         public bool HasSelectionPool => laneCount > 0 && selectionTextures[0].IsValid();
@@ -101,6 +104,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
             laneCount = 0;
             demand = null;
+            regionMembership = default;
+            surfaceSemanticBindings = default;
             identityId0Texture = TextureHandle.nullHandle;
             identityId1Texture = TextureHandle.nullHandle;
             identityCoverageTexture = TextureHandle.nullHandle;

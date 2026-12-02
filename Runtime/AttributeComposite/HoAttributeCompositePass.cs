@@ -84,6 +84,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         /// <summary>AC 不在 renderer 里 / 被关掉时把"有没有产出"归零，免得消费者读到上一帧的绑定。</summary>
         internal static void ResetGlobalState()
         {
+            HoACSurfacePublicationPass.ResetGlobalState();
             Shader.SetGlobalFloat(HoAttributeCompositeShaderConstants.ActiveId, 0.0f);
             Shader.SetGlobalFloat(HoAttributeCompositeShaderConstants.LaneCountId, 0.0f);
             Shader.SetGlobalFloat(HoAttributeCompositeShaderConstants.InputsPublishedId, 0);
@@ -328,6 +329,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 builder.UseTexture(passData.identityId0Texture, AccessFlags.Read);
                 builder.UseTexture(passData.identityId1Texture, AccessFlags.Read);
                 builder.UseTexture(passData.identityCoverageTexture, AccessFlags.Read);
+                HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, resources);
                 if (surfaceEnabled)
                 {
                     // 合成真的要读这几张：依赖显式声明，别靠全局名"看着像有"。

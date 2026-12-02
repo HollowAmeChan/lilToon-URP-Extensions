@@ -32,10 +32,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                  "相机把 AA 关掉时它也必须照常产出（OB 架构 决策 7）。")]
         public HoObjectBufferSampleCount sampleCount = HoObjectBufferSampleCount.Four;
 
-        [InspectorName("Selection Layers")]
-        [Tooltip("每像素的选择层数。2 = 一张 RGBA8（Cryptomatte 成对布局）；4 = 两张（P1 暂按 2 跑并告警）。")]
-        public HoObjectBufferSelectionLayers selectionLayers = HoObjectBufferSelectionLayers.Two;
-
         [InspectorName("Use Fallback Material")]
         public bool useFallbackMaterial = true;
 
@@ -56,6 +52,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
 
         public int RequestedSampleCount => Mathf.Max(1, (int)sampleCount);
 
-        public int RequestedSelectionLayerCount => Mathf.Clamp((int)selectionLayers, 0, 4);
+        internal int RequestedSelectionLayerCount => 0;
     }
 }

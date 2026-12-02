@@ -68,8 +68,13 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 var group = Child(root.transform, "Role").AddComponent<HoObjectBufferGroup>();
                 var renderer = Cube(group.transform, "Cloth", Vector3.zero);
                 material = new Material(Shader.Find("Universal Render Pipeline/Lit")); renderer.sharedMaterial = material;
-                group.parts.Add(new HoObjectBufferPartEntry { name="Cloth", includeChildren=false, renderers=new Object[] { renderer } });
-                for(int i=0;i<65;i++) Child(group.transform,"Rim " + i.ToString("D2")).AddComponent<HoCharacterRimLight>();
+                RegionFixture.Add(group, new RegionFixture { name="Cloth", includeChildren=false, renderers=new Object[] { renderer } });
+                for (int i = 0; i < 65; i++)
+                {
+                    var rim = Child(group.transform, "Rim " + i.ToString("D2")).AddComponent<HoCharacterRimLight>();
+                    rim.receiverRegion.localId = "Cloth";
+                    rim.casterSelectionId = "Cloth";
+                }
                 var camera = Child(root.transform,"Camera").AddComponent<Camera>();
                 camera.enabled=false; camera.transform.position=new Vector3(0,0,-5);
                 HoObjectBufferRegistry.MarkDirty(); HoObjectBufferRegistry.EnsureBuilt();
@@ -127,12 +132,13 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 var renderer = Cube(originalRole.transform, "Body", Vector3.zero);
                 material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 renderer.sharedMaterial = material;
-                originalRole.parts.Add(new HoObjectBufferPartEntry { name = "Body", includeChildren = false,
+                RegionFixture.Add(originalRole, new RegionFixture { name = "Body", includeChildren = false,
                     renderers = new Object[] { renderer } });
                 var bone = Child(targetRole.transform, "Bone").transform;
                 bone.position = new Vector3(.7f, 1.2f, .4f);
                 bone.rotation = Quaternion.Euler(12, 26, 41);
                 var source = Child(originalRole.transform, "Rim").AddComponent<HoCharacterRimLight>();
+                source.receiverRegion.localId = "Body"; source.casterSelectionId = "Body";
                 var constraint = source.gameObject.AddComponent<ParentConstraint>();
                 constraint.AddSource(new ConstraintSource { sourceTransform = bone, weight = 1 });
                 constraint.SetTranslationOffset(0, Vector3.zero);
@@ -253,14 +259,16 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 material = new Material(shader);
                 near.sharedMaterial = hidden.sharedMaterial = other.sharedMaterial = material;
                 hidden.shadowCastingMode = ShadowCastingMode.TwoSided;
-                a.parts.Add(new HoObjectBufferPartEntry { name = "Coat", includeChildren = false,
+                RegionFixture.Add(a, new RegionFixture { name = "Coat", includeChildren = false,
                     renderers = new Object[] { near } });
-                a.parts.Add(new HoObjectBufferPartEntry { name = "Arm", includeChildren = false,
+                RegionFixture.Add(a, new RegionFixture { name = "Arm", includeChildren = false,
                     renderers = new Object[] { hidden } });
-                b.parts.Add(new HoObjectBufferPartEntry { name = "Coat", includeChildren = false,
+                RegionFixture.Add(b, new RegionFixture { name = "Coat", includeChildren = false,
                     renderers = new Object[] { other } });
-                a.selections.Add(new HoObjectBufferSelectionEntry { name = "Rim Validation Coat",
+                a.selections.Add(new HoObjectBufferSelectionEntry { name = "Rim Validation Coat", sharedName = "Rim Validation Coat",
                     includeChildren = false, renderers = new Object[] { near } });
+                a.selections.Add(new HoObjectBufferSelectionEntry { name = "Rim Casters", localId = "Casters",
+                    includeChildren = false, renderers = new Object[] { near, hidden } });
                 HoObjectBufferRegistry.MarkDirty();
                 HoObjectBufferRegistry.EnsureBuilt();
                 ValidateGpuIdentityQueries(a, b, near);
@@ -270,7 +278,8 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 {
                     var source = Child(lightRoot.transform, "Source " + i).AddComponent<HoCharacterRimLight>();
                     source.castShadows = false;
-                    source.receiverRegion = new HoCharacterRimRegion { kind = HoCharacterRimRegionKind.Part, name = "Coat" };
+                    source.casterSelectionId = "Casters";
+                    source.receiverRegion = new HoCharacterRimRegion { kind = HoCharacterRimRegionKind.LocalSelection, localId = "Coat" };
                     sources.Add(source);
                 }
                 Require(sources[0].OwnerGroup == a, "Automatic parent OB binding failed");
@@ -394,11 +403,16 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 material.SetFloat("_HoRimProbeIdentity", identity);
                 Vector4 group = HoACQueryDescriptor.Resolve(HoACQueryKind.Group, null, a.groupId, HoACMaskDomain.Objects).ShaderValue;
                 Vector4 part = HoACQueryDescriptor.Resolve(HoACQueryKind.Identity, null,
-                    (int)HoObjectBufferRegistry.GetPartId(a.groupId, "Coat"), HoACMaskDomain.Objects).ShaderValue;
+                    (int)HoACSurfaceCatalog.GetSurfaceIdentity(receiver), HoACMaskDomain.Objects).ShaderValue;
                 Vector4 selection = HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup,
                     "Rim Validation Coat", 0, HoACMaskDomain.Objects).ShaderValue;
-                // Object query validity is kind/value based; w is reserved for semantic expected IDs.
-                group.w = part.w = selection.w = 0;
+                var publication = typeof(HoACSurfaceCatalog).Assembly.GetType(
+                    "lilToon.URP.Extensions.AttributeComposite.HoACSurfacePublicationPass");
+                var capture = publication.GetMethod("Capture", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] inputs = { null, null };
+                var regionInfo = (Vector4)capture.Invoke(null, inputs);
+                material.SetBuffer("_HoACRegionMembership", (GraphicsBuffer)inputs[0]);
+                material.SetVector("_HoACRegionInfo", regionInfo);
                 material.SetVector("_HoRimProbeGroup", group);
                 material.SetVector("_HoRimProbePart", part);
                 material.SetVector("_HoRimProbeSelection", selection);

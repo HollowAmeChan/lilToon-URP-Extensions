@@ -128,10 +128,16 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 passData.colors = settings.IsPresentationDebug ? HoACDebugCatalog.BuildColors(settings.debugCategory) : null;
                 passData.overviewQuery = HoACDebugCatalog.OverviewQuery(settings.debugCategory);
                 HoAttributeCompositeBindings.ReadQuery(builder, resources, passData.query);
-                if (settings.IsPresentationDebug) HoAttributeCompositeBindings.ReadQuery(builder, resources, passData.overviewQuery);
+                if (settings.IsPresentationDebug)
+                {
+                    HoAttributeCompositeBindings.ReadQuery(builder, resources, passData.overviewQuery);
+                    if (settings.debugMode == HoAttributeCompositeDebugMode.ColorOverview && settings.debugCategory == HoACDebugCategory.SelectionGroups)
+                        HoAttributeCompositeBindings.ReadNamedSelections(builder, resources);
+                }
                 HoAttributeCompositeBindings.Read(builder,resources.outlineOwnerTexture);
                 if (passData.semanticDebug)
                 {
+                    HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, resources);
                     HoAttributeCompositeBindings.Read(builder,resources.rawIdentityId0Texture);
                     HoAttributeCompositeBindings.Read(builder,resources.rawIdentityId1Texture);
                     HoAttributeCompositeBindings.Read(builder,resources.rawIdentityCoverageTexture);

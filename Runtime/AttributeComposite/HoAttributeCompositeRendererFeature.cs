@@ -23,6 +23,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         private readonly HoAttributeCompositeSettings runtimeSettings = new HoAttributeCompositeSettings();
         private HoAttributeCompositePass pass;
+        private HoACSurfacePublicationPass surfacePublication;
         private HoAttributeCompositeDebugPass debugPass;
         private Material resolveMaterial;
         private Material debugMaterial;
@@ -49,6 +50,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 registeredCameraReset = true;
             }
             pass = new HoAttributeCompositePass();
+            surfacePublication = new HoACSurfacePublicationPass();
             debugPass?.ReleaseDebugResources();
             debugPass = new HoAttributeCompositeDebugPass();
         }
@@ -73,6 +75,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             }
 
             pass?.UploadLaneCatalogIfNeeded();
+            renderer.EnqueuePass(surfacePublication);
             pass?.Setup(activeSettings, resolveMaterial);
             HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, pass, Performance);
 
@@ -95,6 +98,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             }
             pass?.Dispose();
             pass = null;
+            surfacePublication = null;
             debugPass?.ReleaseCompatibilityResources();
             debugPass = null;
             CoreUtils.Destroy(resolveMaterial);

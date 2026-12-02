@@ -48,7 +48,7 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
             toon.SetTexture("_ShadowReceiveMask",Texture2D.blackTexture);Check(Centre(MainAfterRender())>report.toonShadow+.2f,"Original material receive mask bypasses RT Cast");toon.SetTexture("_ShadowReceiveMask",Texture2D.whiteTexture);
             light.shadowStrength=.25f;Check(Centre(MainAfterRender())>report.toonShadow+.2f,"Light shadow strength is applied once before ramp");light.shadowStrength=1;
             shadow.SetActive(false);Render(false);Check(Centre(Read(target))>report.toonShadow+.2f,"Disabled RT uses the normal no-map fallback");shadow.SetActive(true);
-            receiver.receiveWholeGroup=false;receiver.receiverParts.Add("detail");Check(Centre(MainAfterRender())>report.toonShadow+.2f,"Unrequested part keeps the normal Cast source");receiver.receiverParts.Clear();receiver.receiveWholeGroup=true;
+            receiver.receiverSelectionIds.Clear();receiver.receiverSelectionIds.Add("detail");Check(Centre(MainAfterRender())>report.toonShadow+.2f,"Unrequested part keeps the normal Cast source");receiver.receiverSelectionIds.Clear();receiver.receiverSelectionIds.AddRange(new[]{"body","detail"});
             sb.SetActive(false);MainAfterRender();Check(Centre(Read(target))>report.toonShadow+.2f,"Unavailable primary domain falls back instead of darkening");sb.SetActive(true);
             // lilToon's second layer lives inside its primary shadow. Keep
             // that primary region active, then isolate red versus blue layers.

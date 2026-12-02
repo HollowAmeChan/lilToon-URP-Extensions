@@ -60,13 +60,13 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 MeshRenderer receiverRenderer = receiver.GetComponent<MeshRenderer>();
                 receiverRenderer.shadowCastingMode = ShadowCastingMode.Off;
                 var group = receiver.AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry
+                RegionFixture.Add(group, new RegionFixture
                 {
                     name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer }
                 });
                 group.Apply();
                 var subject = receiver.AddComponent<HoCharacterShadow>();
-                subject.objectGroup = group;
+                subject.objectGroup = group; subject.receiverSelectionIds.Add("Receiver");
                 subject.center = Vector3.zero;
                 subject.size = Vector3.one * 2;
 
@@ -102,15 +102,14 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 partMasks[0].w = 1; // Unused part must not survive the next active rebuild.
                 Vector4[] parameters = Field<Vector4[]>(frameA, "parameters");
                 parameters[0].z = 1; // Simulate RestoreAndPublish from the previous render.
-                subject.receiveWholeGroup = false;
-                subject.receiverParts.Clear();
+                subject.receiverSelectionIds.Clear();
                 Require(ReferenceEquals(frameA, Rebuild(a)), "Camera A did not reuse frame storage");
                 Require(Slices(frameA).Count == 0 && GroupSlice(frameA) == 0,
                     "An empty receiver selection retained a previous active slice/group mapping");
                 foreach (Vector4 mapping in Field<Vector4[]>(frameA, "groupSlices"))
                     Require(mapping == Vector4.zero, "An empty frame retained another stale group mapping");
 
-                subject.receiveWholeGroup = true;
+                subject.receiverSelectionIds.Add("Receiver");
                 Require(ReferenceEquals(frameA, Rebuild(a)) && Slices(frameA).Count == 1, "Receiver did not return on the reused frame");
                 Require(ReferenceEquals(sliceA, Slices(frameA)[0]), "Slice storage was not reused");
                 Require(!Field<bool>(sliceA, "valid") && parameters[0].z == 0,

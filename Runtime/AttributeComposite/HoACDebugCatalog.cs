@@ -75,9 +75,9 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 var seen = new HashSet<uint>();
                 for (int i = 1; i < HoObjectBufferRegistry.PartRowCount; i++)
                 {
-                    if (!HoObjectBufferRegistry.TryGetPartRowData(i, out var row) || row.reserved != 0) continue;
+                    if (!HoObjectBufferRegistry.TryGetPartRowData(i, out var row)) continue;
                     uint groupId = HoObjectBufferRegistry.GetGroupId(row.partId);
-                    string groupName = groupNames.TryGetValue(groupId, out string name) ? name : "身份组 " + groupId;
+                    string groupName = groupNames.TryGetValue(groupId, out string name) ? name : "区域遮罩 " + groupId;
                     if (category == HoACDebugCategory.IdentityGroups)
                     {
                         if (seen.Add(groupId)) result.Add(new Entry(groupId.ToString(), groupName, GroupColor(groupId),
@@ -85,10 +85,9 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     }
                     else
                     {
-                        HoObjectBufferRegistry.TryGetPartName(row.partId, out string partName);
-                        // The key follows the named canonical part, never an alias allocated for selection membership.
-                        string key = row.nameHash != 0 ? groupId + "/" + partName : groupId + "/@" + HoObjectBufferRegistry.GetSlotId(row.partId);
-                        result.Add(new Entry(key, groupName + " · " + partName, row.displayColor,
+                        HoObjectBufferRegistry.TryGetSurfaceName(row.partId, out string surfaceName);
+                        string key = groupId + "/@" + HoObjectBufferRegistry.GetSlotId(row.partId);
+                        result.Add(new Entry(key, groupName + " · " + surfaceName, row.displayColor,
                             HoACQueryDescriptor.Resolve(HoACQueryKind.Identity, null, (int)row.partId, HoACMaskDomain.Screen)));
                     }
                 }

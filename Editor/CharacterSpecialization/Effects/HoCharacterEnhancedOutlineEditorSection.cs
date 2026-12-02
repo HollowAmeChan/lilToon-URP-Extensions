@@ -13,7 +13,6 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
         /// <summary>只画参数行：标题、启用开关、折叠状态由 Volume 编辑器（效果浏览器）负责。</summary>
         public static void DrawEffects(SerializedProperty effects, HoCharacterEffectLayout layout)
         {
-            layout.Property(Find(effects, "enhancedOutlineSourceChannel"), "来源通道");
             layout.Property(Find(effects, "enhancedOutlineStrength"), "雾气强度");
             layout.Property(Find(effects, "enhancedOutlineRadiusPixels"), "外扩半径像素");
             DrawFogProperties(effects, layout);

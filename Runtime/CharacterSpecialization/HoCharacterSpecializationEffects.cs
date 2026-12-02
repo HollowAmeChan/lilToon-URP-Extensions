@@ -221,11 +221,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Range(0.1f, 8.0f)]
         public float subjectOutlineHeightFadeHardness = 1.0f;
 
-        [InspectorName("启用增强轮廓"), Tooltip("从指定 ObjectCustom 分量生成柔化外扩雾气。")]
+        [InspectorName("启用增强轮廓"), Tooltip("根据角色特化组件的增强轮廓选区生成外扩雾气。")]
         public bool enhancedOutlineEnabled = false;
-
-        [InspectorName("来源通道"), Tooltip("增强轮廓读取的 RSUV / ObjectCustom 分量。默认使用 CharacterBody / ObjectCustom6。")]
-        public HoCharacterSemanticChannel enhancedOutlineSourceChannel = HoCharacterSemanticChannel.CharacterBody;
 
         [InspectorName("雾气强度"), Tooltip("增强轮廓雾气叠到画面上的总强度。")]
         [Range(0.0f, 1.0f)]

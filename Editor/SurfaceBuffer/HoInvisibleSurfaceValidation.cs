@@ -43,7 +43,7 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
                 probe.material=Mat("Hidden/lilToon/URP/Validation/InvisibleSurface");
                 for(int i=0;i<6;i++)probe.outputs[i]=RTHandles.Alloc(64,64,colorFormat:GraphicsFormat.R32G32B32A32_SFloat,name:"Invisible surface probe "+i);
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());var ob=Keep(ScriptableObject.CreateInstance<HoObjectBufferRendererFeature>());
-                ob.Settings.sampleCount=HoObjectBufferSampleCount.Four;ob.Settings.selectionLayers=HoObjectBufferSelectionLayers.Off;
+                ob.Settings.sampleCount=HoObjectBufferSampleCount.Four;
                 var sb=Keep(ScriptableObject.CreateInstance<HoSurfaceBufferRendererFeature>());sb.Settings.enableCorrelatedSemantics=false;
                 var ac=Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>());
                 renderer.rendererFeatures.Add(probe);renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(ob);renderer.rendererFeatures.Add(sb);renderer.rendererFeatures.Add(ac);
@@ -57,8 +57,8 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
                 var transparent=Mat("Hidden/lilToonTransparent");transparent.renderQueue=2460;transparent.SetFloat("_Cull",0);transparent.SetFloat("_Cutoff",.001f);
                 transparent.SetTexture("_MainTex",Texture2D.whiteTexture);front.GetComponent<Renderer>().sharedMaterial=transparent;
                 var group=Keep(new GameObject("Alpha test identity group")).AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry{name="back",renderers=new Object[]{back.GetComponent<Renderer>()}});
-                group.parts.Add(new HoObjectBufferPartEntry{name="front",renderers=new Object[]{front.GetComponent<Renderer>()}});group.Apply();
+                RegionFixture.Add(group, new RegionFixture{name="back",renderers=new Object[]{back.GetComponent<Renderer>()}});
+                RegionFixture.Add(group, new RegionFixture{name="front",renderers=new Object[]{front.GetComponent<Renderer>()}});group.Apply();
                 var pixels=Keep(new Texture2D(64,64,TextureFormat.RGBAFloat,false,true));var report=new Report{compatibility=compatibility};
                 Color[] Capture(string name)
                 {

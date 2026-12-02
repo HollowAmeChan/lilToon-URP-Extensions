@@ -11,7 +11,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "HoACRawIdentity.hlsl"
-#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 
 // 身份池（引用 OB；AC 的 pass 把它们绑成全局，消费者从 AC 资源集取句柄并声明读依赖）。
 TEXTURE2D_X(_HoObjectBufferId0Texture);
@@ -40,17 +40,6 @@ float _HoACActive;
 float _HoACInputsPublished;
 float4 _HoACInputFlags; // identity, selection, geometry, outline
 float4 _HoACGeometryFlags; // geometry coverage RT, outline coverage RT
-uint2 HoAC_SelectionRange(uint identity)
-{
-    return HoObjectBufferSelectionRange(identity);
-}
-
-bool HoAC_IdentityInSelection(uint identity, uint selectionId)
-{
-    if (selectionId == 0u || selectionId > (uint)_HoObjectBufferSelectionCount) return false;
-    return HoOBMembershipContains(HoAC_SelectionRange(identity), selectionId);
-}
-
 TEXTURE2D_X(_HoACGeometryCoverageTexture);
 TEXTURE2D_X(_HoACGeometryNormalDepthTexture);
 TEXTURE2D_X(_HoACOutlineCoverageTexture);
@@ -127,7 +116,7 @@ float HoAC_Identity(float2 uv, uint id16)
         float layerCoverage;
         HoAC_IdentityLayer(id0, id1, coverage, layer, partId, layerCoverage);
         // Selection partitioning preserves the public, named part identity.
-        total += (partId == id16 || (partId != 0u && HoObjectBufferLoadPart(partId).reserved == id16)) ? layerCoverage : 0.0;
+        total += partId == id16 ? layerCoverage : 0.0;
     }
 
     return saturate(total);
@@ -160,8 +149,7 @@ float HoAC_Group(float2 uv, uint group8)
 }
 
 /// <summary>
-/// 物体位谓词：`Σ cov_i · 该层部件带不带这一位`（AC 架构 §0.2 的 `HoAC_Predicate`）。
-/// 位号就是 <c>HoObjectBufferPartTags</c> 的位序；部件行表里存的是整份标签掩码。
+/// 返回已绑定指定语义的表面在各身份层中的覆盖率之和，位序由 AC schema 定义。
 /// </summary>
 float HoAC_Predicate(float2 uv, uint objectTagBit, bool raw = false)
 {
@@ -188,7 +176,7 @@ float HoAC_Predicate(float2 uv, uint objectTagBit, bool raw = false)
             continue;
         }
 
-        uint tags = HoCharacterRegionMask(partId);
+        uint tags = HoAC_SurfaceSemanticBits(partId);
         total += ((tags & bit) != 0u) ? layerCoverage : 0.0;
     }
 
@@ -364,10 +352,11 @@ bool HoAC_QueryValid(float4 query)
     if (_HoACInputsPublished < 0.5 || query.w < 0.5) return false;
     uint kind = (uint)round(query.x);
     uint domain = (uint)round(query.z);
-    if (kind > 7u || domain > 3u) return false;
-    if ((kind == 0u || kind == 2u || kind == 3u || kind == 7u || domain == 1u) && _HoACInputFlags.x < 0.5) return false;
-    if (kind == 7u && (query.y < 1.0 || query.y > _HoObjectBufferSelectionCount || _HoOBSelectionMembershipCount < 1.0)) return false;
+    if (kind > 8u || domain > 3u) return false;
+    if ((kind == 0u || kind == 2u || kind == 3u || kind == 7u || kind == 8u || domain == 1u) && _HoACInputFlags.x < 0.5) return false;
+    if ((kind == 7u || kind == 8u) && !HoAC_HasNamedSelection((uint)round(query.y))) return false;
     if (kind == 1u && (_HoACInputFlags.y < 0.5 || query.y < 0.0 || query.y >= _HoACLaneCount)) return false;
+    if (kind == 8u && (_HoACInputFlags.y < 0.5 || ((uint)round(query.w) >> 8u) >= (uint)_HoACLaneCount)) return false;
     if ((kind == 4u || domain == 2u) && _HoACInputFlags.z < 0.5) return false;
     if ((kind == 5u || domain == 3u) && _HoACInputFlags.w < 0.5) return false;
     return true;
@@ -375,7 +364,7 @@ bool HoAC_QueryValid(float4 query)
 
 float HoAC_SelectionGroup(float2 uv, uint selectionId)
 {
-    if (selectionId == 0u || selectionId > (uint)_HoObjectBufferSelectionCount || _HoOBSelectionMembershipCount < 1.0) return 0.0;
+    if (!HoAC_HasNamedSelection(selectionId)) return 0.0;
     float4 id0, id1, coverage;
     HoAC_LoadIdentityPool(uv, id0, id1, coverage);
     float total = 0.0;
@@ -401,6 +390,11 @@ float HoAC_QueryCoverage(float2 uv, float4 query)
     if (kind == 4u) return HoAC_GeometryCoverage(uv);
     if (kind == 5u) return HoAC_OutlineCoverage(uv);
     if (kind == 7u) return HoAC_SelectionGroup(uv, value);
+    if (kind == 8u)
+    {
+        uint material = (uint)round(query.w);
+        return min(HoAC_SelectionGroup(uv, value), HoAC_SelectionExact(uv, material >> 8u, material & 255u));
+    }
     return kind == 6u ? 1.0 : 0.0;
 }
 

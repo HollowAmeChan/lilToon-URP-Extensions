@@ -47,7 +47,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         OutlineOwner,
         [InspectorName("身份组覆盖率")]
         IdentityGroupCoverage,
-        [InspectorName("选择组覆盖率")]
+        [InspectorName("具名选区覆盖率")]
         SelectionGroupCoverage,
         [InspectorName("彩色总览")]
         ColorOverview,
@@ -57,10 +57,10 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
     public enum HoACDebugCategory
     {
-        [InspectorName("部件")] Parts,
-        [InspectorName("身份组")] IdentityGroups,
-        [InspectorName("选择组")] SelectionGroups,
-        [InspectorName("语义")] Semantics
+        [InspectorName("表面身份")] Parts,
+        [InspectorName("区域遮罩")] IdentityGroups,
+        [InspectorName("具名选区")] SelectionGroups,
+        [InspectorName("材质限定")] Semantics
     }
 
     [Serializable]
@@ -69,8 +69,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         public bool enabled = true;
 
         /// <summary>
-        /// AC 必须排在 {OB, SB} 之后。默认与 OB 同事件（`BeforeRenderingOpaques`），
-        /// 靠 Renderer Feature 列表顺序 + RenderGraph 的读依赖保证在后。
+        /// 屏幕合成排在 Region Mask 和 SurfaceBuffer 之后。按表面查询的发布独立调度。
         /// </summary>
         public RenderPassEvent passEvent = RenderPassEvent.BeforeRenderingOpaques;
 

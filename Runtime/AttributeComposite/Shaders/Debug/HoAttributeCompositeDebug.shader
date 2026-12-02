@@ -23,7 +23,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
             #include "../HoACSemanticCompose.hlsl"
             #include "../HoACCorrelatedCompose.hlsl"
             #include "../HoACOutlineInheritance.hlsl"
-            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 
             float _HoACDebugMode;
             float4 _HoACDebugQuery;
@@ -74,7 +74,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
                         HoAC_ComposeSemantic((uint)round(_HoACDebugLane.w), HoAC_Predicate(uv,(uint)_HoACDebugLane.z,true), surface, surfaceAvailable);
                     float4 outline = HoAC_ReadOutlineOwner(uv);
                     uint owner = HoAC_OutlineOriginalOwner(outline);
-                    uint tags = owner != 0u ? HoCharacterRegionMask(owner) : 0u;
+                    uint tags = owner != 0u ? HoAC_SurfaceSemanticBits(owner) : 0u;
                     recomposed = HoAC_ApplyOutlineSemantic(recomposed,(uint)round(_HoACDebugLane.w),(uint)_HoACDebugLane.z,
                         outline,tags,surfaceAvailable || precision);
                     // Ignore one UNORM8 LSB before amplification: storage quantization is not a composition fault.
@@ -117,7 +117,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/DebugView"
 
             float3 MemberColor(uint identity, out bool member)
             {
-                return HoObjectBufferSelectionColor(identity, member);
+                return HoSelectionMembershipColor(_HoACRegionMembership, HoAC_SelectionRange(identity), member);
             }
 
             half4 ColorOverview(float2 uv)

@@ -2,7 +2,6 @@ using System.Collections.Generic;
 #pragma warning disable CS0618, CS0672
 
 using lilToon.URP.Extensions.GeometryBuffer;
-using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.Debugging;
 using UnityEngine;

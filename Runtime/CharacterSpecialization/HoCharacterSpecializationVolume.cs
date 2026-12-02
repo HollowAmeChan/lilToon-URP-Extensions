@@ -254,7 +254,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             target.subjectOutlineHeightFadeEnd = Effects.value.subjectOutlineHeightFadeEnd;
             target.subjectOutlineHeightFadeHardness = Effects.value.subjectOutlineHeightFadeHardness;
             target.enhancedOutlineEnabled = Effects.value.enhancedOutlineEnabled;
-            target.enhancedOutlineSourceChannel = Effects.value.enhancedOutlineSourceChannel;
             target.enhancedOutlineStrength = Effects.value.enhancedOutlineStrength;
             target.enhancedOutlineRadiusPixels = Effects.value.enhancedOutlineRadiusPixels;
             target.enhancedOutlineFogColor = Effects.value.enhancedOutlineFogColor;

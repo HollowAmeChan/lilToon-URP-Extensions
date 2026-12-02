@@ -70,7 +70,11 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
             mesh.bindposes = new[] { Matrix4x4.identity };var weights = new BoneWeight[mesh.vertexCount];
             for(int i=0;i<weights.Length;i++)weights[i]=new BoneWeight{boneIndex0=0,weight0=1};mesh.boneWeights=weights;
             var skin = go.AddComponent<SkinnedMeshRenderer>();skin.sharedMesh=mesh;skin.sharedMaterial=toon;skin.bones=new[]{bone};skin.rootBone=bone;skin.localBounds=mesh.bounds;skin.shadowCastingMode=ShadowCastingMode.TwoSided;skin.updateWhenOffscreen=true;
-            foreach(var part in group.parts)if(part.name=="body")part.renderers=new Object[]{skin};group.Apply();
+            var bodySelection = group.selections.Find(entry => entry.localId == "body");
+            var previousRenderer = bodySelection.renderers[0];
+            bodySelection.renderers = new Object[]{skin};
+            int index = System.Array.IndexOf(group.surfaceScope, previousRenderer);
+            group.surfaceScope[index] = skin; group.Apply();
             light.transform.rotation=Quaternion.LookRotation(-direction);
             for(int pose=0;pose<4;pose++)
             {

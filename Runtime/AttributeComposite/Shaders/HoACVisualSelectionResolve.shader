@@ -14,7 +14,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/VisualSelectionResolve"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
             #include "HoACOutlineInheritance.hlsl"
-            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
             struct HoACLaneData { uint semanticId; uint objectTagBit; uint sourceMode; uint reserved; };
             StructuredBuffer<HoACLaneData> _HoACLanes;
             float _HoACOutlineSurfaceAvailable;
@@ -33,7 +33,7 @@ Shader "Hidden/lilToon/URP/AttributeComposite/VisualSelectionResolve"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv = input.texcoord; float4 shell = HoAC_ReadOutlineOwner(uv);
-                uint owner = HoAC_OutlineOriginalOwner(shell); uint tags = owner != 0u ? HoCharacterRegionMask(owner) : 0u;
+                uint owner = HoAC_OutlineOriginalOwner(shell); uint tags = owner != 0u ? HoAC_SurfaceSemanticBits(owner) : 0u;
                 Output output;
                 output.a = Inherit(SAMPLE_TEXTURE2D_X(_HoACRawSelection0Texture,sampler_PointClamp,uv),0u,shell,tags);
                 output.b = Inherit(SAMPLE_TEXTURE2D_X(_HoACRawSelection1Texture,sampler_PointClamp,uv),2u,shell,tags);

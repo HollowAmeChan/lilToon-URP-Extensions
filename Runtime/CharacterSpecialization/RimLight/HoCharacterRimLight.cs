@@ -6,7 +6,11 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
-    public enum HoCharacterRimRegionKind { WholeGroup, Part, SelectionGroup, LocalSelection }
+    public enum HoCharacterRimRegionKind
+    {
+        [InspectorName("共享选区")] SelectionGroup = 2,
+        [InspectorName("本地选区")] LocalSelection = 3
+    }
 
     [Serializable]
     public struct HoCharacterRimRegion
@@ -27,21 +31,15 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Min(0), InspectorName("强度"), Tooltip("独立调节这盏边光的亮度，可用于动画调光。")] public float intensity = 1;
         [Range(0, 1), InspectorName("宽度"), Tooltip("按法线夹角控制亮边向表面内部扩展的程度。")] public float width = .3f;
         [Range(0, 1), InspectorName("边缘柔化"), Tooltip("控制亮边边界的过渡范围。")] public float softness = .5f;
-        [InspectorName("接收区域")] public HoCharacterRimRegion receiverRegion;
+        [InspectorName("接收选区")] public HoCharacterRimRegion receiverRegion = new() { kind = HoCharacterRimRegionKind.LocalSelection };
         [HideInInspector] public string casterSelectionId;
         [InspectorName("投射阴影")] public bool castShadows = true;
         [Range(0, 1), InspectorName("阴影强度"), Tooltip("0 保留无遮挡边光并停止该源投影；1 完全接收该源阴影。")] public float shadowStrength = 1;
 
         public HoObjectBufferGroup OwnerGroup => GetComponentInParent<HoObjectBufferGroup>(true);
-        internal bool RequestsShadow(HoObjectBufferGroup owner) =>
-            castShadows && shadowStrength > 0 && (!owner.UsesNamedRegions || !string.IsNullOrEmpty(casterSelectionId));
+        internal bool RequestsShadow => castShadows && shadowStrength > 0 && !string.IsNullOrEmpty(casterSelectionId);
         public string Status { get; internal set; } = "等待角色特化 Rim 阶段。";
         public Vector3 Direction => -transform.forward;
-
-        private void Reset()
-        {
-            if (OwnerGroup is { UsesNamedRegions: true }) receiverRegion.kind = HoCharacterRimRegionKind.LocalSelection;
-        }
 
         private void OnEnable() => Active.Add(this);
         private void OnDisable() { Active.Remove(this); Status = "已停用。"; }
@@ -59,17 +57,9 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             query = default;
             if (!isActiveAndEnabled || owner == null || !owner.isActiveAndEnabled)
             { Status = "未找到有效的父级区域遮罩。"; return false; }
-            HoObjectBufferRegistry.EnsureBuilt();
-            if (!HoObjectBufferRegistry.IsGroupValid(owner) || owner.groupId < 1 || owner.groupId > 255)
+            if (!HoACSurfaceCatalog.TryGetScope(owner, out _))
             { Status = "父级区域遮罩尚无有效身份。"; return false; }
-            if (receiverRegion.kind == HoCharacterRimRegionKind.WholeGroup)
-                query = HoACQueryDescriptor.Resolve(HoACQueryKind.Group, null, owner.groupId, HoACMaskDomain.Objects);
-            else if (receiverRegion.kind == HoCharacterRimRegionKind.Part)
-            {
-                uint part = HoObjectBufferRegistry.GetPartId(owner.groupId, receiverRegion.name);
-                query = HoACQueryDescriptor.Resolve(HoACQueryKind.Identity, null, (int)part, HoACMaskDomain.Objects);
-            }
-            else if (receiverRegion.kind == HoCharacterRimRegionKind.SelectionGroup)
+            if (receiverRegion.kind == HoCharacterRimRegionKind.SelectionGroup)
                 query = HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup, receiverRegion.name, 0, HoACMaskDomain.Objects);
             else if (receiverRegion.kind == HoCharacterRimRegionKind.LocalSelection)
                 query = HoACQueryDescriptor.ResolveLocalSelection(owner, receiverRegion.localId, HoACMaskDomain.Objects);

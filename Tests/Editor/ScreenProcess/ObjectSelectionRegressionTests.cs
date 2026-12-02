@@ -33,43 +33,39 @@ namespace lilToon.URP.Extensions.Tests
         }
 
         [Test]
-        public void SubsetOfSharedPartOverlapsAcrossIdentityGroupsAndCleansUp()
+        public void SelectionsOverlapAcrossMasksAndCleanUpWithoutChangingIdentities()
         {
             var a = Create("A").AddComponent<MeshRenderer>();
             var b = Create("B").AddComponent<MeshRenderer>();
             var c = Create("C").AddComponent<SkinnedMeshRenderer>();
             var owner = Create("Owner").AddComponent<HoObjectBufferGroup>();
             var other = Create("Other").AddComponent<HoObjectBufferGroup>();
-            owner.stableSurfaceIdentities = other.stableSurfaceIdentities = false;
-            owner.parts.Add(new HoObjectBufferPartEntry { name="Body", tags=HoObjectBufferPartTags.Body, renderers=new Object[]{a,b} });
-            other.parts.Add(new HoObjectBufferPartEntry { name="Eye", tags=HoObjectBufferPartTags.Eye, renderers=new Object[]{c} });
-            var x = new HoObjectBufferSelectionEntry { name="Selection subset X", renderers=new Object[]{a,c} };
+            owner.useExplicitSurfaceScope = true; owner.surfaceScope = new Object[] { a, b };
+            other.useExplicitSurfaceScope = true; other.surfaceScope = new Object[] { c };
+            var x = new HoObjectBufferSelectionEntry { name="Selection subset X", sharedName = "Selection subset X", renderers=new Object[]{a,c} };
             owner.selections.Add(x);
-            owner.selections.Add(new HoObjectBufferSelectionEntry { name="Selection subset Y", renderers=new Object[]{a,b} });
+            owner.selections.Add(new HoObjectBufferSelectionEntry { name="Selection subset Y", sharedName = "Selection subset Y", renderers=new Object[]{a,b} });
             owner.Apply();
-            uint body = HoObjectBufferRegistry.GetPartId(owner.groupId,"Body");
-            Assert.That(Identity(a), Is.Not.EqualTo(Identity(b)), "Shared parts need distinct membership transport");
-            Assert.That(HoObjectBufferRegistry.GetCanonicalPartId(Identity(a)), Is.EqualTo(body));
-            Assert.That(HoObjectBufferRegistry.GetCanonicalPartId(Identity(b)), Is.EqualTo(body));
+            uint identityA = Identity(a), identityB = Identity(b);
+            Assert.That(identityA, Is.Not.Zero.And.Not.EqualTo(identityB));
             Assert.That(HoObjectBufferRegistry.GetGroupId(Identity(c)), Is.EqualTo((uint)other.groupId));
             Assert.That(Member(a,x.name), Is.True); Assert.That(Member(b,x.name), Is.False); Assert.That(Member(c,x.name), Is.True);
             Assert.That(Member(a,"Selection subset Y") && Member(b,"Selection subset Y"), Is.True);
-            HoObjectBufferRegistry.TryGetPartRowData(HoObjectBufferRegistry.GetPartRow(Identity(a)),out var row);
-            Assert.That(row.tags, Is.EqualTo((uint)HoObjectBufferPartTags.Body));
             x.renderers = new Object[]{b}; owner.Apply();
             Assert.That(Member(a,x.name), Is.False); Assert.That(Member(b,x.name), Is.True); Assert.That(Member(c,x.name), Is.False);
             owner.selections.Clear(); owner.Apply();
-            Assert.That(Identity(a), Is.EqualTo(body)); Assert.That(Identity(b), Is.EqualTo(body));
+            Assert.That(Identity(a), Is.EqualTo(identityA)); Assert.That(Identity(b), Is.EqualTo(identityB));
             Assert.That(HoObjectBufferRegistry.GetSelectionId(x.name), Is.Zero);
         }
 
         [Test]
-        public void SelectionOnlyObjectsRespectChildrenAndPreserveGeometrySlot()
+        public void SelectionExpansionPreservesRegisteredSurfacesAndGeometrySlot()
         {
             var root = Create("Selection root"); var child = Create("Selection child"); child.transform.SetParent(root.transform);
             var a = root.AddComponent<MeshRenderer>(); var b = child.AddComponent<MeshRenderer>();
             var owner = Create("Selection only owner").AddComponent<HoObjectBufferGroup>();
-            var entry = new HoObjectBufferSelectionEntry { name="Selection children", renderers=new Object[]{root}, includeChildren=false };
+            var entry = new HoObjectBufferSelectionEntry { name="Selection children", sharedName = "Selection children", renderers=new Object[]{root}, includeChildren=false };
+            owner.useExplicitSurfaceScope = true; owner.surfaceScope = new Object[] { root };
             owner.selections.Add(entry);
             object lease = new object();
             var acquire = typeof(HoGeometryRendererBinding).GetMethod("Acquire",BindingFlags.Static|BindingFlags.NonPublic);
@@ -77,7 +73,7 @@ namespace lilToon.URP.Extensions.Tests
             uint slot = (uint)acquire.Invoke(null,new object[]{a,lease});
             try
             {
-                owner.Apply(); Assert.That(Member(a,entry.name), Is.True); Assert.That(Identity(b), Is.Zero);
+                owner.Apply(); Assert.That(Member(a,entry.name), Is.True); Assert.That(Member(b, entry.name), Is.False);
                 Assert.That(HoGeometryRendererBinding.GetManagedValue(a) >> 16, Is.EqualTo(slot));
                 entry.includeChildren = true; owner.Apply(); Assert.That(Member(b,entry.name), Is.True);
                 owner.enabled = false; HoObjectBufferRegistry.EnsureBuilt();
@@ -93,9 +89,11 @@ namespace lilToon.URP.Extensions.Tests
             var a = Create("Union A").AddComponent<MeshRenderer>(); var b = Create("Union B").AddComponent<MeshRenderer>();
             var owner = Create("Union owner").AddComponent<HoObjectBufferGroup>();
             var other = Create("Union other").AddComponent<HoObjectBufferGroup>();
+            owner.useExplicitSurfaceScope = other.useExplicitSurfaceScope = true;
+            owner.surfaceScope = new Object[]{a}; other.surfaceScope = new Object[]{b};
             const string name = "Selection union";
-            owner.selections.Add(new HoObjectBufferSelectionEntry { name=name,renderers=new Object[]{a} });
-            other.selections.Add(new HoObjectBufferSelectionEntry { name=name,renderers=new Object[]{b} }); owner.Apply();
+            owner.selections.Add(new HoObjectBufferSelectionEntry { name=name, sharedName = name,renderers=new Object[]{a} });
+            other.selections.Add(new HoObjectBufferSelectionEntry { name=name, sharedName = name,renderers=new Object[]{b} }); owner.Apply();
             Assert.That(Member(a,name) && Member(b,name), Is.True);
             var query = HoACQueryDescriptor.Resolve(HoACQueryKind.SelectionGroup,name,0,HoACMaskDomain.Screen);
             Assert.That(query.IsValid && query.NeedsIdentity, Is.True);
@@ -107,12 +105,12 @@ namespace lilToon.URP.Extensions.Tests
         public void CachedConsumerResolvesNamesAgainWhenRegistryIdsChange()
         {
             var owner = Create("Query cache owner").AddComponent<HoObjectBufferGroup>();
-            owner.selections.Add(new HoObjectBufferSelectionEntry { name="Cached selection" }); owner.Apply();
+            owner.selections.Add(new HoObjectBufferSelectionEntry { name="Cached selection", sharedName = "Cached selection" }); owner.Apply();
             var layer = new ScreenProcessLayer { maskSource=HoACQueryKind.SelectionGroup,maskSemanticName="Cached selection" };
             var resolve = typeof(ScreenProcessLayer).GetMethod("ResolveMaskQuery",BindingFlags.Instance|BindingFlags.NonPublic);
             var before = (HoACQueryDescriptor)resolve.Invoke(layer,null);
             Assert.That(HoACDebugCatalog.Resolve(HoACDebugCategory.SelectionGroups,layer.maskSemanticName).Value,Is.EqualTo(before.Value));
-            owner.selections.Insert(0,new HoObjectBufferSelectionEntry { name="Earlier selection" }); owner.Apply();
+            owner.selections.Insert(0,new HoObjectBufferSelectionEntry { name="Earlier selection", sharedName = "Earlier selection" }); owner.Apply();
             var after = (HoACQueryDescriptor)resolve.Invoke(layer,null);
             Assert.That(after.Value,Is.Not.EqualTo(before.Value));
             Assert.That(after.Value,Is.EqualTo((int)HoObjectBufferRegistry.GetSelectionId(layer.maskSemanticName)));
@@ -123,18 +121,25 @@ namespace lilToon.URP.Extensions.Tests
         }
 
         [Test]
-        public void FullIdentityGroupFailsClosedInsteadOfSelectingSharedPart()
+        public void SurfaceCapacityExcludesUnregisteredRowsWithoutExpandingMembership()
         {
-            var a = Create("Overflow selected").AddComponent<MeshRenderer>();
-            var b = Create("Overflow sibling").AddComponent<MeshRenderer>();
-            var owner = Create("Full group").AddComponent<HoObjectBufferGroup>();
-            owner.stableSurfaceIdentities = false;
-            for (int i = 0; i < 256; i++) owner.parts.Add(new HoObjectBufferPartEntry { name="part " + i,renderers=i==0 ? new Object[]{a,b} : null });
-            owner.selections.Add(new HoObjectBufferSelectionEntry { name="Overflow selection",renderers=new Object[]{a} });
-            LogAssert.Expect(LogType.Warning,new Regex("1 个 Renderer 超出表面登记容量"));
+            var owner = Create("Full mask").AddComponent<HoObjectBufferGroup>();
+            var surfaces = new Renderer[257];
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                surfaces[i] = Create("Surface " + i).AddComponent<MeshRenderer>();
+                surfaces[i].transform.SetParent(owner.transform);
+            }
+            var selected = new HoObjectBufferSelectionEntry { name = "Target", sharedName = "Target", renderers = surfaces };
+            owner.selections.Add(selected);
+            LogAssert.Expect(LogType.Warning, new Regex("表面登记超过容量"));
             owner.Apply();
-            Assert.That(Identity(a),Is.EqualTo(Identity(b)));
-            Assert.That(Member(a,"Overflow selection") || Member(b,"Overflow selection"),Is.False);
+            var registered = new List<Renderer>();
+            owner.GetAssignedRenderers(registered);
+            Assert.That(registered.Count, Is.EqualTo(256));
+            foreach (var surface in surfaces)
+                Assert.That(Member(surface, selected.sharedName), Is.EqualTo(Identity(surface) != 0));
+            owner.enabled = false;
         }
 
         [Test]
@@ -142,9 +147,10 @@ namespace lilToon.URP.Extensions.Tests
         {
             var a = Create("Many groups renderer").AddComponent<MeshRenderer>();
             var owner = Create("Many groups owner").AddComponent<HoObjectBufferGroup>();
+            owner.useExplicitSurfaceScope = true; owner.surfaceScope = new Object[] { a };
             const int selectionCount = 600;
             for (int i = 0; i < selectionCount; i++)
-                owner.selections.Add(new HoObjectBufferSelectionEntry { name = "mask " + i, renderers = i % 2 == 0 ? new Object[] { a } : null });
+                owner.selections.Add(new HoObjectBufferSelectionEntry { name = "mask " + i, sharedName = "mask " + i, renderers = i % 2 == 0 ? new Object[] { a } : null });
             owner.Apply();
             Assert.That(HoObjectBufferRegistry.GetSelectionId("mask 599"), Is.GreaterThan(255u));
             for (int i = 0; i < selectionCount; i++)
@@ -157,14 +163,13 @@ namespace lilToon.URP.Extensions.Tests
             var a = Create("Stable surface A").AddComponent<MeshRenderer>();
             var b = Create("Stable surface B").AddComponent<MeshRenderer>();
             var owner = Create("Stable owner").AddComponent<HoObjectBufferGroup>();
-            owner.stableSurfaceIdentities = true;
-            owner.parts.Add(new HoObjectBufferPartEntry { name = "Legacy part", renderers = new Object[] { a, b } });
+            owner.useExplicitSurfaceScope = true; owner.surfaceScope = new Object[] { a, b };
             owner.Apply();
             uint identityA = Identity(a), identityB = Identity(b);
             Assert.That(identityA, Is.Not.Zero.And.Not.EqualTo(identityB));
 
-            var x = new HoObjectBufferSelectionEntry { name = "Stable X", renderers = new Object[] { a } };
-            var y = new HoObjectBufferSelectionEntry { name = "Stable Y", renderers = new Object[] { a, b } };
+            var x = new HoObjectBufferSelectionEntry { name = "Stable X", sharedName = "Stable X", renderers = new Object[] { a } };
+            var y = new HoObjectBufferSelectionEntry { name = "Stable Y", sharedName = "Stable Y", renderers = new Object[] { a, b } };
             owner.selections.Add(x);
             owner.selections.Add(y);
             owner.Apply();
@@ -187,7 +192,6 @@ namespace lilToon.URP.Extensions.Tests
         {
             var left = Create("Left mask").AddComponent<HoObjectBufferGroup>();
             var right = Create("Right mask").AddComponent<HoObjectBufferGroup>();
-            left.stableSurfaceIdentities = right.stableSurfaceIdentities = true;
             var a = Create("A").AddComponent<MeshRenderer>(); a.transform.SetParent(left.transform);
             var b = Create("B").AddComponent<MeshRenderer>(); b.transform.SetParent(right.transform);
             left.selections.Add(new HoObjectBufferSelectionEntry { name = "表面", localId = "same", renderers = new Object[] { a } });
@@ -206,13 +210,11 @@ namespace lilToon.URP.Extensions.Tests
         {
             var owner = Create("Selection owner").AddComponent<HoObjectBufferGroup>();
             var outside = Create("Outside").AddComponent<MeshRenderer>();
-            owner.stableSurfaceIdentities = true;
             owner.selections.Add(new HoObjectBufferSelectionEntry { name = "Shared", sharedName = "Outside", localId = "outside", renderers = new Object[] { outside } });
             owner.Apply();
             Assert.That(Identity(outside), Is.Zero);
 
             var registration = outside.gameObject.AddComponent<HoObjectBufferGroup>();
-            registration.stableSurfaceIdentities = true;
             registration.Apply();
             uint registered = Identity(outside);
             Assert.That(registered, Is.Not.Zero);
@@ -227,7 +229,6 @@ namespace lilToon.URP.Extensions.Tests
         {
             var root = Create("Named receiver");
             var group = root.AddComponent<HoObjectBufferGroup>();
-            group.stableSurfaceIdentities = true;
             var a = Create("Included").AddComponent<MeshRenderer>(); a.transform.SetParent(root.transform);
             var b = Create("Other").AddComponent<MeshRenderer>(); b.transform.SetParent(root.transform);
             group.selections.Add(new HoObjectBufferSelectionEntry { name = "Receiver", localId = "receiver", renderers = new Object[] { a } });
@@ -249,7 +250,6 @@ namespace lilToon.URP.Extensions.Tests
             var group = root.AddComponent<HoObjectBufferGroup>();
             var a = Create("Source").AddComponent<MeshRenderer>(); a.transform.SetParent(root.transform);
             var b = Create("Receiver").AddComponent<MeshRenderer>(); b.transform.SetParent(root.transform);
-            group.stableSurfaceIdentities = true;
             group.selections.Add(new HoObjectBufferSelectionEntry { name = "Source", localId = "source", renderers = new Object[] { a } });
             group.selections.Add(new HoObjectBufferSelectionEntry { name = "Receiver", localId = "receiver", renderers = new Object[] { b } });
             var regions = root.AddComponent<HoCharacterSpecializationRegions>();
@@ -257,14 +257,18 @@ namespace lilToon.URP.Extensions.Tests
             regions.face = "source";
             regions.frontHair = "receiver";
             group.Apply();
-            var masks = (uint[])typeof(HoCharacterSpecializationRegions)
-                .GetField("Masks", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-            Assert.That(masks[Identity(a)] & 255u, Is.EqualTo(2u));
-            Assert.That(masks[Identity(b)] & 255u, Is.EqualTo(4u));
+            var publication = typeof(HoACSurfaceCatalog).Assembly.GetType(
+                "lilToon.URP.Extensions.AttributeComposite.HoACSurfacePublicationPass");
+            var getBits = publication.GetMethod("GetSemanticBits", BindingFlags.NonPublic | BindingFlags.Static);
+            uint ReadBits(Renderer renderer) => (uint)getBits.Invoke(null, new object[] { HoACSurfaceCatalog.GetSurfaceIdentity(renderer) });
+            Assert.That(ReadBits(a) & 255u, Is.EqualTo(2u));
+            Assert.That(ReadBits(b) & 255u, Is.EqualTo(4u));
             group.selections.Reverse();
             group.Apply();
-            Assert.That(masks[Identity(a)] & 255u, Is.EqualTo(2u));
-            Assert.That(masks[Identity(b)] & 255u, Is.EqualTo(4u));
+            Assert.That(ReadBits(a) & 255u, Is.EqualTo(2u));
+            Assert.That(ReadBits(b) & 255u, Is.EqualTo(4u));
+            regions.enabled = false;
+            Assert.That(ReadBits(a), Is.Zero, "Disabling the declaration must remove the AC projection.");
         }
     }
 }

@@ -1,20 +1,28 @@
 # Ho-AttributeComposite（AC）
 
+## 区域遮罩的发布链路
+
+Region Mask 登记表面身份、覆盖率和具名选区成员。AC 通过场景侧表面目录解析本地或共享选区，并在每次相机渲染开头发布按表面查询的数据。角色阴影和光追阴影在生成阴影资源前从 AC 目录查询接收面。边光也从该目录查询投射面，材质着色读取 AC 发布的接收选区。
+
+屏幕消费者从 AC 的当帧资源读取身份、覆盖率和具名选区。边光、颜色捕获和 Surface Buffer 材质写入可使用 AC 提前发布的表面查询。Surface Buffer 的样本关联属于生产阶段，仍使用 Region Mask 的逐样本身份作为输入。AC 随后将身份与材质输出合成。
+
+角色特化声明每个效果使用的具名选区。AC 将这些声明与材质输出合成，发布效果所需的覆盖率。普通具名选区可以直接查询成员与覆盖率；ScreenProcess 也可以附加材质限定，交集取两份覆盖率的较小值，保留半透明与抗锯齿边缘。
+
 **2026-10-19 零透明度输入说明**：AC主要引用/合成GB几何、OB身份和SB表面/语义，不能在这里用一次额外alpha判断修补已经被前方假表面覆盖的数据。普通透明alpha=0片元已在材质writer处discard，AC应继续看到后方几何/身份/表面。实际验证及未覆盖域见[底层输出审计](../Tests~/Infrastructure/ZeroAlpha/README.md)。
 
 ## 调试入口（2026-10-09）
 
-日常操作收拢为 **关闭 / 彩色总览 / 单项遮罩**，分类为 **部件 / 身份组 / 选择组 / 语义**。
+日常操作使用 **关闭 / 彩色总览 / 单项遮罩**，分类为 **表面身份 / 区域遮罩 / 具名选区 / 材质限定**。
 
-- **彩色总览**：完整画面以色块显示。部件沿用 OB 显示色，身份组使用固定配色，选择组沿用各自显示色，语义使用 schema 配色。背景为深灰；身份类别按四层真实 coverage 混色，包含 AC 已继承的描边。
-- **名称色标**：可搜索并点击名称；总览中突出显示目标，其余区域变暗，再次点击取消。无需输入数字 ID。部件列表只列规范身份，选择成员细分产生的 alias 不会重复出现。
+- **彩色总览**显示每个表面的显示色、区域遮罩的固定配色、具名选区各自的颜色或材质限定的 schema 配色。身份类别按四层覆盖率混色，包含 AC 发布的描边。
+- **名称色标**可搜索并点击。总览突出显示目标，再次点击取消。具名选区的共享名称可用来引用选区，配色按本地声明统计一次。
 - **单项遮罩**：同一份名称列表输出该目标的黑白遮罩。使用 AC typed query，描边、反选范围及其他消费者取值仍遵循原契约。目标被删除时显示缺失状态，不跳到另一项。
 - **重叠集合**：选择组成员的显示色取平均；语义按权重混色，亮度按最大语义覆盖率显示。总览颜色用于辨识重叠；准确的单组范围通过单项遮罩查看。
 - **技术诊断**：默认折叠，按几何与输入、语义合成、关联与精度、原始通道与兼容视图分组。旧枚举值保留用于已保存的 Volume；旧的身份组／选择组黑白视图归入兼容分类。
 
 这是 Cryptomatte 风格的彩色交互预览；标准 Cryptomatte AOV 编码和 manifest 由后续导出层负责。调试依旧在最终 AA／后处理之后显示，不将彩色预览送入景深或 TAA。
 
-> **2026-10-08 选择组接入**：OB「选区」现可添加对象。`HoACQueryKind.SelectionGroup` 按 OB 选择组名字解析，HLSL `HoAC_SelectionGroup(uv, selectionId)` 从 ranked 身份 coverage 与成员位集取遮罩；不占内置语义 lane。Volume 新增明确的「选择组覆盖率」＋名字选择，以及「身份组覆盖率」＋组 ID；原 Lane Coverage 已标明为语义 Lane。ScreenProcess 可直接选「选择组」作为层遮罩。配置步骤、容量及 Renderer 粒度限制见 [Ho-ObjectBuffer.md](Ho-ObjectBuffer.md)。
+> `HoACQueryKind.SelectionGroup` 从表面目录解析具名选区。HLSL `HoAC_SelectionGroup(uv, selectionId)` 使用 AC 当帧发布的表面覆盖率和成员数据。Volume 可用「具名选区覆盖率」检查结果，ScreenProcess 可选择共享选区作为层遮罩。配置步骤见 [Ho Region Mask](Ho-ObjectBuffer.md)。
 
 > **状态：已落地**（代码在 `Runtime/AttributeComposite/`）。本文是 **AC 的现行架构说明**：边界、输出、查询 API、
 > 覆盖链、帧序与生命周期、导出面。**AC 不画几何、不画表面**：当前输入为 GB + OB + SB；AC 提供屏幕后处理的 typed 遮罩与 ID 查询（见下方接入状态）。
@@ -24,7 +32,7 @@
 
 > **接入状态（2026-10-05）**：AC 已消费 **GB + OB + SB**。GB 作为独立的几何与描边覆盖范围发布；没有 OB 时仍能查询 GB。ScreenProcess 已接 typed 遮罩选择、范围内反选、直接预览与缺失输入诊断。Scalar V1 已接 OB/SB 样本关联统计；按需求裁剪尚未实现，详见 `计划/Ho-AttributeComposite-Plan.md`。GD 仍负责几何数据生产，不建立 GD 属性覆盖链。
 
-> **落地状态（R4b，surface 来源本轮）**：AC 已经存在并可跑，范围是 **object + surface 两个来源**：
+> **历史记录（R4b）**。以下保留当时的 object + surface 实现；现行选区配置以本页开头为准。
 > - 已落地：`HoSemanticSchema`（由 `HoObjectBufferPartTags` 生成 8 条 lane，SemanticId = 位序+1、Lane = 位序；**默认 `Intersection`**）、runtime catalog（按 LaneIndex 首次编译成 GPU 常量表；schema 编辑与变脏版本机制待实现）、`SemanticResolve`（一轮 4 张 RGBA8 = 8 条 lane 的 `(SemanticId, coverage)`）、资源集 `HoAttributeCompositeRenderGraphResources`、`HoAC_*` 查询（Identity / Group / Layer0Group / Predicate / TotalCoverage / Selection）、消费者登记与解析失败诊断、feature 面板（schema 与登记只读汇总）、Volume + 调试直出（lane 覆盖率 / lane ID / catalog）。
 > - 第一个消费者：**角色特化**已切过来 —— 它不再自己解码 OB 身份池与部件行表，改读 AC 的 Selection 池（转置成自己的位平面），并把 8 个物体位登记为消费者。
 > - **surface 来源（R4b）已落地**：SB 的语义 lane（4 张 RGBA8，一张装两条 `(SemanticId, value)`）在 `SemanticResolve` 里按 catalog 的 `sourceMode` 合成（`Intersection` 为默认：表面侧只能收窄 / 细化），**单采样、普通采样**读 —— **不读 MSAA**（按 `Texture2DMS`+`Load` 读时坐标 / 采样数 / `bindMS` 任一处对不上都会静默读错，实测过：池子整片均匀无形状、移动时局部拖影）。此段描述旧的近似路径。2026-10-06 新增 Scalar V1：SB 按 OB 实际 N 捕获 owner/weight/written，在生产侧关联归约为单采样 W/V，AC 消费这些统计。

@@ -44,7 +44,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
     }
 
     /// <summary>
-    /// 角色语义位平面的**通道号**（0..7），与 <c>HoObjectBufferPartTags</c> 的位序逐位对齐：
+    /// 角色语义位平面的**通道号**（0..7），由角色特化的选区绑定提供：
     /// 值就是位序号，不是位掩码。名字用中文标签的读法，方便在面板上挑。
     /// </summary>
     public enum HoCharacterSemanticChannel
@@ -469,14 +469,9 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
         [Header("增强轮廓")]
         [InspectorName("启用增强轮廓")]
-        [Tooltip("从指定 ObjectCustom 分量生成柔化外扩雾气，用于在全角色主体轮廓之外继续强调人体等局部分组。")]
+        [Tooltip("根据角色特化组件的增强轮廓选区生成外扩雾气。")]
         [NonSerialized]
         public bool enhancedOutlineEnabled = false;
-
-        [InspectorName("来源通道")]
-        [Tooltip("增强轮廓读取的 RSUV / ObjectCustom 分量。默认使用 CharacterBody / ObjectCustom6。")]
-        [NonSerialized]
-        public HoCharacterSemanticChannel enhancedOutlineSourceChannel = HoCharacterSemanticChannel.CharacterBody;
 
         [InspectorName("雾气强度")]
         [Tooltip("增强轮廓雾气叠到画面上的总强度。")]

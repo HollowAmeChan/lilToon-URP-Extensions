@@ -12,6 +12,7 @@ Shader "Hidden/lilToon/URP/Tests/OutlineHandoffSubject"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
+        #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
         float _HoSemanticWeight;
         float4 _TestBand;
         float4 _HoSemanticLaneIds0, _HoSemanticLaneIds1, _HoSemanticLaneTagMasks0, _HoSemanticLaneTagMasks1;
@@ -54,7 +55,7 @@ Shader "Hidden/lilToon/URP/Tests/OutlineHandoffSubject"
         SurfaceOutput SurfaceFrag(V input)
         {
             UNITY_SETUP_INSTANCE_ID(input); Band(input); clip(-Distance(input)-.0001);
-            uint owner = unity_RendererUserValue & 0xFFFFu; uint tags = HoObjectBufferLoadPart(owner).tags;
+            uint owner = unity_RendererUserValue & 0xFFFFu; uint tags = HoAC_SurfaceSemanticBits(owner);
             SurfaceOutput output; output.owner = half4((owner>>8u)/255.0,(owner&255u)/255.0,0,0);
             output.lane0 = float4(Lane(0,tags),Lane(1,tags)); output.lane1 = float4(Lane(2,tags),Lane(3,tags));
             output.lane2 = float4(Lane(4,tags),Lane(5,tags)); output.lane3 = float4(Lane(6,tags),Lane(7,tags)); return output;

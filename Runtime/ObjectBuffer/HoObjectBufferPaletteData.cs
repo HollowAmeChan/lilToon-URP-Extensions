@@ -17,7 +17,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         /// <summary>名字 hash（FNV-1a 32），供工具与 AOV manifest 对账用。</summary>
         public uint nameHash;
 
-        /// <summary><see cref="HoObjectBufferPartTags"/> 的位掩码（角色语义，可多选）。</summary>
+        /// <summary>保留的布局字段。</summary>
         public uint tags;
 
         /// <summary>选择组内部细分行的原始部件身份；0 表示本行就是原始身份。布局保持 64 B。</summary>

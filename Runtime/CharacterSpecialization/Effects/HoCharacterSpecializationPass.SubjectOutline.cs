@@ -141,7 +141,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             enhancedOutlineOptions = new Vector4(
                 settings.enhancedOutlineEnabled && texturesReady ? 1.0f : 0.0f,
                 texturesReady ? 1.0f : 0.0f,
-                Mathf.Clamp((int)settings.enhancedOutlineSourceChannel, 0, 7),
+                (float)HoCharacterSemanticChannel.CharacterBody,
                 Mathf.Clamp(settings.enhancedOutlineHeightFadeHardness, 0.1f, 8.0f));
         }
 

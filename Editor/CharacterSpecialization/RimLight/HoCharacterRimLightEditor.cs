@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.CharacterSpecialization;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
@@ -11,11 +11,6 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
     [CustomEditor(typeof(HoCharacterRimLight)), CanEditMultipleObjects]
     public sealed class HoCharacterRimLightEditor : UnityEditor.Editor
     {
-        private static readonly GUIContent[] RegionNames =
-        {
-            new GUIContent("整个区域遮罩（兼容）"), new GUIContent("旧版部件"), new GUIContent("共享选区"), new GUIContent("本地选区")
-        };
-
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
@@ -26,42 +21,31 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             var region = serializedObject.FindProperty("receiverRegion");
             var kind = region.FindPropertyRelative("kind");
             var name = region.FindPropertyRelative("name");
-            EditorGUI.showMixedValue = kind.hasMultipleDifferentValues;
-            EditorGUI.BeginChangeCheck();
-            int selected = EditorGUILayout.Popup(new GUIContent("接收区域", region.tooltip), kind.enumValueIndex, RegionNames);
-            if (EditorGUI.EndChangeCheck()) { kind.enumValueIndex = selected; name.stringValue = string.Empty; }
-            EditorGUI.showMixedValue = false;
-            if (!kind.hasMultipleDifferentValues && kind.enumValueIndex == (int)HoCharacterRimRegionKind.LocalSelection)
-                HoRegionMaskEditorFields.Choose(region.FindPropertyRelative("localId"), ((HoCharacterRimLight)target).OwnerGroup, "接收范围");
-            else if (!kind.hasMultipleDifferentValues && kind.enumValueIndex != 0)
+            EditorGUILayout.PropertyField(kind, new GUIContent("接收选区来源"));
+            if (!kind.hasMultipleDifferentValues)
             {
-                bool legacyPart = kind.enumValueIndex == (int)HoCharacterRimRegionKind.Part;
-                var names = legacyPart ? new List<string>() : new List<string>(HoObjectBufferRegistry.GetSelectionNames());
-                bool first = true;
-                if (legacyPart)
+                if (kind.intValue == (int)HoCharacterRimRegionKind.LocalSelection)
+                    HoRegionMaskEditorFields.Choose(region.FindPropertyRelative("localId"), ((HoCharacterRimLight)target).OwnerGroup, "接收选区");
+                else
                 {
-                    foreach (HoCharacterRimLight source in targets)
+                    var names = new List<string> { "未指定" };
+                    names.AddRange(HoACSurfaceCatalog.SharedSelectionNames);
+                    int current = string.IsNullOrEmpty(name.stringValue) ? 0 : names.IndexOf(name.stringValue, 1);
+                    if (current < 0)
                     {
-                        var group = source.OwnerGroup;
-                        if (group == null) { names.Clear(); break; }
-                        var available = group.GetPartNames();
-                        if (first) { names.AddRange(available); first = false; }
-                        else names.RemoveAll(value => !available.Contains(value));
+                        current = names.Count;
+                        names.Add("选区已失效（" + name.stringValue + "）");
                     }
+                    EditorGUI.BeginChangeCheck();
+                    int next = EditorGUILayout.Popup("共享选区", current, names.ToArray());
+                    if (EditorGUI.EndChangeCheck()) name.stringValue = next == 0 ? string.Empty : names[next];
                 }
-                int current = names.IndexOf(name.stringValue);
-                names.Insert(0, string.IsNullOrEmpty(name.stringValue) ? "请选择" : "未匹配：" + name.stringValue);
-                EditorGUI.showMixedValue = name.hasMultipleDifferentValues;
-                EditorGUI.BeginChangeCheck();
-                int next = EditorGUILayout.Popup("区域名称", current + 1, names.ToArray());
-                if (EditorGUI.EndChangeCheck() && next > 0) name.stringValue = names[next];
-                EditorGUI.showMixedValue = false;
             }
             var castShadows = serializedObject.FindProperty("castShadows");
             EditorGUILayout.PropertyField(castShadows);
             using (new EditorGUI.DisabledScope(!castShadows.hasMultipleDifferentValues && !castShadows.boolValue))
             {
-                HoRegionMaskEditorFields.Choose(serializedObject.FindProperty("casterSelectionId"), ((HoCharacterRimLight)target).OwnerGroup, "投射范围");
+                HoRegionMaskEditorFields.Choose(serializedObject.FindProperty("casterSelectionId"), ((HoCharacterRimLight)target).OwnerGroup, "投射选区");
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("shadowStrength"));
             }
             serializedObject.ApplyModifiedProperties();

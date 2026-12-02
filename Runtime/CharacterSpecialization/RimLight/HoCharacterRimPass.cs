@@ -1,6 +1,7 @@
 #pragma warning disable CS0618, CS0672
 using System;
 using System.Collections.Generic;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -120,7 +121,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             { Status = "当前相机未启用专用 Rim。"; return frame; }
             if (SystemInfo.graphicsShaderLevel < 45)
             { Status = "专用 Rim 的对象身份与光源表需要 Shader Model 4.5。"; return frame; }
-            HoObjectBufferRegistry.EnsureBuilt();
             var sources = new List<Source>();
             var memberCache = new Dictionary<HoObjectBufferGroup, List<Renderer>>();
             // Use the actual URP matrices, including base-camera aspect inherited by an overlay.
@@ -131,7 +131,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 if (!component.TryResolve(out var owner, out var query)) { LastRejectedCount++; continue; }
                 // A parallel source's position is irrelevant: qualify the character, not the empty object's layer/radius.
                 if (!memberCache.TryGetValue(owner, out var members))
-                { members = new List<Renderer>(); owner.GetAssignedRenderers(members); memberCache.Add(owner, members); }
+                { members = new List<Renderer>(); HoACSurfaceCatalog.CollectRenderers(owner, members); memberCache.Add(owner, members); }
                 bool cameraReceives = false;
                 bool hasReceiverBounds = false;
                 Bounds receiverBounds = default;
@@ -172,7 +172,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             }
             int requestedShadows = 0;
             foreach (var source in selected)
-                if (source.component.RequestsShadow(source.group)) requestedShadows++;
+                if (source.component.RequestsShadow) requestedShadows++;
             // The budget is an upper bound. A small atlas still publishes the
             // tiles it can hold instead of choosing <16px tiles and rejecting all.
             int columnsAtMinimumResolution = Mathf.Max(1, configuration.atlasSize / 16);
@@ -187,7 +187,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             var output = new List<HoCharacterRimGpuLight>();
             foreach (var source in selected)
             {
-                bool shadow = source.component.RequestsShadow(source.group);
+                bool shadow = source.component.RequestsShadow;
                 if (shadow && currentXr)
                 {
                     source.component.Status = "当前 XR 相机暂不支持专用 Rim 阴影；请求投影的源已跳过，关闭投影可用。";
@@ -201,14 +201,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 }
                 if (shadow)
                 {
-                    List<Renderer> members;
-                    if (!string.IsNullOrEmpty(source.component.casterSelectionId))
-                    {
-                        members = new List<Renderer>();
-                        source.group.GetSelectionRenderers(new[] { source.component.casterSelectionId }, members);
-                    }
-                    else if (!memberCache.TryGetValue(source.group, out members))
-                    { members = new List<Renderer>(); source.group.GetAssignedRenderers(members); memberCache.Add(source.group, members); }
+                    var members = new List<Renderer>();
+                    HoACSurfaceCatalog.CollectRenderers(source.group, new[] { source.component.casterSelectionId }, members);
                     if (!BuildSlice(source, members, slices.Count, side, tileSize, configuration, out Slice slice, out string reason))
                     { source.component.Status = reason; LastRejectedCount++; continue; }
                     slices.Add(slice);

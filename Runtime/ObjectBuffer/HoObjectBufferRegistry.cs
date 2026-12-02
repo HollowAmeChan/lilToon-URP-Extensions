@@ -24,7 +24,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private static readonly List<HoObjectBufferGroup> Groups = new List<HoObjectBufferGroup>();
         private static readonly HashSet<HoObjectBufferGroup> InvalidGroups = new HashSet<HoObjectBufferGroup>();
         private static readonly Dictionary<uint, int> PartRowByPartId = new Dictionary<uint, int>();
-        private static readonly Dictionary<string, uint> PartIdByKey = new Dictionary<string, uint>(StringComparer.Ordinal);
         private static readonly Dictionary<string, uint> SelectionIdByName = new Dictionary<string, uint>(StringComparer.Ordinal);
         private static readonly Dictionary<(int, string), uint> LocalSelectionIds = new Dictionary<(int, string), uint>();
         private static readonly List<string> PartNames = new List<string>();
@@ -42,7 +41,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private static bool dirty = true;
         private static int version;
         private static bool warnedMissingGraphicsBufferSupport;
-        internal static event Action Rebuilt;
 
         /// <summary>每帧由 feature 读取：表内容变了才需要重传。</summary>
         public static int Version => version;
@@ -50,6 +48,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         public static int PartRowCount => partRows.Length;
 
         public static int SelectionCount => Mathf.Max(0, selectionRows.Length - 1);
+        internal static int DeclaredSelectionCount => LocalSelectionIds.Count;
 
         public static GraphicsBuffer PartBuffer => partBuffer;
 
@@ -89,13 +88,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         public static void MarkDirty()
         {
             dirty = true;
-        }
-
-        /// <summary>取某个角色/部件名的 16 bit 部件 ID；未注册返回 0（unknown）。</summary>
-        public static uint GetPartId(int groupId, string partName)
-        {
-            EnsureBuilt();
-            return PartIdByKey.TryGetValue(MakePartKey(groupId, partName), out uint partId) ? partId : 0u;
         }
 
         /// <summary>取部件 ID 在部件表里的行号；未注册返回 <see cref="HoObjectBufferPaletteLimits.UnknownRow"/>。</summary>
@@ -142,7 +134,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             return partRows.AsSpan((int)group.rowBase, (int)group.slotCount);
         }
 
-        public static bool TryGetPartName(uint partId, out string name)
+        public static bool TryGetSurfaceName(uint partId, out string name)
         {
             EnsureBuilt();
             int row = GetPartRow(partId);
@@ -187,24 +179,18 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             }
 
             dirty = false;
-            ClearSelectionBindings();
+            foreach (var group in Groups) group?.ClearIdentity();
             Build();
-            HoObjectBufferGroup.ResolveAssignments();
-            for (int i = 0; i < Groups.Count; i++)
-            {
-                if (IsGroupValid(Groups[i])) Groups[i].ApplyIdentity();
-                else Groups[i]?.ClearIdentity();
-            }
+            foreach (var group in Groups)
+                if (IsGroupValid(group)) group.ApplyIdentity((int)groupRows[group.groupId].slotCount);
             BuildSelectionMembership();
             Upload();
             version++;
-            Rebuilt?.Invoke();
         }
 
         private static void Build()
         {
             PartRowByPartId.Clear();
-            PartIdByKey.Clear();
             PartNames.Clear();
             SelectionIdByName.Clear();
             LocalSelectionIds.Clear();
@@ -300,7 +286,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             }
 
             int selectionCount = 0;
-            uint RegisterSelection(HoObjectBufferSelectionEntry entry, string displayName)
+            uint RegisterSelection(HoObjectBufferSelectionEntry entry, string displayName, bool shared = false)
             {
                 uint id = (uint)++selectionCount;
                 SelectionNames.Add(displayName);
@@ -308,11 +294,12 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 {
                     selectionId = id,
                     nameHash = HoObjectBufferHash.Compute(displayName),
-                    tags = (uint)entry.tags,
+                    reserved = shared ? 1u : 0u,
                     displayColor = entry.displayColor
                 });
                 return id;
             }
+            HoObjectBufferGroup.ResolveSurfaceOwners();
             for (int groupIndex = 0; groupIndex < orderedGroups.Count; groupIndex++)
             {
                 HoObjectBufferGroup group = orderedGroups[groupIndex];
@@ -334,53 +321,33 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 // "整组"语义用组 ID 判定即可（OB 架构 §1.2 的两级表里组行只有 组名 / 朝向来源）。
                 groupData.tags = 0;
 
-                // 快照：GetPartNames() 是复用缓存，循环体内又可能触发它被重填。
-                var partNames = new List<string>(group.GetPartNames());
-                for (int slot = 0; slot < partNames.Count; slot++)
+                var surfaces = group.OwnedSurfaces;
+                int count = Mathf.Min(surfaces.Count, HoObjectBufferPaletteLimits.MaxSlotsPerGroup,
+                    HoObjectBufferPaletteLimits.MaxPartRows - parts.Count);
+                if (count < surfaces.Count)
+                    Debug.LogWarning($"[Ho Region Mask] '{group.name}' 的表面登记超过容量，只有 {count} 个表面获分配身份。", group);
+
+                for (int slot = 0; slot < count; slot++)
                 {
-                    string partName = partNames[slot];
-                    if (string.IsNullOrEmpty(partName))
-                    {
-                        continue;
-                    }
-
-                    if (parts.Count >= HoObjectBufferPaletteLimits.MaxPartRows)
-                    {
-                        Debug.LogWarning($"[Ho-ObjectBuffer] 部件表已满（{HoObjectBufferPaletteLimits.MaxPartRows} 行），'{partName}' 未注册。");
-                        break;
-                    }
-
-                    if (slot >= HoObjectBufferPaletteLimits.MaxSlotsPerGroup)
-                    {
-                        Debug.LogWarning($"[Ho-ObjectBuffer] 组 {groupId} 的槽位已满（{HoObjectBufferPaletteLimits.MaxSlotsPerGroup}），'{partName}' 未注册。");
-                        break;
-                    }
-
-                    uint partId = MakePartId(groupId, slot);
-                    HoObjectPartData row = group.BuildPartRow(slot, partName);
-                    row.partId = partId;
-
-                    PartRowByPartId[partId] = parts.Count;
-                    PartIdByKey[MakePartKey(groupId, partName)] = partId;
-                    PartNames.Add(partName);
-                    parts.Add(row);
-
-                    groupData.slotCount = (uint)(slot + 1);
+                    uint identity = MakePartId(groupId, slot);
+                    PartRowByPartId.Add(identity, parts.Count);
+                    PartNames.Add(surfaces[slot].name);
+                    parts.Add(new HoObjectPartData { partId = identity, displayColor = group.surfaceDebugColor });
                 }
+                groupData.slotCount = (uint)count;
 
                 groups[groupId] = groupData;
 
                 foreach (var entry in group.selections)
                 {
-                    if (entry == null || string.IsNullOrEmpty(entry.name)) continue;
+                    if (entry == null || string.IsNullOrEmpty(entry.name) || string.IsNullOrEmpty(entry.localId)) continue;
                     var localKey = (groupId, entry.localId);
-                    bool isLocal = !string.IsNullOrEmpty(entry.localId);
-                    if (isLocal && !LocalSelectionIds.ContainsKey(localKey))
+                    if (!LocalSelectionIds.ContainsKey(localKey))
                         LocalSelectionIds.Add(localKey, RegisterSelection(entry, $"{group.name} / {entry.name}"));
-                    string sharedName = isLocal ? entry.sharedName : entry.name;
+                    string sharedName = entry.sharedName;
                     if (!string.IsNullOrEmpty(sharedName) && !SelectionIdByName.ContainsKey(sharedName))
                     {
-                        SelectionIdByName.Add(sharedName, RegisterSelection(entry, sharedName));
+                        SelectionIdByName.Add(sharedName, RegisterSelection(entry, sharedName, shared: true));
                         GlobalSelectionNames.Add(sharedName);
                     }
                 }
@@ -439,9 +406,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 return;
             }
 
-            Debug.LogWarning($"[Ho-ObjectBuffer] {conflicts.Count} 个 Renderer 被多个部件条目同时命中" +
-                             "（最常见的原因：拖了父级、展开子级之后与别的条目重叠）。已按「层级距离 → 组 ID」裁决；" +
-                             "逐条明细在各 HoObjectBufferGroup 的 Inspector 里。");
+            Debug.LogWarning($"[Ho Region Mask] {conflicts.Count} 个表面被多个区域遮罩登记。表面归属按层级距离和遮罩 ID 确定，可在 Inspector 查看明细。");
         }
 
         private static GraphicsBuffer EnsureBuffer<T>(GraphicsBuffer buffer, int count, int stride, T[] source)        {
@@ -553,10 +518,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             return partId & 0xFF;
         }
 
-        private static string MakePartKey(int groupId, string partName)
-        {
-            return groupId.ToString() + "/" + (partName ?? string.Empty);
-        }
 
         /// <summary>
         /// 把分配结果写回组件。编辑器期（非播放）才落盘：运行期只改内存，免得播放时把场景标脏；

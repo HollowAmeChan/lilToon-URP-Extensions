@@ -61,7 +61,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 if (query.NeedsSelection)
                 {
                     resources |= HoACDemandResources.Selection | HoACDemandResources.Identity;
-                    laneMask |= 1u << query.Value;
+                    laneMask |= 1u << (query.Kind == HoACQueryKind.SelectionWithMaterial ? query.MaterialLane : query.Value);
                     if (HoSemanticSchema.TryGetBySemanticId(query.SemanticId, out HoSemanticEntry entry) &&
                         entry.sourceMode != HoSemanticSourceMode.ObjectOnly) resources |= HoACDemandResources.SurfaceSemantic;
                 }

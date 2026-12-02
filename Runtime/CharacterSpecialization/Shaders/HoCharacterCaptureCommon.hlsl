@@ -2,13 +2,12 @@
 #define LIL_HO_CHARACTER_CAPTURE_COMMON_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/ShaderLibrary/Shadow/Receiver/HoRendererIdentity.hlsl"
-#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 
 // Material capture passes should keep their own cutout/dissolve rules and use
 // Tags { "LightMode" = "HoCharacterCapture" }. Material alpha is intentionally
-// not used as capture coverage; OB identity regions define full capture areas.
+// not used as capture coverage; AC queries the region for this draw.
 #ifndef LIL_HO_CHARACTER_CAPTURE_HAS_CAPTURE_MODE
 float _HoCharacterCaptureMode;
 #endif
@@ -24,13 +23,9 @@ float LilHoCharacterCaptureByteToNormalized(float value)
     return saturate(round(clamp(value, 0.0, 255.0)) / 255.0);
 }
 
-// 角色语义只在 OB 里：RSUV 低 16 bit 是 partId（组 8 + 槽位 8），高 16 bit 为 GD 槽。
-// 部件行表里存着它的**标签位掩码**。所以"这个 pass 该不该画"= 该部件有没有对应标签，
-// 角色 ID = 同一个 partId 的组字节 —— 与屏幕空间那边（OB 身份池层 0 的组字节）同一套编号。
-// OB 不在 renderer 里时表是空的：标签恒 0 ⇒ 整支不画（这是正确行为，不是退化）。
 uint LilHoCharacterCaptureTags()
 {
-    return HoCharacterRegionMask(HoRendererIdentity());
+    return HoAC_SurfaceSemanticBits(HoRendererIdentity());
 }
 
 float LilHoCharacterCaptureHasTag(uint tags, uint tagBit)
@@ -40,8 +35,7 @@ float LilHoCharacterCaptureHasTag(uint tags, uint tagBit)
 
 float LilHoCharacterCaptureCharacterId()
 {
-    // 只解码 OB 身份，GD 槽不参与标签查询或角色组编号。
-    return (float)HoObjectBufferGroupId(HoRendererIdentity());
+    return (float)HoAC_SurfaceScope(HoRendererIdentity());
 }
 
 float LilHoCharacterCaptureShouldDraw()

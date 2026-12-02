@@ -52,7 +52,6 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 settings.debugMode = HoObjectBufferDebugMode.CoverageTotal;
                 settings.debugInGameView = true;
                 settings.debugInSceneView = false;
-                settings.selectionLayers = HoObjectBufferSelectionLayers.Off;
 
                 subjectObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 subjectObject.name = "HoObjectBuffer R1 Validation Subject";
@@ -75,10 +74,10 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 
                 HoObjectBufferGroup group = subjectObject.AddComponent<HoObjectBufferGroup>();
                 group.groupId = 1;
-                group.parts.Add(new HoObjectBufferPartEntry
+                RegionFixture.Add(group, new RegionFixture
                 {
                     name = "Validation",
-                    tags = HoObjectBufferPartTags.CharacterFull,
+                    roles= RegionFixtureRole.Subject,
                     displayColor = Color.white,
                     includeChildren = false,
                     renderers = new Object[] { subjectRenderer }

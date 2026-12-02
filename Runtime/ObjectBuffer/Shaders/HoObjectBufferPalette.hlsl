@@ -7,8 +7,7 @@
 // 规则（OB 架构 §5.3）：像素里只有索引、属性永远在表里；越界一律回 unknown 行，
 // **绝不 clamp 行号**（rowBase + slot 越界会落到别的角色的行上，读出来看着合法其实是错的）。
 
-// 角色标签位（与 C# 的 HoObjectBufferPartTags 逐位对齐）：HLSL 看不到 C# 枚举，
-// 所以这里是 HLSL 侧的**唯一权威**，材质 pass 与屏幕空间消费端都从这里取名字。
+// AC 材质语义的固定通道位。场景中的具名选区使用独立的成员表。
 #define HO_OBJECT_TAG_CHARACTER_FULL  1u
 #define HO_OBJECT_TAG_FACE            2u
 #define HO_OBJECT_TAG_FRONT_HAIR      4u
@@ -20,10 +19,10 @@
 
 struct HoObjectPartData
 {
-    uint partId;            // 角色 8 + 槽位 8
+    uint partId;            // 登记范围 8 位 + 表面槽位 8 位
     uint nameHash;
-    uint tags;              // HoObjectBufferPartTags 位掩码（角色语义）
-    uint reserved;          // 选择成员细分行的规范部件身份；0 = 本行就是规范身份
+    uint tags;              // 保留字段，AC 在独立缓冲区发布表面语义
+    uint reserved;
     float thickness;
     float curvature;
     float transmittance;
@@ -137,17 +136,26 @@ uint2 HoObjectBufferSelectionRange(uint identity)
     return slot < group.slotCount ? HoOBMembershipRange(group.rowBase + slot) : uint2(0u, 0u);
 }
 
-float3 HoObjectBufferSelectionColor(uint identity, out bool selected)
+float3 HoSelectionMembershipColor(StructuredBuffer<uint> membership, uint2 range, out bool selected)
 {
-    uint2 range = HoObjectBufferSelectionRange(identity);
     float3 color = 0.0;
+    uint count = 0u;
     [loop] for (uint i = 0u; i < range.y; ++i)
-        color += HoObjectBufferLoadSelection(_HoOBSelectionMembership[range.x + i]).displayColor.rgb;
+    {
+        HoObjectSelectionData entry = HoObjectBufferLoadSelection(membership[range.x + i]);
+        if (entry.reserved != 0u) continue;
+        color += entry.displayColor.rgb;
+        count += 1u;
+    }
 
-    selected = range.y != 0u;
-    return color / max(1u, range.y);
+    selected = count != 0u;
+    return color / max(1u, count);
 }
 
+float3 HoObjectBufferSelectionColor(uint identity, out bool selected)
+{
+    return HoSelectionMembershipColor(_HoOBSelectionMembership, HoObjectBufferSelectionRange(identity), selected);
+}
 // 同组判断退化成一次高字节比较（OB 架构 §5.1）。热路径不该为隔离判断查表。
 bool HoObjectBufferIsSameGroup(uint partIdA, uint partIdB)
 {

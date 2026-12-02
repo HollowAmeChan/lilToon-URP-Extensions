@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using lilToon.URP.Extensions.ObjectBuffer;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
@@ -39,15 +38,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             if (buffer != null) Shader.SetGlobalBuffer(LightsId, buffer);
         }
 
-        static void BeginCamera(ScriptableRenderContext context, Camera camera)
-        {
-            Reset();
-            // Publish renderer identities before URP culling captures per-object
-            // data. Source direction and shadow geometry are still snapshotted
-            // later, after the current constraint pose is available.
-            if (HoCharacterRimLight.Active.Count != 0 && HoObjectBufferRegistry.SupportsStructuredBuffer)
-                HoObjectBufferRegistry.EnsureBuilt();
-        }
+        static void BeginCamera(ScriptableRenderContext context, Camera camera) => Reset();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Initialize()

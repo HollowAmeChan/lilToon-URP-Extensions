@@ -104,27 +104,24 @@ namespace lilToon.URP.Extensions.PostProcessing
         [Tooltip("Camera-space distance offset added to the Bokeh Zoom Blur focus target.")]
         public float bokehZoomFocusOffset;
 
-        [Tooltip("Use the selected Region Mask or AC coverage source for this layer.")]
-        // The retired field name is split into literals on purpose: the serialized data still needs it,
-        // but the old identifier must not reappear in a plain-text search of the tree.
-        [UnityEngine.Serialization.FormerlySerializedAs("use" + "Rule" + "Mask")]
+        [Tooltip("用 AC 发布的覆盖率限定本层的作用范围。")]
         public bool useMask;
 
         [Tooltip("选择本层使用的 AC 覆盖率来源。")]
         public HoACQueryKind maskSource = HoACQueryKind.TotalCoverage;
-        [Tooltip("具名选区使用区域遮罩中发布的共享名称。兼容效果语义使用语义表名称。")]
+        [Tooltip("填入区域遮罩的共享名称，选择本层使用的具名选区。")]
         public string maskSemanticName = string.Empty;
+        [Tooltip("在具名选区内，进一步按 AC 中的材质语义限定覆盖率。")]
+        public string maskMaterialSemanticName = string.Empty;
         [Tooltip("遮罩范围查询使用 1..255；完整身份为 (遮罩 ID << 8) | 表面槽位。")]
         public int maskId = 1;
         [Tooltip("限定选区和反选的范围。")]
         public HoACMaskDomain maskDomain = HoACMaskDomain.Screen;
 
         [Tooltip("在所选范围内排除命中的覆盖率。输入缺失时返回零。")]
-        [UnityEngine.Serialization.FormerlySerializedAs("invert" + "Rule" + "Mask")]
         public bool invertMask;
 
-        [Tooltip("Replace this layer output with the resolved ScreenProcess mask for debugging.")]
-                [UnityEngine.Serialization.FormerlySerializedAs("debug" + "Rule" + "Mask")]
+        [Tooltip("在画面中直接预览本层使用的遮罩。")]
         public bool debugMask;
 
         public bool IsActive => enabled && intensity > 0.0001f;
@@ -133,6 +130,7 @@ namespace lilToon.URP.Extensions.PostProcessing
         [NonSerialized] private HoACQueryKind cachedSource;
         [NonSerialized] private HoACMaskDomain cachedDomain;
         [NonSerialized] private string cachedName;
+        [NonSerialized] private string cachedMaterialName;
         [NonSerialized] private int cachedId;
         [NonSerialized] private int cachedRegistryVersion;
         [NonSerialized] private HoACQueryDescriptor cachedQuery;
@@ -140,17 +138,15 @@ namespace lilToon.URP.Extensions.PostProcessing
         internal HoACQueryDescriptor ResolveMaskQuery()
         {
             int registryVersion = 0;
-            if (maskSource == HoACQueryKind.SelectionGroup)
-            {
-                ObjectBuffer.HoObjectBufferRegistry.EnsureBuilt();
-                registryVersion = ObjectBuffer.HoObjectBufferRegistry.Version;
-            }
+            if (maskSource is HoACQueryKind.SelectionGroup or HoACQueryKind.SelectionWithMaterial)
+                registryVersion = HoACSurfaceCatalog.Revision;
             if (!queryCached || cachedSource != maskSource || cachedDomain != maskDomain ||
-                cachedName != maskSemanticName || cachedId != maskId || cachedRegistryVersion != registryVersion)
+                cachedName != maskSemanticName || cachedMaterialName != maskMaterialSemanticName || cachedId != maskId || cachedRegistryVersion != registryVersion)
             {
-                cachedQuery = HoACQueryDescriptor.Resolve(maskSource, maskSemanticName, maskId, maskDomain);
+                cachedQuery = HoACQueryDescriptor.Resolve(maskSource, maskSemanticName, maskId, maskDomain, maskMaterialSemanticName);
                 cachedSource = maskSource; cachedDomain = maskDomain; cachedName = maskSemanticName; cachedId = maskId;
                 cachedRegistryVersion = registryVersion;
+                cachedMaterialName = maskMaterialSemanticName;
                 queryCached = true;
             }
             return cachedQuery;

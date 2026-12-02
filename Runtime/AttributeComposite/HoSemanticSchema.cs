@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEngine;
 
 namespace lilToon.URP.Extensions.AttributeComposite
@@ -55,17 +54,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
     }
 
     /// <summary>
-    /// OB / SB / AC 三方共用的一份语义声明（AC 架构 §0.3.6：OB/SB 都只读该声明，不自造 ID）。
-    /// <para>
-    /// **词表只有一份**：所有 lane 都是"物体位"，直接由 <see cref="HoObjectBufferPartTags"/> 生成 ——
-    /// SemanticId = 位序 + 1、LaneIndex = 位序、objectTagBit = 位序。
-    /// </para>
-    /// <para>
-    /// **SB 在这里不新增名字**（用户确认的设计）：材质**只能覆盖它自己 renderer 已经有的那几位**，
-    /// 值来自材质参数 `_HoSemanticWeight`（0..1，默认 1），由 SB 的材质 pass 逐像素写进对应 lane。
-    /// 想加"子部件"语义（眼白 / 虹膜这种更细的名字）就往 `HoObjectBufferPartTags` **加一位**，
-    /// 而不是在 SB 侧开第二套词表 —— 那样 OB 仍然是唯一的槽位持有者。
-    /// </para>
+    /// Compatibility lanes for effects and material writers using semantic intersection.
+    /// AC derives their surface membership from the declared region bindings.
     /// </summary>
     public static class HoSemanticSchema
     {
@@ -163,39 +153,26 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         private static List<HoSemanticEntry> BuildDefault()
         {
-            var entries = new List<HoSemanticEntry>();
-            foreach (HoObjectBufferPartTags tag in Enum.GetValues(typeof(HoObjectBufferPartTags)))
+            // Existing profiles and material writers serialize these semantic IDs and lane indices.
+            var definitions = new (string name, string label)[]
             {
-                if (tag == HoObjectBufferPartTags.None)
-                {
-                    continue;
-                }
-
-                int bit = BitIndex(tag);
-                if (bit < 0)
-                {
-                    continue;
-                }
-
-                string memberName = tag.ToString();
+                ("CharacterFull", "主体"), ("Face", "脸"), ("FrontHair", "前发"), ("Eye", "眼睛"),
+                ("EyeRevealArea", "眼透范围"), ("Accessory", "配件"), ("Body", "人体"), ("Reserved", "预留")
+            };
+            var entries = new List<HoSemanticEntry>(definitions.Length);
+            for (int lane = 0; lane < definitions.Length; lane++)
+            {
                 entries.Add(new HoSemanticEntry
                 {
-                    name = memberName,
-                    displayName = DisplayNameOf(tag, memberName),
-                    semanticId = bit + 1,
-                    laneIndex = bit,
-                    // 物体位这 8 条默认 **交集**（`o × s`）：表面侧**只能收窄 / 细化，不能扩张**。
-                    // 这是用户确认过的语义（"SB 只允许覆盖" + "细化 / 收窄"）：
-                    // 原来用 SurfaceOverride（写了就用 s）会在"部分覆盖"的像素上把 1 补到物体侧只有 0.x 的地方，
-                    // 眼睛边缘（刘海/睫毛压着、眼白与虹膜交界）全是这种像素 —— 移动时逐帧在 1 与 o 之间摆，
-                    // 表现就是拖影。Intersection 从原理上消掉这种扩张：物体侧没有的地方，材质写多少都是 0。
-                    // 想让某个语义允许材质"扩张"（例如整块靠材质点亮）时，单独把它改成 SurfaceOverride。
+                    name = definitions[lane].name,
+                    displayName = definitions[lane].label,
+                    semanticId = lane + 1,
+                    laneIndex = lane,
                     sourceMode = HoSemanticSourceMode.Intersection,
-                    objectTagBit = bit,
-                    debugColor = DebugColorOf(bit)
+                    objectTagBit = lane,
+                    debugColor = DebugColorOf(lane)
                 });
             }
-
             return entries;
         }
 
@@ -224,29 +201,6 @@ namespace lilToon.URP.Extensions.AttributeComposite
             }
 
             return map;
-        }
-
-        private static int BitIndex(HoObjectBufferPartTags tag)
-        {
-            int value = (int)tag;
-            for (int bit = 0; bit < 32; bit++)
-            {
-                if (value == 1 << bit)
-                {
-                    return bit;
-                }
-            }
-
-            return -1;
-        }
-
-        private static string DisplayNameOf(HoObjectBufferPartTags tag, string fallback)
-        {
-            var field = typeof(HoObjectBufferPartTags).GetField(fallback);
-            var attribute = field != null
-                ? (InspectorNameAttribute)Attribute.GetCustomAttribute(field, typeof(InspectorNameAttribute))
-                : null;
-            return attribute != null ? attribute.displayName : fallback;
         }
 
         /// <summary>固定配色：与部件行默认色的语义一致（脸=暖、前发=紫、眼睛=青、人体=红…），跨会话稳定。</summary>

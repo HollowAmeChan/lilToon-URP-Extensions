@@ -1,3 +1,4 @@
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.Editor;
 using UnityEditor;
@@ -10,13 +11,11 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
     {
         private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
         private static readonly Color CoverageColor = new Color(0.42f, 0.72f, 0.58f);
-        private static readonly Color SelectionColor = new Color(0.80f, 0.55f, 0.85f);
         private static readonly Color DebugColor = new Color(0.86f, 0.62f, 0.38f);
         private static readonly Color AdvancedColor = new Color(0.62f, 0.58f, 0.78f);
 
         private static bool showRuntime;
         private static bool showCoverage;
-        private static bool showSelections;
         private static bool showDebug;
         private static bool showAdvanced;
         private SerializedProperty settingsProperty;
@@ -39,7 +38,6 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
 
             DrawRuntime();
             DrawCoverage();
-            DrawSelections();
             DrawDebug();
             DrawAdvanced();
 
@@ -64,8 +62,8 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                 DrawProperty("maxRenderQueue");
 
                 int partRows = HoObjectBufferRegistry.PartRowCount;
-                int selections = HoObjectBufferRegistry.SelectionCount;
-                EditorGUILayout.LabelField("已注册", $"表面记录 {Mathf.Max(0, partRows - 1)} / 选区 {selections}", EditorStyles.miniLabel);
+                int selections = HoACSurfaceCatalog.NamedSelectionCount;
+                EditorGUILayout.LabelField("已注册", $"表面 {Mathf.Max(0, partRows - 1)} / 具名选区 {selections}", EditorStyles.miniLabel);
 
                 if (!HoObjectBufferRegistry.SupportsStructuredBuffer)
                 {
@@ -88,23 +86,6 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             {
                 DrawProperty("sampleCount");
                 EditorGUILayout.LabelField("层数 K 固定 4；平台可把 N 降到 2x/1x（1x 时 coverage 只有 0/1）。", EditorStyles.miniLabel);
-            }
-        }
-
-        private void DrawSelections()
-        {
-            SerializedProperty selectionLayers = Find("selectionLayers");
-            string summary = LilUrpEditorSectionGui.EnumName(selectionLayers);
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showSelections, "Selection（R1 兼容层）", summary, SelectionColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                DrawProperty("selectionLayers");
-                EditorGUILayout.LabelField("R1 迁移兼容层；没有注册选择时不分配这张图。", EditorStyles.miniLabel);
             }
         }
 

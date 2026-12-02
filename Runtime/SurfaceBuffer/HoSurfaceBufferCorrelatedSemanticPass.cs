@@ -154,6 +154,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             {
                 data.list = graph.CreateRendererList(new RendererListParams(frame.Get<UniversalRenderingData>().cullResults, drawing, filtering));
                 builder.UseRendererList(data.list); builder.SetRenderAttachment(packet, 0, AccessFlags.WriteAll);
+                HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, frame.GetOrCreate<HoAttributeCompositeRenderGraphResources>());
                 builder.SetRenderAttachmentDepth(depth, AccessFlags.WriteAll); builder.AllowPassCulling(false);
                 builder.SetRenderFunc(static (CaptureData d, RasterGraphContext c) =>
                 {

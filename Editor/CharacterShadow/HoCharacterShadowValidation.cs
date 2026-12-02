@@ -114,9 +114,9 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 var probeMaterial = new Material(Shader.Find("Hidden/Ho-CharacterShadow/ValidationProbe")); created.Add(probeMaterial);
                 receiverRenderer.sharedMaterial = probeMaterial;
                 var group = receiver.AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
+                RegionFixture.Add(group, new RegionFixture { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
                 group.Apply();
-                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group;
+                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group; cs.receiverSelectionIds.Add("Receiver");
                 cs.center = Vector3.zero; cs.size = new Vector3(1.25f, 1.25f, 0.5f);
 
                 // Same occluder placement as the reference test: known to darken the centre pixel.
@@ -251,9 +251,9 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 var probeMaterial = new Material(Shader.Find("Hidden/Ho-CharacterShadow/ValidationProbe")); created.Add(probeMaterial);
                 receiverRenderer.sharedMaterial = probeMaterial;
                 var group = receiver.AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
+                RegionFixture.Add(group, new RegionFixture { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
                 group.Apply();
-                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group;
+                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group; cs.receiverSelectionIds.Add("Receiver");
                 cs.center = Vector3.zero; cs.size = new Vector3(1.25f, 1.25f, 0.5f);
 
                 var caster = GameObject.CreatePrimitive(PrimitiveType.Cube); created.Add(caster);
@@ -294,28 +294,20 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 float fallback = RenderCenter();
                 Require(fallback > 0.8f, "Disabled CS did not fall back: " + fallback);
                 cs.enabled = true;
-                cs.receiveWholeGroup = false;
-                cs.receiverParts.Add("NotAReceiver");
+                cs.receiverSelectionIds.Clear();
+                cs.receiverSelectionIds.Add("NotAReceiver");
                 Require(RenderCenter() > 0.8f, "Unselected identity received CS");
-                cs.receiverParts.Clear();
+                cs.receiverSelectionIds.Clear();
                 var selectedRenderers = new List<Renderer>();
                 cs.GetReceiverRenderers(selectedRenderers);
                 Require(selectedRenderers.Count == 0, "Empty specified selection returned whole-group renderers");
                 Require(RenderCenter() > 0.8f, "Empty specified selection received CS");
-                cs.receiverParts.Add("Receiver");
+                cs.receiverSelectionIds.Add("Receiver");
                 cs.GetReceiverRenderers(selectedRenderers);
                 Require(selectedRenderers.Count == 1 && selectedRenderers[0] == receiverRenderer,
-                    "Selected OB part did not resolve its receiver");
-                Require(RenderCenter() < 0.2f, "Selected OB part did not receive CS");
-                cs.receiverParts.Clear();
-                cs.receiverParts.Add("NotAReceiver");
-                cs.receiveWholeGroup = true;
-                cs.GetReceiverRenderers(selectedRenderers);
-                Require(selectedRenderers.Count == 1 && selectedRenderers[0] == receiverRenderer,
-                    "Whole-group mode applied the specified-part filter");
-                Require(RenderCenter() < 0.2f, "Whole-group mode applied the specified-part shadow mask");
-                cs.receiverParts.Clear();
-                Debug.Log("[Ho-CS Receiver Selection] PASS: specified part, empty selection, whole group, renderer lookup and shadow masks.");
+                    "Named selection did not resolve its receiver");
+                Require(RenderCenter() < 0.2f, "Named selection did not receive CS");
+                Debug.Log("[Ho-CS Receiver Selection] PASS: named receiver, empty selection, renderer lookup and shadow masks.");
                 if (receiverSelectionOnly) return;
                 feature.SetActive(false);
                 Require(RenderCenter() > 0.8f, "Inactive feature leaked previous camera data");
@@ -534,9 +526,9 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 var probeMaterial = new Material(Shader.Find("Hidden/Ho-CharacterShadow/ValidationProbe")); created.Add(probeMaterial);
                 receiverRenderer.sharedMaterial = probeMaterial;
                 var group = receiver.AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
+                RegionFixture.Add(group, new RegionFixture { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
                 group.Apply();
-                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group;
+                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group; cs.receiverSelectionIds.Add("Receiver");
                 cs.center = Vector3.zero; cs.size = new Vector3(1.25f, 1.25f, 0.5f);
                 HoObjectBufferRegistry.EnsureBuilt();
 
@@ -701,9 +693,9 @@ namespace lilToon.URP.Extensions.Editor.CharacterShadow
                 var probeMaterial = new Material(Shader.Find("Hidden/Ho-CharacterShadow/ValidationProbe")); created.Add(probeMaterial);
                 receiverRenderer.sharedMaterial = probeMaterial;
                 var group = receiver.AddComponent<HoObjectBufferGroup>();
-                group.parts.Add(new HoObjectBufferPartEntry { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
+                RegionFixture.Add(group, new RegionFixture { name = "Receiver", includeChildren = false, renderers = new Object[] { receiverRenderer } });
                 group.Apply();
-                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group;
+                var cs = receiver.AddComponent<HoCharacterShadow>(); cs.objectGroup = group; cs.receiverSelectionIds.Add("Receiver");
                 // 盒子用**不带旋转**的空物体当锚点：接收面本身是斜的，用它的局部空间不方便描述盒子。
                 var anchor = new GameObject("CS PCF Box Anchor"); created.Add(anchor);
                 anchor.transform.position = Vector3.zero;

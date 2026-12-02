@@ -67,9 +67,10 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                 // realtime AO otherwise samples a fallback grey and masks Cast.
                 if(!rawOnly||nprIntegration)toon.SetFloat("_AOSource",0);
                 group=Keep(new GameObject("RTShadow generic receiver group")).AddComponent<HoObjectBufferGroup>();
-                group.parts=new List<HoObjectBufferPartEntry>{new(){name="body",renderers=new Object[]{body}},new(){name="detail",renderers=new Object[]{detail}}};group.Apply();
-                bodyId=HoObjectBufferRegistry.GetPartId(group.groupId,"body");detailId=HoObjectBufferRegistry.GetPartId(group.groupId,"detail");Check(bodyId!=0&&detailId!=0&&bodyId!=detailId,"Stable distinct receiver identities");
-                receiver=group.gameObject.AddComponent<HoRTShadowReceiver>();receiver.objectGroup=group;
+                RegionFixture.Add(group,new RegionFixture{name="body",renderers=new Object[]{body}});
+                RegionFixture.Add(group,new RegionFixture{name="detail",renderers=new Object[]{detail}});group.Apply();
+                bodyId=lilToon.URP.Extensions.AttributeComposite.HoACSurfaceCatalog.GetSurfaceIdentity(body);detailId=lilToon.URP.Extensions.AttributeComposite.HoACSurfaceCatalog.GetSurfaceIdentity(detail);Check(bodyId!=0&&detailId!=0&&bodyId!=detailId,"Stable distinct receiver identities");
+                receiver=group.gameObject.AddComponent<HoRTShadowReceiver>();receiver.objectGroup=group;receiver.receiverSelectionIds.AddRange(new[]{"body","detail"});
                 near=Quad(new Vector3(2.5f,0,-4),new Vector3(1.2f,3,1),true);far=Quad(new Vector3(3.75f,0,-6),new Vector3(1.2f,3,1),true);
                 alpha=near.sharedMaterial;near.shadowCastingMode=far.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
                 if(thinAudit)SetupThinRig();
@@ -116,8 +117,8 @@ namespace lilToon.URP.Extensions.Editor.RTShadow
                 alpha.SetColor("_Color",new Color(1,1,1,0));image=Render();Valid(image,32,32,0,bodyId,"Alpha hole reveals far blocker");Near(image[32*64+32].g,(-6)/Direction.z,"Far actual blocker distance",.005f);
                 far.shadowCastingMode=ShadowCastingMode.Off;image=Render();Valid(image,32,32,1,bodyId,"Both blockers absent");Near(image[32*64+32].g,65504,"Miss sentinel",.1f);
                 alpha.SetColor("_Color",Color.white);image=Render();Valid(image,32,32,0,bodyId,"Alpha restored");
-                receiver.receiveWholeGroup=false;receiver.receiverParts.Add("body");image=Render();Valid(image,32,32,0,bodyId,"Selected part receives");Check(image[32*64+48]==Color.clear,"Unrequested part stays invalid instead of visible");
-                receiver.receiverParts.Clear();Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0&&shadow.LastOutput==null,"Empty selection disables publication");receiver.receiveWholeGroup=true;
+                receiver.receiverSelectionIds.Clear();receiver.receiverSelectionIds.Add("body");image=Render();Valid(image,32,32,0,bodyId,"Selected part receives");Check(image[32*64+48]==Color.clear,"Unrequested part stays invalid instead of visible");
+                receiver.receiverSelectionIds.Clear();Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0&&shadow.LastOutput==null,"Empty selection disables publication");receiver.receiverSelectionIds.AddRange(new[]{"body","detail"});
                 gb.Settings.renderScale=HoGeometryBufferRenderScale.Half;image=Render();Check(image[32*64+32].b==2,"Mismatched surface sample domain rejected");gb.Settings.renderScale=HoGeometryBufferRenderScale.Full;
                 sb.SetActive(false);image=Render();Check(image[32*64+32].b==2,"Missing SB rejected");sb.SetActive(true);
                 host.SetActive(false);Render(false);Check(Shader.GetGlobalFloat("_HoRTShadowActive")==0,"Missing host explicitly disables output");host.SetActive(true);

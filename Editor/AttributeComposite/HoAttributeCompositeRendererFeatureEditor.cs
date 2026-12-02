@@ -44,7 +44,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
             }
 
             EditorGUILayout.HelpBox(
-                "必须排在所需的 GeometryBuffer、ObjectBuffer 与 SurfaceBuffer 之后。输入可用性按相机发布。",
+                "屏幕合成排在 GeometryBuffer、Region Mask 与 SurfaceBuffer 之后，表面查询在相机开始时发布。",
                 MessageType.Info);
 
             DrawRuntime();
@@ -59,7 +59,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
         {
             SerializedProperty enabled = Find("enabled");
             string summary = LilUrpEditorSectionGui.BoolSummary(enabled)
-                + " / " + HoSemanticSchema.LaneCount + " 条 lane";
+                + " / " + HoACSurfaceCatalog.NamedSelectionCount + " 个具名选区";
             if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行（兜底默认值）", summary, RuntimeColor))
             {
                 return;
@@ -74,7 +74,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
         private void DrawDeclaration()
         {
             IReadOnlyList<HoAttributeCompositeConsumerDeclaration> consumers = HoAttributeCompositeConsumerRegistry.Declarations;
-            string summary = HoSemanticSchema.LaneCount + " lane / " + consumers.Count + " 消费者";
+            string summary = HoACSurfaceCatalog.NamedSelectionCount + " 个具名选区 / " + consumers.Count + " 个屏幕消费者";
             if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDeclaration, "声明（只读汇总）", summary, DeclarationColor))
             {
                 return;
@@ -131,7 +131,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
             {
                 using (new EditorGUI.DisabledScope(Find("enabled") != null && !Find("enabled").boolValue))
                 {
-                    DrawProperty(passEvent, "产出时机", "AC 必须排在 GB / OB / SB 之后，同事件时按 Renderer Feature 列表顺序。");
+                    DrawProperty(passEvent, "屏幕合成时机", "屏幕合成安排在 GeometryBuffer、Region Mask 和 SurfaceBuffer 之后。同事件内采用 Renderer Feature 列表顺序。");
                 }
 
             }
@@ -139,9 +139,9 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
 
         private static void DrawSchemaTable()
         {
-            EditorGUILayout.LabelField($"语义声明（{HoSemanticSchema.LaneCount} 条 lane）", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField($"材质限定通道（{HoSemanticSchema.LaneCount} 条通道）", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(
-                "Selection 合成物体与表面语义；几何覆盖率经 AC 独立查询。",
+                "这些通道用于需要与材质语义合成的效果。具名选区由表面查询单独发布。",
                 EditorStyles.miniLabel);
 
             IReadOnlyList<HoSemanticEntry> declarations = HoSemanticSchema.Declarations;
@@ -157,7 +157,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                         EditorStyles.miniLabel);
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.LabelField(
-                        $"id {entry.semanticId} · 物体位 {entry.objectTagBit} · {entry.sourceMode}",
+                        $"ID {entry.semanticId} · {entry.sourceMode}",
                         EditorStyles.miniLabel,
                         GUILayout.Width(200.0f));
                 }
@@ -177,7 +177,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
             EditorGUILayout.LabelField($"消费者登记（{declarations.Count} 个）", EditorStyles.boldLabel);
             if (declarations.Count == 0)
             {
-                EditorGUILayout.LabelField("还没有消费者声明自己读了哪些名字。", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField("当前没有屏幕资源请求。", EditorStyles.miniLabel);
                 return;
             }
 
@@ -186,7 +186,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                 HoAttributeCompositeConsumerDeclaration declaration = declarations[i];
                 string[] unresolved = declaration.UnresolvedNames;
                 string[] names = declaration.Names;
-                string identity = declaration.OwnerId != 0 ? " #" + declaration.OwnerId : "（全局旧声明）";
+                string identity = declaration.OwnerId != 0 ? " #" + declaration.OwnerId : "（全局）";
                 string detail = names.Length > 0 ? string.Join(", ", names) : declaration.Resources.ToString();
                 string line = $"{declaration.Consumer}{identity}：{detail}";
                 if (unresolved.Length > 0 || declaration.InvalidQueryCount > 0)

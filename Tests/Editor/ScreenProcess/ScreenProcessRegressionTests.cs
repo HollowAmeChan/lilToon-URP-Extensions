@@ -550,9 +550,9 @@ namespace lilToon.URP.Extensions.Tests
             var material = Keep(new Material(Shader.Find("Hidden/lilToon/URP/Tests/OutlineHandoffSubject"))); material.enableInstancing = true;
             actor.GetComponent<Renderer>().sharedMaterial = material;
             var group = actor.AddComponent<HoObjectBufferGroup>();
-            group.parts.Add(new HoObjectBufferPartEntry { name="Face",tags=HoObjectBufferPartTags.CharacterFull | HoObjectBufferPartTags.Face,
+            RegionFixture.Add(group, new RegionFixture { name="Face",roles=RegionFixtureRole.Subject | RegionFixtureRole.Face,
                 renderers=new Object[]{actor.GetComponent<Renderer>()} });
-            group.selections.Add(new HoObjectBufferSelectionEntry { name="Face", renderers=new Object[]{actor} }); group.Apply();
+            group.selections.Add(new HoObjectBufferSelectionEntry { name="Face",sharedName="Face", renderers=new Object[]{actor} }); group.Apply();
             var volume = GameObject("AC outline owner volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
             var stack = profile.Add<ScreenProcessStackVolume>(true); stack.Enable.Override(true);
@@ -562,7 +562,7 @@ namespace lilToon.URP.Extensions.Tests
             Color[] Query(HoACQueryKind kind, HoACMaskDomain domain = HoACMaskDomain.Screen)
             {
                 layer.maskSource = kind; layer.maskDomain = domain; layer.maskSemanticName = "Face";
-                layer.maskId = kind == HoACQueryKind.Identity ? (int)HoObjectBufferRegistry.GetPartId(group.groupId,"Face") : group.groupId;
+                layer.maskId = kind == HoACQueryKind.Identity ? (int)HoACSurfaceCatalog.GetSurfaceIdentity(actor.GetComponent<Renderer>()) : group.groupId;
                 return Render();
             }
             foreach (var kind in new[]{HoACQueryKind.TotalCoverage,HoACQueryKind.Group,HoACQueryKind.Identity,HoACQueryKind.Semantic,HoACQueryKind.SelectionGroup})
@@ -595,13 +595,19 @@ namespace lilToon.URP.Extensions.Tests
             var rd = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             SetPipeline(rd); Render(); // Bind the shared lane SRV as well as the OB placeholder SRVs.
-            var group = GameObject("Four color ranks").AddComponent<HoObjectBufferGroup>();
-            foreach (var color in new[]{Color.red,Color.green,Color.blue,new Color(1,1,0)})
-                group.parts.Add(new HoObjectBufferPartEntry { name="Rank " + group.parts.Count,displayColor=color });
-            group.Apply();
+            var identities = new List<float>();
+            foreach (var color in new[] { Color.red, Color.green, Color.blue, new Color(1, 1, 0) })
+            {
+                var surface = GameObject("Rank " + identities.Count);
+                surface.AddComponent<MeshRenderer>();
+                var mask = surface.AddComponent<HoObjectBufferGroup>();
+                mask.surfaceDebugColor = color;
+                mask.Apply();
+                identities.Add(mask.groupId / 255f);
+            }
             var material = Keep(new Material(Shader.Find("Hidden/lilToon/URP/AttributeComposite/DebugView")));
-            var id0 = Solid(new Color(group.groupId/255f,0,group.groupId/255f,1/255f));
-            var id1 = Solid(new Color(group.groupId/255f,2/255f,group.groupId/255f,3/255f));
+            var id0 = Solid(new Color(identities[0], 0, identities[1], 0));
+            var id1 = Solid(new Color(identities[2], 0, identities[3], 0));
             void AssertBlend(Color coverage, Color expected)
             {
                 using (var cmd = new CommandBuffer())
@@ -645,11 +651,12 @@ namespace lilToon.URP.Extensions.Tests
                 actors[j] = go.GetComponent<Renderer>();
                 var material = Keep(new Material(Shader.Find("Hidden/lilToon/URP/Tests/OutlineHandoffSubject"))); material.enableInstancing = true;
                 material.SetVector("_TestBand", new Vector4(j * 64, (j+1)*64,0,0)); actors[j].sharedMaterial = material;
-                group.parts.Add(new HoObjectBufferPartEntry { name=j==0 ? "Lower" : "Upper",displayColor=j==0 ? Color.red : Color.green,
-                    tags=HoObjectBufferPartTags.CharacterFull | (j==0 ? HoObjectBufferPartTags.Face : HoObjectBufferPartTags.Eye),renderers=new Object[]{actors[j]} });
+                go.name = j == 0 ? "Lower" : "Upper";
+                RegionFixture.Add(group, new RegionFixture { name=j==0 ? "Lower" : "Upper",displayColor=j==0 ? Color.red : Color.green,
+                    roles=RegionFixtureRole.Subject | (j==0 ? RegionFixtureRole.Face : RegionFixtureRole.Eye),renderers=new Object[]{actors[j]} });
             }
-            group.selections.Add(new HoObjectBufferSelectionEntry { name="Lower selection",displayColor=Color.red,renderers=new Object[]{actors[0]} });
-            group.selections.Add(new HoObjectBufferSelectionEntry { name="Both selection",displayColor=Color.blue,renderers=new Object[]{actors[0],actors[1]} });
+            group.selections.Add(new HoObjectBufferSelectionEntry { name="Lower selection",sharedName="Lower selection",displayColor=Color.red,renderers=new Object[]{actors[0]} });
+            group.selections.Add(new HoObjectBufferSelectionEntry { name="Both selection",sharedName="Both selection",displayColor=Color.blue,renderers=new Object[]{actors[0],actors[1]} });
             group.Apply();
             var volume = GameObject("Color overview volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
@@ -667,19 +674,23 @@ namespace lilToon.URP.Extensions.Tests
                     Assert.That(pixels[i].b,Is.EqualTo(expected.b).Within(.007f),context + " blue " + i);
                 }
             }
-            ac.debugCategory.Override(HoACDebugCategory.Parts); AssertColors(Render(),Color.red,Color.green,"Parts, all ranked coverage and outlines");
+            ac.debugCategory.Override(HoACDebugCategory.Parts); AssertColors(Render(),Color.green,Color.green,"Registered surfaces, ranked coverage and outlines");
             var entries = HoACDebugCatalog.GetEntries(HoACDebugCategory.Parts);
             Assert.That(entries.Count,Is.EqualTo(2),"Selection aliases must not duplicate the name legend");
             foreach (var entry in entries) if (entry.Label.EndsWith(" · Lower",StringComparison.Ordinal)) ac.debugTarget.Override(entry.Key);
             var focus = Render();
-            Assert.That(focus[30+Width*32].r,Is.GreaterThan(.9f));
+            Assert.That(focus[30+Width*32].g,Is.GreaterThan(.9f));
             Assert.That(focus[30+Width*96].g,Is.LessThan(.2f),"Nonselected parts dim in the overview");
             ac.debugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); var mask = Render();
             for (int i = 0; i < mask.Length; i++) Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r+original[i].g : 0).Within(.007f));
             ac.debugTarget.Override(string.Empty); ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview);
             ac.debugCategory.Override(HoACDebugCategory.IdentityGroups); var groupColor = HoACDebugCatalog.GroupColor((uint)group.groupId);
             AssertColors(Render(),groupColor,groupColor,"Identity group");
-            ac.debugCategory.Override(HoACDebugCategory.SelectionGroups); AssertColors(Render(),new Color(.5f,0,.5f),Color.blue,"Overlapping custom groups");
+            var roleTint = new Color(.2f, .6f, 1);
+            var lowerTint = (Color.red * 2 + roleTint * 2 + Color.blue) / 5;
+            var upperTint = (Color.green + roleTint * 2 + Color.blue) / 4;
+            ac.debugCategory.Override(HoACDebugCategory.SelectionGroups);
+            AssertColors(Render(), lowerTint, upperTint, "Overlapping named selections, one contribution per declaration");
             ac.debugTarget.Override("Lower selection"); ac.debugMode.Override(HoAttributeCompositeDebugMode.MaskPreview); mask = Render();
             for (int i = 0; i < mask.Length; i++) Assert.That(mask[i].r,Is.EqualTo(i / Width < 64 ? original[i].r+original[i].g : 0).Within(.007f));
             ac.debugTarget.Override(string.Empty); ac.debugMode.Override(HoAttributeCompositeDebugMode.ColorOverview); ac.debugCategory.Override(HoACDebugCategory.Semantics);
@@ -713,8 +724,14 @@ namespace lilToon.URP.Extensions.Tests
                 var material = Keep(new Material(Shader.Find("Hidden/lilToon/URP/Tests/OutlineHandoffSubject"))); material.enableInstancing = true;
                 material.SetVector("_TestBand", new Vector4(j * 64, (j+1)*64,0,0)); actors[j].sharedMaterial = material;
             }
-            group.parts.Add(new HoObjectBufferPartEntry { name="Shared",renderers=new Object[]{actors[0],actors[1]} });
-            var selection = new HoObjectBufferSelectionEntry { name="GPU selection",renderers=new Object[]{actors[0]} };
+
+            group.useExplicitSurfaceScope = true;
+            group.surfaceScope = actors;
+            var selection = new HoObjectBufferSelectionEntry
+            {
+                name = "GPU selection", localId = "gpu-selection", sharedName = "GPU selection",
+                renderers = new Object[] { actors[0] }
+            };
             group.selections.Add(selection); group.Apply();
             var volume = GameObject("Selection debug volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
@@ -738,6 +755,14 @@ namespace lilToon.URP.Extensions.Tests
             for (int i = 0; i < identity.Length; i++) Assert.That(identity[i].r,Is.EqualTo(original[i].r+original[i].g).Within(.006f),"Identity debug still includes both members pixel " + i);
             ac.debugMode.Override(HoAttributeCompositeDebugMode.Off); layer.maskSemanticName = "Deleted selection"; layer.invertMask = true;
             foreach (var pixel in Render()) Assert.That(pixel.r,Is.LessThan(.001f),"Unresolved inverted group must fail closed");
+            layer.maskSemanticName = selection.sharedName;
+            ac.enable.Override(false);
+            foreach (var pixel in Render()) Assert.That(pixel.r, Is.LessThan(.001f), "Region Mask alone must not publish an AC query");
+            ac.enable.Override(true);
+            layer.invertMask = false;
+            var republished = Render();
+            for (int i = 0; i < republished.Length; i++)
+                Assert.That(republished[i].r, Is.EqualTo(changed[i].r).Within(.006f), "Re-enabling AC rebuilds the camera's publication");
         }
 
         [Category("MaterialPackageIntegration")]
@@ -757,10 +782,10 @@ namespace lilToon.URP.Extensions.Tests
             SceneManager.MoveGameObjectToScene(actor,testScene); actor.transform.localScale = Vector3.one * 1.25f;
             var material = SpecializedOutline(family, 2, Color.black);
             actor.GetComponent<Renderer>().sharedMaterial = material;
-            var group = actor.AddComponent<HoObjectBufferGroup>(); group.parts.Add(new HoObjectBufferPartEntry {
-                name="Face",tags=HoObjectBufferPartTags.CharacterFull | HoObjectBufferPartTags.Face,
+            var group = actor.AddComponent<HoObjectBufferGroup>(); RegionFixture.Add(group, new RegionFixture {
+                name="Face",roles=RegionFixtureRole.Subject | RegionFixtureRole.Face,
                 renderers=new Object[]{actor.GetComponent<Renderer>()} });
-            group.selections.Add(new HoObjectBufferSelectionEntry { name="Native selection",renderers=new Object[]{actor} }); group.Apply();
+            group.selections.Add(new HoObjectBufferSelectionEntry { name="Native selection",sharedName="Native selection",renderers=new Object[]{actor} }); group.Apply();
             var volume = GameObject("Native owner volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
             var stack = profile.Add<ScreenProcessStackVolume>(true); stack.Enable.Override(true);
@@ -789,8 +814,16 @@ namespace lilToon.URP.Extensions.Tests
             material.SetTexture("_HoSemanticMask",Solid(new Color(.75f,0,0,1))); SyncSpecialized(material);
             layer.maskSource = HoACQueryKind.Outline; var weightedShell = Render();
             layer.maskSource = HoACQueryKind.Semantic; layer.maskSemanticName = "Face"; var weightedSemantic = Render();
+            layer.maskSource = HoACQueryKind.SelectionWithMaterial;
+            layer.maskSemanticName = "Native selection";
+            layer.maskMaterialSemanticName = "Face";
+            var weightedSelection = Render();
             for (int i = 0; i < weightedShell.Length; ++i)
-                if (weightedShell[i].r > .99f) Assert.That(weightedSemantic[i].r,Is.EqualTo(.75f).Within(.006f),"Native shell inherits the SurfaceBuffer material mask R channel");
+                if (weightedShell[i].r > .99f)
+                {
+                    Assert.That(weightedSemantic[i].r, Is.EqualTo(.75f).Within(.006f), "Native shell inherits the material mask");
+                    Assert.That(weightedSelection[i].r, Is.EqualTo(weightedSemantic[i].r).Within(.006f), "Named selection preserves the material restriction");
+                }
         }
 
         [TestCase(false), TestCase(true)]
@@ -804,17 +837,17 @@ namespace lilToon.URP.Extensions.Tests
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<HoAttributeCompositeRendererFeature>()));
             rd.rendererFeatures.Add(Keep(ScriptableObject.CreateInstance<ScreenProcessRendererFeature>()));
             SetPipeline(rd); SetCompatibilityMode(compatibility);
-            HoObjectBufferGroup Actor(string name, string family, Vector3 position, Color color, HoObjectBufferPartTags tags)
+            HoObjectBufferGroup Actor(string name, string family, Vector3 position, Color color, RegionFixtureRole tags)
             {
                 var actor = Keep(UnityEngine.GameObject.CreatePrimitive(PrimitiveType.Sphere)); actor.layer = TestLayer;
                 SceneManager.MoveGameObjectToScene(actor,testScene); actor.transform.position = position; actor.transform.localScale = Vector3.one * 1.2f;
                 var material = SpecializedOutline(family, 3, color);
                 actor.GetComponent<Renderer>().sharedMaterial = material;
-                var group = actor.AddComponent<HoObjectBufferGroup>(); group.parts.Add(new HoObjectBufferPartEntry {
-                    name=name,tags=tags | HoObjectBufferPartTags.CharacterFull,renderers=new Object[]{actor.GetComponent<Renderer>()} }); group.Apply(); return group;
+                var group = actor.AddComponent<HoObjectBufferGroup>(); RegionFixture.Add(group, new RegionFixture {
+                    name=name,roles=tags | RegionFixtureRole.Subject,renderers=new Object[]{actor.GetComponent<Renderer>()} }); group.Apply(); return group;
             }
-            var face = Actor("Face","Cloth",new Vector3(-.2f,0,.15f),Color.red,HoObjectBufferPartTags.Face);
-            var hair = Actor("Hair","Hair",new Vector3(.2f,.13f,0),Color.blue,HoObjectBufferPartTags.FrontHair);
+            var face = Actor("Face","Cloth",new Vector3(-.2f,0,.15f),Color.red,RegionFixtureRole.Face);
+            var hair = Actor("Hair","Hair",new Vector3(.2f,.13f,0),Color.blue,RegionFixtureRole.FrontHair);
             var volume = GameObject("Cross-owner volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
             var stack = profile.Add<ScreenProcessStackVolume>(true); stack.Enable.Override(true);
@@ -863,8 +896,8 @@ namespace lilToon.URP.Extensions.Tests
             keyLight.type = LightType.Directional; keyLight.color = Color.white; keyLight.intensity = 1;
             keyLight.shadows = LightShadows.None; keyLight.cullingMask = 1 << TestLayer;
             actor.GetComponent<Renderer>().sharedMaterial = material;
-            var group = actor.AddComponent<HoObjectBufferGroup>(); group.parts.Add(new HoObjectBufferPartEntry {
-                name="Face",tags=HoObjectBufferPartTags.CharacterFull | HoObjectBufferPartTags.Face,renderers=new Object[]{actor.GetComponent<Renderer>()} }); group.Apply();
+            var group = actor.AddComponent<HoObjectBufferGroup>(); RegionFixture.Add(group, new RegionFixture {
+                name="Face",roles=RegionFixtureRole.Subject | RegionFixtureRole.Face,renderers=new Object[]{actor.GetComponent<Renderer>()} }); group.Apply();
             var volume = GameObject("Stencil motion volume").AddComponent<Volume>(); volume.isGlobal = true;
             var profile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume.sharedProfile = profile;
             var stack = profile.Add<ScreenProcessStackVolume>(true); stack.Enable.Override(true);

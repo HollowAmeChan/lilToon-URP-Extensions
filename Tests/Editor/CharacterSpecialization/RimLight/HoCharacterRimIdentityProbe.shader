@@ -30,10 +30,10 @@ Shader "Hidden/HoRim/IdentityProbe"
                     return float4(a,b,c,1);
                 }
                 uint identity = (uint)round(_HoRimProbeIdentity);
-                return float4(HoRimReceivesIdentity(identity, _HoRimProbeGroup),
-                    HoRimReceivesIdentity(identity, _HoRimProbePart),
-                    HoRimReceivesIdentity(identity, _HoRimProbeSelection),
-                    HoRimReceivesIdentity(identity, _HoRimProbeOther));
+                return float4(HoAC_MatchesSurface(identity, _HoRimProbeGroup),
+                    HoAC_MatchesSurface(identity, _HoRimProbePart),
+                    HoAC_MatchesSurface(identity, _HoRimProbeSelection),
+                    HoAC_MatchesSurface(identity, _HoRimProbeOther));
             }
             ENDHLSL
         }

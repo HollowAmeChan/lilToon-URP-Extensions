@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTShadow;
@@ -54,8 +55,12 @@ public static class HoMmdRTShadowDiagnostics
                 throw new InvalidOperationException("Existing receiver targets a different group: " + PathOf(existing.transform));
             Undo.RecordObject(receiver, "接入舞台 RTShadow 接收");
             receiver.objectGroup = existing;
-            if (added) { receiver.receiveWholeGroup = true; receiver.receiveAllLights = true; }
-            log.Add("Existing group: " + PathOf(existing.transform));
+            if (added)
+            {
+                BindStageSelection(existing, receiver, members);
+                receiver.receiveAllLights = true;
+            }
+            log.Add("Existing Region Mask: " + PathOf(existing.transform));
         }
         var missing = candidates.Where(x => !assigned.Contains(x)).ToArray();
         if (missing.Length > 0)
@@ -68,16 +73,15 @@ public static class HoMmdRTShadowDiagnostics
                 holder.transform.SetParent(stage.transform, false);
             }
             var group = Undo.AddComponent<HoObjectBufferGroup>(holder);
-            group.parts = missing.Select((r, i) => new HoObjectBufferPartEntry {
-                name = $"{i + 1:00} · {r.name}", renderers = new Object[] { r }
-            }).ToList();
-            group.Apply();
+            group.useExplicitSurfaceScope = true;
+            group.includeSurfaceChildren = false;
+            group.surfaceScope = missing;
             var receiver = Undo.AddComponent<HoRTShadowReceiver>(holder);
             receiver.objectGroup = group;
-            receiver.receiveWholeGroup = true;
+            BindStageSelection(group, receiver, missing);
             receiver.receiveAllLights = true;
-            EditorUtility.SetDirty(group); EditorUtility.SetDirty(receiver);
-            log.Add($"Added group {group.groupId}, parts={missing.Length}: " + PathOf(holder.transform));
+            EditorUtility.SetDirty(receiver);
+            log.Add($"Added Region Mask {group.groupId}, surfaces={missing.Length}: " + PathOf(holder.transform));
         }
         EditorSceneManager.MarkSceneDirty(scene);
         bool saved = !hadUnsavedChanges && EditorSceneManager.SaveScene(scene);
@@ -89,6 +93,23 @@ public static class HoMmdRTShadowDiagnostics
         File.WriteAllLines(output, log);
         EditorApplication.QueuePlayerLoopUpdate(); SceneView.RepaintAll();
         return output;
+    }
+
+    private static void BindStageSelection(HoObjectBufferGroup mask, HoRTShadowReceiver receiver, IEnumerable<Renderer> members)
+    {
+        const string selectionId = "$stage/shadow-receivers";
+        Undo.RecordObject(mask, "配置舞台阴影接收选区");
+        var selection = mask.selections.Find(entry => entry != null && entry.localId == selectionId);
+        if (selection == null)
+        {
+            selection = new HoObjectBufferSelectionEntry { localId = selectionId, name = "舞台阴影接收" };
+            mask.selections.Add(selection);
+        }
+        selection.renderers = members.Cast<Object>().ToArray();
+        selection.includeChildren = false;
+        receiver.receiverSelectionIds = new List<string> { selectionId };
+        mask.Apply();
+        EditorUtility.SetDirty(mask);
     }
 
     public static string Run(HoMmdVideoWorkshop.Request request)
@@ -396,18 +417,16 @@ public static class HoMmdRTShadowDiagnostics
     {
         var group = receiver.objectGroup;
         var renderers = new List<Renderer>();
-        if (group != null) group.GetAssignedRenderers(renderers);
+        receiver.GetReceiverRenderers(renderers);
         return new Receiver {
             name = PathOf(receiver.transform), enabled = receiver.isActiveAndEnabled,
             group = group != null ? PathOf(group.transform) : "<missing>",
-            validGroup = group != null && (bool)typeof(HoObjectBufferRegistry).GetMethod("IsGroupValid",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
-                .Invoke(null, new object[] { group }),
+            validGroup = HoACSurfaceCatalog.TryGetScope(group, out _),
             groupId = group != null ? group.groupId : 0,
-            wholeGroup = receiver.receiveWholeGroup, allLights = receiver.receiveAllLights,
-            selectedParts = receiver.receiverParts.ToArray(),
-            identities = group != null ? group.GetPartNames().Select(x => x + "=" +
-                HoObjectBufferRegistry.GetPartId(group.groupId, x)).ToArray() : Array.Empty<string>(),
+            allLights = receiver.receiveAllLights,
+            selectedRegions = receiver.receiverSelectionIds.ToArray(),
+            identities = renderers.Select(renderer => PathOf(renderer.transform) + "=" +
+                HoACSurfaceCatalog.GetSurfaceIdentity(renderer)).ToArray(),
             materials = renderers.SelectMany(x => x.sharedMaterials.Where(m => m != null)
                 .Select(m => $"{PathOf(x.transform)} / {m.name} / {m.shader.name} / " +
                     string.Join(" ", new[] { "_UseShadow", "_ShadowReceive", "_ShadowStrength", "_HoRTShadowReceive" }
@@ -527,5 +546,5 @@ public static class HoMmdRTShadowDiagnostics
     [Serializable] sealed class Report { public string scene, device, shadowBackend, status, rendererSource, capturePath, consumerWitness, perLightScreenVisibility; public bool hardwareRayTracing; public string[] features, lights, rendererCasting; public Frame[] frames; public Receiver[] receivers; }
     [Serializable] sealed class Frame { public string mode, camera, featureCamera, status, host, configured, effective; public bool featureActive, managedRtEnabled, effectiveSettingsAvailable, ordinaryMainMaps; public int requestedLights, hostRequests, scheduledLights, writtenProducts, rayDispatches; public float activeGlobal, consumerDebugGlobal, characterCast, legacyCast; public Product[] products; public string[] rejected; }
     [Serializable] sealed class Product { public string light, reconstruction, rawReadback; public int slot, width, height, receivers, shadowPixels, rayDispatches; public long renderSerial; public bool currentProduct; public int[] statusCounts; public float minimumVisibility, meanVisibility; public float[] blockerDistances; public string[] validOwners; }
-    [Serializable] sealed class Receiver { public string name, group; public bool enabled, validGroup, wholeGroup, allLights; public int groupId; public string[] selectedParts, identities, materials; }
+    [Serializable] sealed class Receiver { public string name, group; public bool enabled, validGroup, allLights; public int groupId; public string[] selectedRegions, identities, materials; }
 }

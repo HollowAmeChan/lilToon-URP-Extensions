@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using lilToon.URP.Extensions.PostProcessing;
 using lilToon.URP.Extensions.AttributeComposite;
-using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEditor.Rendering;
@@ -545,43 +544,34 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             float labelWidth = Mathf.Max(0.0f, enableRect.x - row.x - 4.0f);
             EditorGUI.LabelField(
                 new Rect(row.x, row.y, labelWidth, row.height),
-                new GUIContent("遮罩", "通过 AC 选择语义、身份或几何覆盖率，并在指定范围内反选。输入缺失时遮罩为零；调试直出选择结果。"));
+                new GUIContent("遮罩", "从 AC 选择具名选区、表面或几何覆盖率。反选在指定范围内生效，调试直接预览本层遮罩。"));
             useMask.boolValue = EditorGUI.ToggleLeft(enableRect, "启用", useMask.boolValue);
             invertMask.boolValue = EditorGUI.ToggleLeft(invertRect, "反转", invertMask.boolValue);
             debugMask.boolValue = EditorGUI.ToggleLeft(debugRect, "调试", debugMask.boolValue);
             y += LineHeight + LineSpacing;
             if (!useMask.boolValue && !debugMask.boolValue) return;
-            DrawPropertyLine(rect, ref y, element, "maskSource", "遮罩来源");
-            HoACQueryKind source = (HoACQueryKind)element.FindPropertyRelative("maskSource").intValue;
-            if (source == HoACQueryKind.Semantic)
-            {
-                SerializedProperty name = element.FindPropertyRelative("maskSemanticName");
-                var entries = HoSemanticSchema.Declarations;
-                var labels = new string[entries.Count + 1];
-                labels[0] = "未声明：" + name.stringValue;
-                int selected = 0;
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    labels[i + 1] = entries[i].displayName + "（" + entries[i].name + "）";
-                    if (entries[i].name == name.stringValue) selected = i + 1;
-                }
-                EditorGUI.BeginChangeCheck();
-                int next = EditorGUI.Popup(new Rect(rect.x, y, rect.width, LineHeight), "语义", selected, labels);
-                if (EditorGUI.EndChangeCheck() && next > 0) name.stringValue = entries[next - 1].name;
-                y += LineHeight + LineSpacing;
-            }
-            else if (source == HoACQueryKind.SelectionGroup)
+            var sourceProperty = element.FindPropertyRelative("maskSource");
+            var sourceRect = new Rect(rect.x, y, rect.width, LineHeight);
+            EditorGUI.BeginProperty(sourceRect, new GUIContent("遮罩来源"), sourceProperty);
+            sourceProperty.intValue = EditorGUI.IntPopup(sourceRect, "遮罩来源", sourceProperty.intValue,
+                MaskSourceLabels, MaskSourceValues);
+            EditorGUI.EndProperty();
+            y += LineHeight + LineSpacing;
+            var source = (HoACQueryKind)sourceProperty.intValue;
+            if (source is HoACQueryKind.SelectionGroup or HoACQueryKind.SelectionWithMaterial)
             {
                 var name = element.FindPropertyRelative("maskSemanticName");
-                var names = HoObjectBufferRegistry.GetSelectionNames();
+                var names = HoACSurfaceCatalog.SharedSelectionNames;
                 var labels = new string[names.Count + 1];
-                labels[0] = "未声明：" + name.stringValue;
+                labels[0] = "未指定";
                 int selected = 0;
                 for (int i = 0; i < names.Count; i++)
                 {
                     labels[i + 1] = names[i];
                     if (names[i] == name.stringValue) selected = i + 1;
                 }
+                if (selected == 0 && !string.IsNullOrEmpty(name.stringValue))
+                    labels[0] = "选区已失效（" + name.stringValue + "）";
                 EditorGUI.BeginChangeCheck();
                 int next = EditorGUI.Popup(new Rect(rect.x, y, rect.width, LineHeight), "共享选区", selected, labels);
                 if (EditorGUI.EndChangeCheck() && next > 0) name.stringValue = names[next - 1];
@@ -589,6 +579,22 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             }
             else if (source == HoACQueryKind.Group || source == HoACQueryKind.Identity)
                 DrawPropertyLine(rect, ref y, element, "maskId", source == HoACQueryKind.Group ? "遮罩 ID" : "完整身份 ID");
+            if (source == HoACQueryKind.SelectionWithMaterial)
+            {
+                var filter = element.FindPropertyRelative("maskMaterialSemanticName");
+                var entries = HoSemanticSchema.Declarations;
+                var labels = new string[entries.Count];
+                int selected = -1;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    labels[i] = entries[i].displayName;
+                    if (entries[i].name == filter.stringValue) selected = i;
+                }
+                EditorGUI.BeginChangeCheck();
+                int next = EditorGUI.Popup(new Rect(rect.x, y, rect.width, LineHeight), "材质限定", selected, labels);
+                if (EditorGUI.EndChangeCheck() && next >= 0) filter.stringValue = entries[next].name;
+                y += LineHeight + LineSpacing;
+            }
             DrawPropertyLine(rect, ref y, element, "maskDomain", "选择与反选范围");
             HoACQueryDescriptor query = ResolveMask(element);
             if (!string.IsNullOrEmpty(query.Error))
@@ -598,11 +604,22 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             }
         }
 
+        private static readonly string[] MaskSourceLabels =
+        {
+            "已登记表面", "具名选区", "具名选区 + 材质限定", "整个区域遮罩", "表面身份", "场景几何", "描边", "全屏"
+        };
+        private static readonly int[] MaskSourceValues =
+        {
+            (int)HoACQueryKind.TotalCoverage, (int)HoACQueryKind.SelectionGroup, (int)HoACQueryKind.SelectionWithMaterial,
+            (int)HoACQueryKind.Group, (int)HoACQueryKind.Identity, (int)HoACQueryKind.Geometry,
+            (int)HoACQueryKind.Outline, (int)HoACQueryKind.Screen
+        };
+
         private static int GetMaskExtraLineCount(SerializedProperty element)
         {
             if (!element.FindPropertyRelative("useMask").boolValue && !element.FindPropertyRelative("debugMask").boolValue) return 0;
             HoACQueryKind source = (HoACQueryKind)element.FindPropertyRelative("maskSource").intValue;
-            return 2 + (source == HoACQueryKind.Semantic || source == HoACQueryKind.SelectionGroup || source == HoACQueryKind.Group || source == HoACQueryKind.Identity ? 1 : 0)
+            return 2 + (source == HoACQueryKind.SelectionWithMaterial ? 2 : source == HoACQueryKind.SelectionGroup || source == HoACQueryKind.Group || source == HoACQueryKind.Identity ? 1 : 0)
                 + (string.IsNullOrEmpty(ResolveMask(element).Error) ? 0 : 2);
         }
 
@@ -611,7 +628,8 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             return HoACQueryDescriptor.Resolve((HoACQueryKind)element.FindPropertyRelative("maskSource").intValue,
                 element.FindPropertyRelative("maskSemanticName").stringValue,
                 element.FindPropertyRelative("maskId").intValue,
-                (HoACMaskDomain)element.FindPropertyRelative("maskDomain").intValue);
+                (HoACMaskDomain)element.FindPropertyRelative("maskDomain").intValue,
+                element.FindPropertyRelative("maskMaterialSemanticName").stringValue);
         }
 
         private static void DrawPropertyLine(Rect rect, ref float y, SerializedProperty element, string propertyName, string label)
@@ -866,6 +884,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             SetEnum(element, "maskSource", (int)HoACQueryKind.TotalCoverage);
             SetEnum(element, "maskDomain", (int)HoACMaskDomain.Screen);
             SetString(element, "maskSemanticName", string.Empty);
+            SetString(element, "maskMaterialSemanticName", string.Empty);
             SetInt(element, "maskId", 1);
 
             switch (effect)

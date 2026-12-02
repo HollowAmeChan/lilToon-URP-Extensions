@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.AttributeComposite;
-using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.Debugging;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -718,6 +717,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                     passData.shadowInputs = HoCharacterCaptureShadowPass.UseDrawInputs(builder, shadowInputs, eye: false);
 
                     builder.UseRendererList(passData.rendererList);
+                    HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, acResources);
                     builder.SetRenderAttachment(eyeColorTexture, 0, AccessFlags.WriteAll);
                     builder.SetRenderAttachment(eyeDataTexture, 1, AccessFlags.WriteAll);
                     builder.SetRenderAttachmentDepth(captureDepthTexture, AccessFlags.WriteAll);
@@ -753,6 +753,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                     passData.shadowInputs = HoCharacterCaptureShadowPass.UseDrawInputs(builder, shadowInputs, eye: true);
 
                     builder.UseRendererList(passData.rendererList);
+                    HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, acResources);
                     builder.SetRenderAttachment(eyeColorTexture, 0, AccessFlags.ReadWrite);
                     builder.SetRenderAttachment(eyeDataTexture, 1, AccessFlags.ReadWrite);
                     builder.SetRenderAttachmentDepth(captureDepthTexture, AccessFlags.ReadWrite);
@@ -983,7 +984,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                     passData.objectSemanticLowTexture = objectSemanticLowTexture;
                     passData.objectSemanticHighTexture = objectSemanticHighTexture;
                     passData.material = subjectOutlineMaterial;
-                    passData.sourceParams = new Vector4(Mathf.Clamp((int)settings.enhancedOutlineSourceChannel, 0, 7), 0.0f, 0.0f, 0.0f);
+                    passData.sourceParams = new Vector4((float)HoCharacterSemanticChannel.CharacterBody, 0.0f, 0.0f, 0.0f);
 
                     // 相机颜色在这趟里从来没有被采样（同 #7 的 shader）：去掉假读，改 DrawProcedural。
                     builder.UseTexture(passData.objectSemanticLowTexture, AccessFlags.Read);
@@ -1229,7 +1230,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
                     context.cmd.SetGlobalTexture(HoCharacterSpecializationShaderConstants.ObjectSemanticLowTextureId, data.objectSemanticLowTexture);
                     context.cmd.SetGlobalTexture(HoCharacterSpecializationShaderConstants.ObjectSemanticHighTextureId, data.objectSemanticHighTexture);
-                    context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id0TextureId, data.identityId0Texture);
+                    HoAttributeCompositeBindings.BindLayer0Identity(context.cmd, data.identityId0Texture);
                     context.cmd.SetGlobalVector(HoCharacterSpecializationShaderConstants.ScreenTexelSizeId, data.screenTexelSize);
                     context.cmd.SetGlobalVector(HoCharacterSpecializationShaderConstants.OutlineHeightPlane0Id, data.outlineHeightPlane0);
                     context.cmd.SetGlobalVector(HoCharacterSpecializationShaderConstants.OutlineHeightPlane1Id, data.outlineHeightPlane1);
@@ -1357,9 +1358,10 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             var drawing = RenderingUtils.CreateDrawingSettings(CaptureInputShaderTagId, renderingData,
                 cameraData, lightData, SortingCriteria.CommonTransparent);
             var list = new RendererListParams(renderingData.cullResults, drawing, filteringSettings);
-            RecordCaptureInput(graph, "Ho Capture Face Shadow Input", list, face, depth, 1, true);
+            var acResources = frameData.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
+            RecordCaptureInput(graph, acResources, "Ho Capture Face Shadow Input", list, face, depth, 1, true);
             if (needsEyeCapture)
-                RecordCaptureInput(graph, "Ho Capture Eye Shadow Input", list, eye, depth, 2, false);
+                RecordCaptureInput(graph, acResources, "Ho Capture Eye Shadow Input", list, eye, depth, 2, false);
 
             var product = frameData.GetOrCreate<HoCharacterCaptureInputFrameData>();
             product.FaceSurface = face;
@@ -1370,7 +1372,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         }
 
         private static void RecordCaptureInput(
-            RenderGraph graph, string name, RendererListParams list, TextureHandle surface,
+            RenderGraph graph, HoAttributeCompositeRenderGraphResources acResources, string name, RendererListParams list, TextureHandle surface,
             TextureHandle depth, int mode, bool clearDepthStencil)
         {
             using var builder = graph.AddRasterRenderPass<CaptureInputPassData>(name, out var pass, ProfilingSampler);
@@ -1378,6 +1380,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             pass.mode = mode;
             pass.clearDepthStencil = clearDepthStencil;
             builder.UseRendererList(pass.rendererList);
+            HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, acResources);
             builder.SetRenderAttachment(surface, 0, AccessFlags.WriteAll);
             HoCharacterCaptureShadowPass.PublishSurface(builder, surface, eye: mode == 2);
             builder.SetRenderAttachmentDepth(depth, clearDepthStencil ? AccessFlags.WriteAll : AccessFlags.ReadWrite);

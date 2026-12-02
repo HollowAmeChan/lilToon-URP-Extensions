@@ -105,6 +105,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     data.properties = new MaterialPropertyBlock();
                     data.selections = (TextureHandle[])r.selectionTextures.Clone(); data.surfaceAvailable = r.HasSurfaceSemantics || r.HasCorrelatedSemantics;
                     builder.UseTexture(data.id0,AccessFlags.Read); builder.UseTexture(data.outline,AccessFlags.Read);
+                    HoAttributeCompositeBindings.ReadSurfaceSemantics(builder, r);
                     for (int i = 0; i < 4; ++i)
                     {
                         builder.UseTexture(data.selections[i],AccessFlags.Read);

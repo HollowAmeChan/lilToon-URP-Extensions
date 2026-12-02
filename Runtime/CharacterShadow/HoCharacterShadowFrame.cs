@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using lilToon.URP.Extensions.ObjectBuffer;
+using lilToon.URP.Extensions.AttributeComposite;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,6 +21,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
         internal readonly Vector4[] depthParameters = new Vector4[MaxSlices];
         private readonly List<HoCharacterShadow> subjects = new List<HoCharacterShadow>();
         private readonly HashSet<int> groups = new HashSet<int>();
+        private readonly List<uint> receivers = new List<uint>();
         private readonly Vector3[] corners = new Vector3[8];
         private readonly Plane[] cameraPlanes = new Plane[6];
         private readonly List<Bounds> casterBounds = new List<Bounds>();
@@ -51,7 +52,6 @@ namespace lilToon.URP.Extensions.CharacterShadow
             frame.cameraView = cameraView;
             frame.cameraProjection = cameraProjection;
             frame.softnessRadiusWorld = config.softnessRadiusWorld;
-            HoObjectBufferRegistry.EnsureBuilt();
             List<HoCharacterShadow> subjects = frame.subjects;
             subjects.Clear();
             subjects.AddRange(HoCharacterShadow.Active);
@@ -76,8 +76,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
             {
                 subject.atlasSlice = -1;
                 var group = subject.objectGroup;
-                if (group == null || !group.isActiveAndEnabled || !HoObjectBufferRegistry.IsGroupValid(group)
-                    || group.groupId <= 0 || group.groupId > 255)
+                if (!HoACSurfaceCatalog.TryGetScope(group, out int scope))
                 { subject.status = "需要有效的区域遮罩"; continue; }
                 subject.GetWorldCorners(corners);
                 Bounds visibleBounds = new Bounds(corners[0], Vector3.zero);
@@ -86,47 +85,18 @@ namespace lilToon.URP.Extensions.CharacterShadow
                 { subject.status = "接收盒在当前相机外"; continue; }
                 if (frame.slices.Count >= capacity)
                 { subject.status = "图集容量不足，使用普通天光投影"; continue; }
-                if (groups.Contains(group.groupId))
+                if (groups.Contains(scope))
                 { subject.status = "该区域遮罩已有一个有效的角色阴影组件"; continue; }
                 int index = frame.slices.Count;
                 System.Array.Clear(frame.partMasks, index * 64, 64);
-                bool hasReceiver = false;
-                bool namedReceivers = subject.UsesNamedSelections;
-                if (!namedReceivers)
+                HoACSurfaceCatalog.CollectReceiverIdentities(group, scope,
+                    subject.receiverSelectionIds, frame.receivers);
+                if (frame.receivers.Count == 0) { subject.status = "没有匹配的接收区域"; continue; }
+                foreach (uint identity in frame.receivers)
                 {
-                    IReadOnlyList<string> partNames = group.GetPartNames();
-                    for (int partIndex = 0; partIndex < partNames.Count; partIndex++)
-                    {
-                        string name = partNames[partIndex];
-                        if (!subject.receiveWholeGroup && !subject.receiverParts.Contains(name)) continue;
-                        uint identity = HoObjectBufferRegistry.GetPartId(group.groupId, name);
-                        if (identity == 0) continue;
-                        int slot = (int)(identity & 255);
-                        frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
-                        hasReceiver = true;
-                    }
+                    int slot = (int)(identity & 255);
+                    frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
                 }
-                // Named selection membership is resolved against each surface identity.
-                // Legacy assignments inherit the canonical slot for older assets.
-                foreach (HoObjectPartData row in HoObjectBufferRegistry.GetGroupPartRows(group.groupId))
-                {
-                    int slot = (int)(row.partId & 255);
-                    if (namedReceivers)
-                    {
-                        bool matches = group.MatchesSelection(row.partId, subject.receiverSelectionIds);
-                        if (matches)
-                        {
-                            frame.partMasks[index * 64 + slot / 4][slot % 4] = 1;
-                            hasReceiver = true;
-                        }
-                    }
-                    else if (row.reserved != 0)
-                    {
-                        int canonicalSlot = (int)(row.reserved & 255);
-                        frame.partMasks[index * 64 + slot / 4][slot % 4] = frame.partMasks[index * 64 + canonicalSlot / 4][canonicalSlot % 4];
-                    }
-                }
-                if (!hasReceiver) { subject.status = "没有匹配的接收区域"; continue; }
 
                 if (!collectedCasterBounds)
                 {
@@ -140,9 +110,9 @@ namespace lilToon.URP.Extensions.CharacterShadow
                     casterBounds, frame.resolution, config.filterPaddingTexels, config.depthBias, config.normalBias,
                     cachedSlice);
                 if (slice == null) { subject.status = "包围盒变换无效"; continue; }
-                groups.Add(group.groupId);
+                groups.Add(scope);
                 frame.slices.Add(slice);
-                frame.groupSlices[group.groupId / 4][group.groupId % 4] = index + 1;
+                frame.groupSlices[scope / 4][scope % 4] = index + 1;
                 frame.worldToShadow[index] = slice.worldToShadow;
                 frame.worldToBounds[index] = Matrix4x4.Scale(new Vector3(1 / subject.size.x, 1 / subject.size.y, 1 / subject.size.z))
                     * Matrix4x4.Translate(-subject.center) * subject.Anchor.worldToLocalMatrix;

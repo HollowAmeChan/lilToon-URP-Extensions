@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using lilToon.URP.Extensions.GeometryData;
-using lilToon.URP.Extensions.ObjectBuffer;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.ReferenceFrame;
 using UnityEngine;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
-    /// <summary>Consumer adapter: associates OB screen identities with Renderer-scoped reference frames.</summary>
+    /// <summary>Associates AC surface identities with Renderer-scoped reference frames.</summary>
     public sealed class HoCharacterReferenceFrameBuffer : IDisposable
     {
         public const int IdentityCapacity = 65536;
@@ -35,7 +34,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         public GraphicsBuffer Capture()
         {
             if (disposed) throw new ObjectDisposedException(nameof(HoCharacterReferenceFrameBuffer));
-            HoObjectBufferRegistry.EnsureBuilt();
             // Palette row 0 is invalid. Camera changes do not alter this shared world data.
             PendingFrames.Clear();
             PendingFrames.Add(default);
@@ -57,7 +55,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             // OB identities can represent several Renderers. Ambiguity stays invalid rather than choosing a producer.
             foreach (var binding in RendererFrames)
             {
-                uint identity = HoGeometryRendererBinding.GetManagedValue(binding.Key) & 0xffffu;
+                uint identity = HoACSurfaceCatalog.GetSurfaceIdentity(binding.Key);
                 if (identity == 0 || ConflictingIdentities.Contains(identity)) continue;
                 uint index = binding.Value;
                 if (index == 0 || (PendingIdentities[identity] != 0 && PendingIdentities[identity] != index))

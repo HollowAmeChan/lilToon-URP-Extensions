@@ -1,5 +1,4 @@
 using lilToon.URP.Extensions.AttributeComposite;
-using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.Editor;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -140,7 +139,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                     EditorGUI.DrawRect(new Rect(rect.x + 2, rect.y + 3, 14, 14), entry.Color);
                     bool current = debugTarget.value.stringValue == entry.Key;
                     if (GUI.Button(new Rect(rect.x + 22, rect.y, rect.width - 22, rect.height),
-                        new GUIContent(entry.Label, "点击突出显示，再次点击取消；重叠的选择组或语义会混色。"),
+                        new GUIContent(entry.Label, "点击突出显示，再次点击取消。重叠的具名选区会混色。"),
                         current ? EditorStyles.miniButton : EditorStyles.label))
                     {
                         debugTarget.value.stringValue = current && mode == HoAttributeCompositeDebugMode.ColorOverview ? string.Empty : entry.Key;
@@ -167,7 +166,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
             for (int i = 0; i < DiagnosticModes.Length; i++)
                 if (System.Array.IndexOf(DiagnosticModes[i], currentMode) >= 0) diagnosticFamily = i;
             EditorGUI.BeginChangeCheck();
-            int family = EditorGUILayout.Popup("检查内容", diagnosticFamily, new[] { "几何与输入", "语义合成", "关联与精度", "原始通道与兼容视图" });
+            int family = EditorGUILayout.Popup("检查内容", diagnosticFamily, new[] { "几何与输入", "语义合成", "关联与精度", "原始通道" });
             bool changedFamily = EditorGUI.EndChangeCheck();
             diagnosticFamily = family;
             var modes = DiagnosticModes[family];
@@ -210,7 +209,7 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
                 case HoAttributeCompositeDebugMode.LaneSemanticId: return "语义通道编号";
                 case HoAttributeCompositeDebugMode.LaneObjectMask: return "语义通道声明";
                 case HoAttributeCompositeDebugMode.IdentityGroupCoverage: return "旧身份组遮罩";
-                case HoAttributeCompositeDebugMode.SelectionGroupCoverage: return "旧选择组遮罩";
+                case HoAttributeCompositeDebugMode.SelectionGroupCoverage: return "具名选区覆盖率";
                 default: return mode.ToString();
             }
         }
@@ -276,11 +275,11 @@ namespace lilToon.URP.Extensions.Editor.AttributeComposite
             switch (mode)
             {
                 case HoAttributeCompositeDebugMode.IdentityGroupCoverage:
-                    return "所选身份组的可见覆盖率，包含归属于该组的部件与描边。白 = 命中，黑 = 未命中。";
+                    return "所选区域遮罩的可见覆盖率，包含登记的表面和描边。白色表示命中，黑色表示未命中。";
                 case HoAttributeCompositeDebugMode.SelectionGroupCoverage:
                     return "区域遮罩具名选区的可见覆盖率，包含成员及其描边。同一对象可加入多个选区。白色表示命中，黑色表示未命中，暗红色表示查询或输入缺失。";
                 case HoAttributeCompositeDebugMode.LaneCoverage:
-                    return "内置语义，非自定义选择组。上下半屏各一组：RGBA = 连续四条语义 lane 的覆盖率。";
+                    return "材质限定。上下半屏的 RGBA 各显示四条语义通道的覆盖率。";
                 case HoAttributeCompositeDebugMode.LaneSemanticId:
                     return "上下半屏各一组：RGBA = 连续四条 lane 的 SemanticId（÷255 显示）。";
                 case HoAttributeCompositeDebugMode.LaneObjectMask:

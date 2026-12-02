@@ -1,7 +1,7 @@
 #ifndef HO_AC_CORRELATED_COMPOSE_INCLUDED
 #define HO_AC_CORRELATED_COMPOSE_INCLUDED
 #include "HoACRawIdentity.hlsl"
-#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/CharacterSpecialization/Shaders/HoCharacterRegionMasks.hlsl"
+#include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 TEXTURE2D_X(_HoACSemanticWrittenCoverageTexture);
 TEXTURE2D_X(_HoACSemanticWeightedCoverageTexture);
 TEXTURE2D_X(_HoACSemanticAssociationStatusTexture);
@@ -42,7 +42,7 @@ float3 HoAC_CorrelatedLane(float2 uv,uint bit)
     uint4 tags=0;
     [unroll] for(uint i=0;i<4;i++)
     {
-        if(ids[i]!=0u) tags[i]=HoCharacterRegionMask(ids[i]);
+        if(ids[i]!=0u) tags[i]=HoAC_SurfaceSemanticBits(ids[i]);
     }
     return HoAC_CorrelatedLaneFromTags(bit,tags,c,w,v);
 }
