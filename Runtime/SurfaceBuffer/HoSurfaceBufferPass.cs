@@ -1,5 +1,6 @@
 #pragma warning disable CS0618, CS0672
 
+using Unity.Collections;
 using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.Debugging;
 using lilToon.URP.Extensions.GeometryBuffer;
@@ -14,7 +15,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     /// <summary>
     /// SB 的数值 pass：六张数值图（含 HDR Emission）+ owner，共七个 MRT。
     /// <list type="bullet">
-    /// <item>**独立深度**：不读别人的深度；发布已有附件供消费者验证关联，不增加分配或 MRT。</item>
+    /// <item>数值深度供消费者验证表面关联。只在合格相机上借用已就绪的不透明预通道深度。</item>
     /// <item>**透明不生产**：队列上限压在上不透明段末尾（多层透明没有唯一表面真值，<see cref="HoSurfaceBufferSettings.maxRenderQueue"/>）。</item>
     /// <item>**owner = RSUV 的低 16 bit**（与 OB 写的 `partId` 同一个值），所以 AC 能用它跟 OB 层 0 的 IdentityId 逐像素对齐。</item>
     /// </list>
@@ -23,6 +24,15 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     {
         private static readonly ProfilingSampler ProfilingSampler = HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer");
         private static readonly Color[] ClearColors = new Color[HoSurfaceBufferShaderConstants.ValueAttachmentCount];
+        private static readonly ShaderTagId[] CameraDepthStateTags = { ShaderTagId.none };
+        private static readonly RenderStateBlock[] CameraDepthStates =
+        {
+            new RenderStateBlock(RenderStateMask.Depth | RenderStateMask.Stencil)
+            {
+                depthState = new DepthState(false, CompareFunction.Equal),
+                stencilState = default
+            }
+        };
 
         private HoSurfaceBufferSettings settings;
         private FilteringSettings filteringSettings;
@@ -253,7 +263,11 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 useDynamicScaleExplicit = cameraData.cameraTargetDescriptor.useDynamicScaleExplicit,
                 vrUsage = cameraData.cameraTargetDescriptor.vrUsage
             };
-            TextureHandle depth = renderGraph.CreateTexture(depthDescriptor);
+            TextureHandle cameraDepth = settings.reuseCameraDepth
+                ? GetReusableCameraDepth(renderGraph, frameData, cameraData, depthDescriptor)
+                : TextureHandle.nullHandle;
+            bool useCameraDepth = cameraDepth.IsValid();
+            TextureHandle depth = useCameraDepth ? cameraDepth : renderGraph.CreateTexture(depthDescriptor);
 
             DrawingSettings drawingSettings = RenderingUtils.CreateDrawingSettings(
                 new System.Collections.Generic.List<ShaderTagId> { HoSurfaceBufferShaderConstants.ShaderTagId },
@@ -263,9 +277,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 SortingCriteria.CommonOpaque);
             RendererListParams rendererListParams = new RendererListParams(renderingData.cullResults, drawingSettings, filteringSettings);
 
-            using (var builder = renderGraph.AddRasterRenderPass<SurfacePassData>("Ho-SurfaceBuffer Surface", out SurfacePassData passData, ProfilingSampler))
+            string passName = useCameraDepth ? "Ho-SurfaceBuffer Surface (Camera Depth)" : "Ho-SurfaceBuffer Surface";
+            using (var builder = renderGraph.AddRasterRenderPass<SurfacePassData>(passName, out SurfacePassData passData, ProfilingSampler))
             {
-                passData.rendererList = renderGraph.CreateRendererList(rendererListParams);
+                passData.rendererList = CreateRendererList(renderGraph, rendererListParams, useCameraDepth);
                 passData.colorTexture = color;
                 passData.emissionTexture = emission;
                 passData.normalTexture = normal;
@@ -285,7 +300,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 builder.SetRenderAttachment(reflection, HoSurfaceBufferShaderConstants.ReflectionAttachment, AccessFlags.Write);
                 builder.SetRenderAttachment(classification, HoSurfaceBufferShaderConstants.ClassificationAttachment, AccessFlags.Write);
                 builder.SetRenderAttachment(owner, HoSurfaceBufferShaderConstants.OwnerAttachment, AccessFlags.Write);
-                builder.SetRenderAttachmentDepth(depth, AccessFlags.Write);
+                builder.SetRenderAttachmentDepth(depth, useCameraDepth ? AccessFlags.Read : AccessFlags.Write);
                 builder.SetGlobalTextureAfterPass(color, HoSurfaceBufferShaderConstants.ColorTextureId);
                 builder.SetGlobalTextureAfterPass(emission, HoSurfaceBufferShaderConstants.EmissionTextureId);
                 builder.SetGlobalTextureAfterPass(depth, HoSurfaceBufferShaderConstants.DepthTextureId);
@@ -315,6 +330,45 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             resources.classificationTexture = classification;
             resources.ownerTexture = owner;
 
+        }
+
+        private TextureHandle GetReusableCameraDepth(RenderGraph graph, ContextContainer frame,
+            UniversalCameraData camera, in TextureDesc privateDepth)
+        {
+            if (camera.camera == null || camera.renderType != CameraRenderType.Base || camera.xr.enabled
+                || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView)
+                || camera.cameraTargetDescriptor.msaaSamples != 1 || camera.camera.rect != new Rect(0, 0, 1, 1)
+                || privateDepth.dimension != TextureDimension.Tex2D || privateDepth.slices != 1
+                || privateDepth.useDynamicScale || privateDepth.useDynamicScaleExplicit)
+                return TextureHandle.nullHandle;
+
+            var resources = frame.Get<UniversalResourceData>();
+            var depth = resources.cameraDepthTexture;
+            if (!resources.cameraDepthTexturePrepassProduced || !depth.IsValid() || depth.Equals(resources.activeDepthTexture))
+                return TextureHandle.nullHandle;
+
+            var descriptor = graph.GetTextureDesc(depth);
+            if (descriptor.format != privateDepth.format || descriptor.width != privateDepth.width || descriptor.height != privateDepth.height
+                || descriptor.dimension != privateDepth.dimension || descriptor.slices != privateDepth.slices
+                || descriptor.msaaSamples != MSAASamples.None || descriptor.bindTextureMS
+                || descriptor.useDynamicScale || descriptor.useDynamicScaleExplicit
+                || HoSurfaceBufferStencilSafety.TryFindRisk(in filteringSettings, out _))
+                return TextureHandle.nullHandle;
+            return depth;
+        }
+
+        private static RendererListHandle CreateRendererList(RenderGraph graph, RendererListParams parameters, bool useCameraDepth)
+        {
+            if (!useCameraDepth)
+                return graph.CreateRendererList(parameters);
+
+            // The camera attachment is read-only. The caller has already
+            // verified that the potentially drawn materials don't need stencil.
+            using var tags = new NativeArray<ShaderTagId>(CameraDepthStateTags, Allocator.Temp);
+            using var states = new NativeArray<RenderStateBlock>(CameraDepthStates, Allocator.Temp);
+            parameters.tagValues = tags;
+            parameters.stateBlocks = states;
+            return graph.CreateRendererList(parameters);
         }
 
         private bool TryGetDemand(Camera camera, out HoAttributeCompositeDemandSnapshot demand)
