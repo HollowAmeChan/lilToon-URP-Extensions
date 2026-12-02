@@ -5,11 +5,11 @@
 | 输出 | 内容 |
 | --- | --- |
 | 几何 | 原始深度、法线与线性视深、几何覆盖率 |
-| 材质表面 | 独立深度、写入有效性与 owner、底色、自发光、两类法线、PBR 与 SSS 参数 |
+| 材质表面 | 不透明表面设备深度、写入有效性与 owner、底色、自发光、两类法线、PBR 与 SSS 参数 |
 | 描边 | 描边法线与视深、覆盖率、用于身份继承的 owner 数据 |
 | 天空 | 可单独设置分辨率的天空 HDR 图 |
 
-几何和材质表面各自绘制，沿用各自的深度、队列与采样域。材质数值继续使用既有 `HoSurfaceBuffer` LightMode 和 shader 绑定，材质限定则进入 Region Mask 的遮罩查询。SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
+支持合并的 Render Graph 相机从 `Ho GB Unified Opaque` 一次写出不透明及裁切几何与材质数值。显式启用覆盖的材质在 `Ho GB Authored Geometry Coverage` 补几何。不透明材质深度保留供后续读取。无材质消费者时，只绘制原生几何。MSAA、非全分辨率等不满足合并条件的相机保留各自的原生绘制。材质限定由 Region Mask 查询，SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
 
 开启 **表面 → 启用表面数据** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 **高级 → 始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
@@ -25,7 +25,7 @@
 >
 > 它提供真实几何的法线、线性深度和有效覆盖判断，并额外提供与物理几何隔离的描边视觉 coverage。AO、GI、SSS、反射、角色特化和 ScreenProcess 都应按本文的语义消费这些资源。
 
-> **2026-10-08 法线语义复核**：这里的“真实几何”表示基础表面而非描边壳，不代表法线未经扰动。lilToon `fragGeometryBuffer` 实际应用 normal map 与 Tesion 法线；fallback 材质则输出网格法线。本轮保留 GB 行为，RT 不把 GB.RGB 统一当作无扰动几何法线，而读取 SB Normal.BA 的明确组分，见 [RT 主表面契约](Ho-RT.md#primary-surface)。
+> **2026-10-08 法线语义复核**：这里的“真实几何”表示基础表面而非描边壳，不代表法线未经扰动。lilToon `fragGeometryBuffer` 实际应用 normal map 与 Tesion 法线。本轮保留 GB 行为，RT 不把 GB.RGB 统一当作无扰动几何法线，而读取 SB Normal.BA 的明确组分，见 [RT 主表面契约](Ho-RT.md#primary-surface)。
 
 ## 1. 设计边界
 
@@ -60,7 +60,7 @@ GeometryBuffer 的长期扩展模型是：**PhysicalGeometryBuffer 保持稳定�
 beginCameraRendering
   -> 重置 GeometryBuffer 全局状态
   -> Ho-GeometryBuffer Output（默认 BeforeRenderingOpaques）
-       -> fallback/base GeometryBuffer pass
+       -> authored GeometryBuffer pass
        -> lilToon HoGeometryBuffer pass
        -> lilToon HoGeometryBufferOutlineNormalDepth pass
        -> MSAA resolve（仅 msaaSamples > 1，见下）
@@ -79,7 +79,7 @@ MSAA resolve 不属于独立 pass 类，它挂在 `HoGeometryBufferPass` 内部�
 `HoGeometryBufferPass` 同时生产真实几何和描边 visual normal/depth：
 
 1. 清空 `NormalDepthTexture` 和独立 depth attachment。
-2. 使用 `LightMode = HoGeometryBuffer` 绘制基础几何；没有该 pass 的材质可走 fallback shader。
+2. 当相机需要材质数值且满足合并条件时执行原生合并绘制，然后补写显式几何覆盖。只请求几何时使用 `LightMode = HoGeometryBuffer`。
 3. 清空 `OutlineNormalDepthTexture`，使用 `LightMode = HoGeometryBufferOutlineNormalDepth` 绘制外扩描边；该 pass 写入描边编码法线和线性深度，不写主物理 geometry。
 4. 发布全局纹理和 `_HoGeometryBufferValid`。
 
@@ -221,7 +221,7 @@ fragment  = fragGeometryBuffer
 
 `fragGeometryBuffer()` 输出基础网格位置的世界法线和线性深度。该 pass 不定义 `LIL_OUTLINE`，因此不会执行外扩顶点变换。
 
-没有该 pass 的普通材质可以使用 `Hidden/lilToon/URP/GeometryBuffer/Fallback`，但 fallback 只能提供基础几何，不能自动产生描边 coverage。
+Geometry Buffer 的材质输入由 HoShader 提供。透明覆盖遵循材质的覆盖选项，改变队列无需改变透明语义。运行时直接新建材质，或通过脚本改变队列、表面模式、覆盖与 Pass 状态后，可调用 `HoGeometryMaterialPasses.Synchronize(material)` 同步合并与几何补绘的路由。
 
 ### 4.2 描边 normal/depth
 

@@ -69,6 +69,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public const int ValueAttachmentCount = 7;
 
         public static readonly int ActiveId = Shader.PropertyToID(ActiveName);
+        public static readonly int UnifiedPackingId = Shader.PropertyToID("_HoUnifiedSurfacePacking");
         public static readonly int ColorTextureId = Shader.PropertyToID(ColorTextureName);
         public static readonly int EmissionTextureId = Shader.PropertyToID(EmissionTextureName);
         public static readonly int DepthTextureId = Shader.PropertyToID(DepthTextureName);

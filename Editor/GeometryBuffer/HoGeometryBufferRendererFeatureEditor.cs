@@ -137,7 +137,6 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
                         "默认按相机需求生成。旧自定义效果尚未登记需求时，可开启以取得每台相机的材质数值与深度。");
                 }
                 DrawProperty(settingsProperty, "skyPassEvent", "天空捕获时机");
-                DrawProperty(settingsProperty, "fallbackShader", "几何兜底 Shader");
                 DrawProperty(settingsProperty, "skyCaptureShader", "天空捕获 Shader");
                 DrawProperty(settingsProperty, "debugShader", "几何调试 Shader");
             }

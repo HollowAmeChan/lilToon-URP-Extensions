@@ -4,7 +4,7 @@
 
 ## 材质数值按相机生成
 
-**启用表面数据**允许 Geometry Buffer 生成数值、材质限定和逐样本关联所需的表面输入。数值绘制按相机请求执行，使用七张颜色附件和一张深度输入。材质限定和逐样本关联根据各自的语义请求执行，只查询 Region Mask 遮罩的相机可以省略整趟数值绘制。
+**启用表面数据**允许 Geometry Buffer 生成数值、材质限定和逐样本关联所需的表面输入。数值绘制按相机请求执行。合并路径同时产出几何与材质数值，反射率、owner 和不透明设备深度共用一张附件。材质限定和逐样本关联根据各自的语义请求执行，只查询 Region Mask 遮罩的相机可以省略整趟数值绘制。
 
 原有的 `SurfaceAttributes`、`SurfaceColor`、`SurfaceNormal` 和 `HighPrecisionSurfaceNormal` 请求也会触发数值绘制。Volume 的 **All** 调试同时请求数值和语义，单独查看语义通道或语义 owner 时只请求语义相关的输入。
 
@@ -24,9 +24,9 @@ HoAttributeCompositeConsumerRegistry.DeclareForCamera(
 
 每个消费者在单次相机渲染中的声明按实例保存。需要其他资源时，在同一次调用中合并 flags。读取全局绑定时检查 `_HoSurfaceBufferActive`。未更新需求代码的旧效果可开启 **高级 → 始终输出材质数值**。该开关默认关闭，使用时仍需开启表面数据。
 
-在 Render Graph Viewer 中查看 `Ho-SurfaceBuffer Surface` 可确认数值绘制，语义捕获与样本关联显示为独立 Pass。
+在 Render Graph Viewer 中，`Ho GB Unified Opaque` 表示已合并生成几何与材质数值。`Ho-SurfaceBuffer Surface` 表示兼容相机沿用独立的材质数值绘制。语义捕获与样本关联显示为独立 Pass。
 
-**高级 → 复用相机深度**默认关闭。开启后，可复用已由完整预通道写好的单采样相机深度，Graph 中显示为 `Ho-SurfaceBuffer Surface (Camera Depth)`。加载的数值表面材质如有模板测试、模板写入或使用未经核实的着色器，继续使用原独立深度。复用条件由每次相机渲染判断，开关本身不会发起深度预通道。
+独立材质数值路径的 **高级 → 复用相机深度** 默认关闭。开启后，可复用已由完整预通道写好的单采样相机深度，Graph 中显示为 `Ho-SurfaceBuffer Surface (Camera Depth)`。加载的数值表面材质如有模板测试、模板写入或使用未经核实的着色器，继续使用原独立深度。复用条件由每次相机渲染判断，开关本身不会发起深度预通道。
 
 ### SSS 的相机开关
 

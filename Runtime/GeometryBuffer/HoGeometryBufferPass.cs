@@ -1,6 +1,7 @@
 #pragma warning disable CS0618, CS0672
 
 using System.Collections.Generic;
+using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -9,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.GeometryBuffer
 {
-    internal sealed class HoGeometryBufferPass : ScriptableRenderPass
+    internal sealed partial class HoGeometryBufferPass : ScriptableRenderPass
     {
         private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-GeometryBuffer Output");
         // CPU publication for compatibility consumers; queued GPU globals cannot be read back during pass recording.
@@ -25,22 +26,11 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             new ShaderTagId(HoGeometryBufferShaderConstants.OutlineNormalDepthShaderPassName)
         };
 
-        private static readonly List<ShaderTagId> FallbackShaderTagIds = new List<ShaderTagId>
-        {
-            new ShaderTagId("SRPDefaultUnlit"),
-            new ShaderTagId("UniversalForward"),
-            new ShaderTagId("UniversalForwardOnly")
-        };
-
-        private const int FallbackMaxRenderQueue = (int)RenderQueue.AlphaTest - 1;
-
         private HoGeometryBufferSettings settings;
+        private HoSurfaceBufferSettings surfaceSettings;
         private HoGeometryBufferRenderTargets renderTargets;
-        private Material fallbackMaterial;
         private Material resolveMaterial;
         private FilteringSettings geometryFilteringSettings;
-        private FilteringSettings fallbackFilteringSettings;
-        private bool fallbackFilteringEnabled;
         private RenderStateBlock renderStateBlock;
         private readonly RenderTargetIdentifier[] resolveColorIdentifiers = new RenderTargetIdentifier[2];
         private readonly RenderTargetIdentifier[] outlineCaptureIdentifiers = new RenderTargetIdentifier[2];
@@ -49,8 +39,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private sealed class PassData
         {
             public RendererListHandle geometryRendererList;
-            public RendererListHandle fallbackRendererList;
-            public bool drawFallback;
         }
 
         private sealed class OutlineNormalDepthPassData
@@ -82,28 +70,13 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         public void Setup(
             HoGeometryBufferSettings settings,
+            HoSurfaceBufferSettings surfaceSettings,
             HoGeometryBufferRenderTargets renderTargets,
-            Material fallbackMaterial,
             Material resolveMaterial)
         {
             this.settings = settings;
+            this.surfaceSettings = surfaceSettings;
             this.renderTargets = renderTargets;
-            this.fallbackMaterial = fallbackMaterial;
-            this.resolveMaterial = resolveMaterial;
-            renderPassEvent = settings != null ? settings.passEvent : RenderPassEvent.AfterRenderingOpaques;
-            ConfigureInput(ScriptableRenderPassInput.None);
-            ConfigureFiltering();
-        }
-
-        public void SetupRenderGraph(
-            HoGeometryBufferSettings settings,
-            HoGeometryBufferRenderTargets renderTargets,
-            Material fallbackMaterial,
-            Material resolveMaterial)
-        {
-            this.settings = settings;
-            this.renderTargets = renderTargets;
-            this.fallbackMaterial = fallbackMaterial;
             this.resolveMaterial = resolveMaterial;
             renderPassEvent = settings != null ? settings.passEvent : RenderPassEvent.AfterRenderingOpaques;
             ConfigureInput(ScriptableRenderPassInput.None);
@@ -162,14 +135,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 cmd.ClearRenderTarget(RTClearFlags.All, Color.clear, 1.0f, 0);
                 context.ExecuteCommandBuffer(cmd);
                 cmd.Clear();
-
-                if (fallbackMaterial != null && fallbackFilteringEnabled)
-                {
-                    DrawingSettings fallbackDrawingSettings = CreateDrawingSettings(FallbackShaderTagIds, ref renderingData, SortingCriteria.CommonTransparent);
-                    fallbackDrawingSettings.overrideMaterial = fallbackMaterial;
-                    fallbackDrawingSettings.overrideMaterialPassIndex = 0;
-                    context.DrawRenderers(renderingData.cullResults, ref fallbackDrawingSettings, ref fallbackFilteringSettings, ref renderStateBlock);
-                }
 
                 DrawingSettings geometryDrawingSettings = CreateDrawingSettings(GeometryShaderTagIds, ref renderingData, SortingCriteria.CommonTransparent);
                 context.DrawRenderers(renderingData.cullResults, ref geometryDrawingSettings, ref geometryFilteringSettings, ref renderStateBlock);
@@ -307,7 +272,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             TextureHandle geometryDepthTarget = useMsaaResolve ? depthMsaaTexture : depthTexture;
             TextureHandle outlineColorTarget = useMsaaResolve ? outlineNormalDepthMsaaTexture : outlineNormalDepthTexture;
 
-            bool drawFallback = fallbackMaterial != null && fallbackFilteringEnabled;
             DrawingSettings geometryDrawingSettings = RenderingUtils.CreateDrawingSettings(
                 GeometryShaderTagIds,
                 renderingData,
@@ -320,14 +284,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 cameraData,
                 lightData,
                 SortingCriteria.CommonTransparent);
-            DrawingSettings fallbackDrawingSettings = RenderingUtils.CreateDrawingSettings(
-                FallbackShaderTagIds,
-                renderingData,
-                cameraData,
-                lightData,
-                SortingCriteria.CommonTransparent);
-            fallbackDrawingSettings.overrideMaterial = fallbackMaterial;
-            fallbackDrawingSettings.overrideMaterialPassIndex = 0;
 
             RendererListParams geometryRendererListParams = new RendererListParams(
                 renderingData.cullResults,
@@ -337,25 +293,24 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 renderingData.cullResults,
                 outlineNormalDepthDrawingSettings,
                 geometryFilteringSettings);
-            RendererListParams fallbackRendererListParams = new RendererListParams(
-                renderingData.cullResults,
-                fallbackDrawingSettings,
-                fallbackFilteringSettings);
 
-            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho-GeometryBuffer Output", out PassData passData, ProfilingSampler))
+            if (TryRecordUnifiedOpaque(renderGraph, frameData, cameraData, lightData, renderingData,
+                msaaSamples, geometryColorTarget, geometryDepthTarget))
+            {
+                var coverageDrawing = RenderingUtils.CreateDrawingSettings(CoverageTags, renderingData,
+                    cameraData, lightData, SortingCriteria.CommonTransparent);
+                var coverageParameters = new RendererListParams(renderingData.cullResults, coverageDrawing, geometryFilteringSettings);
+                RecordAuthoredGeometryCoverage(renderGraph, coverageParameters, geometryColorTarget, geometryDepthTarget);
+            }
+            else
+            using (var builder = renderGraph.AddRasterRenderPass<PassData>(
+                "Ho GB Authored Geometry Only", out PassData passData, ProfilingSampler))
             {
                 passData.geometryRendererList = renderGraph.CreateRendererList(geometryRendererListParams);
-                passData.drawFallback = drawFallback;
-                passData.fallbackRendererList = drawFallback ? renderGraph.CreateRendererList(fallbackRendererListParams) : default;
 
                 if (passData.geometryRendererList.IsValid())
                 {
                     builder.UseRendererList(passData.geometryRendererList);
-                }
-
-                if (drawFallback && passData.fallbackRendererList.IsValid())
-                {
-                    builder.UseRendererList(passData.fallbackRendererList);
                 }
 
                 builder.SetRenderAttachment(geometryColorTarget, 0, AccessFlags.WriteAll);
@@ -371,11 +326,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
                 {
                     context.cmd.ClearRenderTarget(RTClearFlags.All, Color.clear, 1.0f, 0);
-                    if (data.drawFallback && data.fallbackRendererList.IsValid())
-                    {
-                        context.cmd.DrawRendererList(data.fallbackRendererList);
-                    }
-
                     if (data.geometryRendererList.IsValid())
                     {
                         context.cmd.DrawRendererList(data.geometryRendererList);
@@ -629,15 +579,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             };
             int layerMask = settings != null ? settings.layerMask.value : -1;
             geometryFilteringSettings = new FilteringSettings(renderQueueRange, layerMask);
-
-            int fallbackMaxQueue = Mathf.Min(maxQueue, FallbackMaxRenderQueue);
-            fallbackFilteringEnabled = fallbackMaxQueue >= minQueue;
-            RenderQueueRange fallbackRenderQueueRange = new RenderQueueRange
-            {
-                lowerBound = minQueue,
-                upperBound = fallbackFilteringEnabled ? fallbackMaxQueue : minQueue
-            };
-            fallbackFilteringSettings = new FilteringSettings(fallbackRenderQueueRange, fallbackFilteringEnabled ? layerMask : 0);
         }
     }
 }

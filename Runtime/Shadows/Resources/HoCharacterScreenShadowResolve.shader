@@ -14,7 +14,7 @@ Shader "Hidden/HoShadows/CharacterResolve"
             #pragma fragment Frag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../../ShaderLibrary/HoPass/Encoding/HoBufferEncoding.hlsl"
+            #include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
             #include "HoCharacterShadowFixedPcf.hlsl"
 
             TEXTURE2D_FLOAT(_HoCharacterScreenCameraDepth);
@@ -61,9 +61,9 @@ Shader "Hidden/HoShadows/CharacterResolve"
             bool MatchSurface(int2 pixel, out uint owner, out float rawDepth, out float eyeDepth)
             {
                 rawDepth = LOAD_TEXTURE2D(_HoCharacterScreenCameraDepth, pixel).r;
-                float surfaceDepth = LOAD_TEXTURE2D(_HoCharacterScreenSurfaceDepth, pixel).r;
+                float surfaceDepth = HoSurfaceNumericDeviceDepth(LOAD_TEXTURE2D(_HoCharacterScreenSurfaceDepth, pixel));
                 eyeDepth = EyeDepth(rawDepth);
-                owner = HoSurfaceOwnerDecode(LOAD_TEXTURE2D(_HoCharacterScreenOwner, pixel).rg);
+                owner = HoSurfaceNumericOwner(LOAD_TEXTURE2D(_HoCharacterScreenOwner, pixel));
                 float tolerance = max(0.0001, abs(eyeDepth) * 0.00001);
                 return owner >= 256u && HasGeometry(rawDepth) && HasGeometry(surfaceDepth)
                     && abs(eyeDepth - EyeDepth(surfaceDepth)) <= tolerance;

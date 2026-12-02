@@ -21,16 +21,13 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private HoGeometryBufferPass outputPass;
         private HoGeometryBufferSkyPass skyPass;
         private HoGeometryBufferDebugPass debugPass;
-        private Material fallbackMaterial;
         private Material skyCaptureMaterial;
         private Material debugMaterial;
         private Material resolveMaterial;
-        private Shader fallbackShader;
         private Shader skyCaptureShader;
         private Shader debugShader;
         private Shader resolveShader;
         private bool registeredCameraReset;
-        private bool warnedMissingFallbackShader;
         private bool warnedMissingSkyCaptureShader;
         private bool warnedMissingDebugShader;
         private bool warnedMissingResolveShader;
@@ -59,7 +56,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             }
 
             EnsureMaterials(ShouldDebug(in renderingData));
-            outputPass?.Setup(settings, renderTargets, fallbackMaterial, resolveMaterial);
+            outputPass?.Setup(settings, surfaceSettings, renderTargets, resolveMaterial);
             skyPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, skyCaptureMaterial);
             debugPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, debugMaterial);
         }
@@ -77,7 +74,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             EnsureMaterials(shouldDebug);
             if (outputPass != null)
             {
-                outputPass.SetupRenderGraph(settings, renderTargets, fallbackMaterial, resolveMaterial);
+                outputPass.Setup(settings, surfaceSettings, renderTargets, resolveMaterial);
                 HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, outputPass, HoGeometryBufferDebugViewInfo.Performance);
             }
 
@@ -115,15 +112,12 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             skyPass = null;
             debugPass?.Dispose();
             debugPass = null;
-            CoreUtils.Destroy(fallbackMaterial);
             CoreUtils.Destroy(skyCaptureMaterial);
             CoreUtils.Destroy(debugMaterial);
             CoreUtils.Destroy(resolveMaterial);
-            fallbackMaterial = null;
             skyCaptureMaterial = null;
             debugMaterial = null;
             resolveMaterial = null;
-            fallbackShader = null;
             skyCaptureShader = null;
             debugShader = null;
             resolveShader = null;
@@ -153,6 +147,14 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         private void ResetGeometryBufferState(ScriptableRenderContext context, Camera camera)
         {
+            if (camera != null)
+            {
+                var scene = camera.cameraType == CameraType.SceneView
+                    ? UnityEngine.SceneManagement.SceneManager.GetActiveScene()
+                    : camera.gameObject.scene;
+                HoGeometryMaterialPasses.EnsureSceneSynchronized(scene);
+            }
+
             HoGeometryBufferPass.ResetGlobalState();
             surface?.ResetCameraState(camera);
         }
@@ -190,7 +192,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         private void EnsureMaterials(bool includeDebug)
         {
-            EnsureFallbackMaterial();
             EnsureResolveMaterial();
             if (settings != null && settings.enableSkyBuffer)
             {
@@ -201,34 +202,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             {
                 EnsureDebugMaterial();
             }
-        }
-
-        private void EnsureFallbackMaterial()
-        {
-            Shader shader = settings != null && settings.fallbackShader != null
-                ? settings.fallbackShader
-                : Shader.Find(HoGeometryBufferShaderConstants.FallbackShaderName);
-
-            if (fallbackMaterial != null && fallbackShader == shader)
-            {
-                return;
-            }
-
-            CoreUtils.Destroy(fallbackMaterial);
-            fallbackMaterial = null;
-            fallbackShader = shader;
-            if (shader == null)
-            {
-                if (!warnedMissingFallbackShader)
-                {
-                    warnedMissingFallbackShader = true;
-                    Debug.LogWarning($"GeometryBuffer fallback output is unavailable because shader '{HoGeometryBufferShaderConstants.FallbackShaderName}' could not be found.");
-                }
-
-                return;
-            }
-
-            fallbackMaterial = CoreUtils.CreateEngineMaterial(shader);
         }
 
         private void EnsureSkyCaptureMaterial()

@@ -81,7 +81,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
 
                 if (mode == 4)
                 {
-                    float4 reflection = SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_PointClamp, uv);
+                    float4 reflection = HoSurfaceNumericReflection(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_PointClamp, uv));
                     return half4(reflection.r, reflection.g, 0.0, 1.0);
                 }
 
@@ -103,7 +103,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
 
                     float4 id0 = SAMPLE_TEXTURE2D_X(_HoObjectBufferId0Texture, sampler_PointClamp, uv);
                     uint obLayer0 = ((uint)round(saturate(id0.r) * 255.0) << 8) | (uint)round(saturate(id0.g) * 255.0);
-                    uint owner = HoSurfaceOwnerDecode(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferOwnerTexture, sampler_PointClamp, uv).rg);
+                    uint owner = HoSurfaceNumericOwner(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferOwnerTexture, sampler_PointClamp, uv));
                     if (owner == 0u)
                     {
                         // 没人写：SB 这一趟没画到这个像素（队列被过滤 / draw 被丢 / 材质没这个 pass）。
@@ -130,7 +130,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
                 {
                     if (SAMPLE_TEXTURE2D_X(_HoSurfaceBufferEmissionTexture, sampler_PointClamp, uv).a < 0.5)
                         return half4(0.35, 0, 0, 1);
-                    float depth = HoSurfaceDeviceToEyeDepth(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferDepthTexture, sampler_PointClamp, uv).r);
+                    float depth = HoSurfaceDeviceToEyeDepth(HoSurfaceNumericDeviceDepth(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferDepthTexture, sampler_PointClamp, uv)));
                     return half4((depth / (1.0 + depth)).xxx, 1);
                 }
                 if (mode == 12)

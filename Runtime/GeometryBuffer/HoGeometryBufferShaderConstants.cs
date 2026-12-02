@@ -4,7 +4,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 {
     internal static class HoGeometryBufferShaderConstants
     {
-        public const string FallbackShaderName = "Hidden/lilToon/URP/GeometryBuffer/Fallback";
         public const string SkyCaptureShaderName = "Hidden/lilToon/URP/GeometryBuffer/SkyCapture";
         public const string DebugShaderName = "Hidden/lilToon/URP/GeometryBuffer/DebugView";
         public const string ResolveShaderName = "Hidden/lilToon/URP/GeometryBuffer/Resolve";

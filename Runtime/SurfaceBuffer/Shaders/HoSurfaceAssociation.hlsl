@@ -1,6 +1,7 @@
 #ifndef HO_SURFACE_ASSOCIATION_INCLUDED
 #define HO_SURFACE_ASSOCIATION_INCLUDED
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "HoSurfaceNumericPacking.hlsl"
 
 TEXTURE2D_X_FLOAT(_HoSurfaceAssociationSurfaceDepth);
 TEXTURE2D_X_FLOAT(_HoSurfaceAssociationGeometryDepth);
@@ -43,6 +44,11 @@ float HoSurfaceDeviceToEyeDepth(float rawDepth)
     return HoSurfaceDeviceToEyeDepth(rawDepth, _ZBufferParams, HoSurfaceRasterClipParameters());
 }
 
+float HoSurfaceAssociationRawDepth(float2 uv)
+{
+    return HoSurfaceNumericDeviceDepth(SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth, sampler_PointClamp, uv, 0));
+}
+
 uint HoSurfaceAssociationStatus(float2 uv, float4 zBufferParameters, float4 clipParameters, out float surfaceEyeDepth)
 {
     surfaceEyeDepth = 0;
@@ -55,7 +61,7 @@ uint HoSurfaceAssociationStatus(float2 uv, float4 zBufferParameters, float4 clip
         return HO_SURFACE_ASSOCIATION_NO_WRITER;
     if (SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationGeometry, sampler_PointClamp, uv, 0).a <= 0.0001)
         return HO_SURFACE_ASSOCIATION_NO_GEOMETRY;
-    float sb = SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth, sampler_PointClamp, uv, 0).r;
+    float sb = HoSurfaceAssociationRawDepth(uv);
     float gb = SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationGeometryDepth, sampler_PointClamp, uv, 0).r;
     surfaceEyeDepth = HoSurfaceDeviceToEyeDepth(sb, zBufferParameters, clipParameters);
     float geometryEyeDepth = HoSurfaceDeviceToEyeDepth(gb, zBufferParameters, clipParameters);

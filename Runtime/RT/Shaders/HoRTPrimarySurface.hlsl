@@ -53,7 +53,7 @@ bool HoRTTryLoadPrimarySurface(uint2 pixel, out HoRTPrimarySurface surface)
 
     HoRTPrimarySurface value = (HoRTPrimarySurface)0;
     value.status = HO_SURFACE_ASSOCIATION_MATCH;
-    float rawDepth = SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth, sampler_PointClamp, uv, 0).r;
+    float rawDepth = HoSurfaceAssociationRawDepth(uv);
     #if !UNITY_REVERSED_Z
         rawDepth = lerp(UNITY_NEAR_CLIP_VALUE, 1, rawDepth);
     #endif
@@ -72,7 +72,7 @@ bool HoRTTryLoadPrimarySurface(uint2 pixel, out HoRTPrimarySurface surface)
     value.reflectance = SAMPLE_TEXTURE2D_X_LOD(_HoRTPrimaryReflection, sampler_PointClamp, uv, 0).r;
     value.emission = SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationWriter, sampler_PointClamp, uv, 0).rgb;
     value.ownerAvailable = _HoRTPrimaryState.z > .5 ? 1u : 0u;
-    if (value.ownerAvailable != 0) value.owner = HoSurfaceOwnerDecode(SAMPLE_TEXTURE2D_X_LOD(_HoRTPrimaryOwner, sampler_PointClamp, uv, 0).rg);
+    if (value.ownerAvailable != 0) value.owner = HoSurfaceNumericOwner(SAMPLE_TEXTURE2D_X_LOD(_HoRTPrimaryOwner, sampler_PointClamp, uv, 0));
     if (!HoRTPrimaryFinite3(value.positionWS) || !HoRTPrimaryFinite3(value.geometricNormalWS) || dot(value.geometricNormalWS, value.geometricNormalWS) < .5
         || !HoRTPrimaryFinite3(value.shadingNormalWS) || !HoRTPrimaryFinite3(value.viewDirectionWS) || !HoRTPrimaryFinite3(value.baseColor)
         || !HoRTPrimaryFinite3(value.emission) || !IsFinite(value.eyeDepth) || !IsFinite(value.perceptualRoughness)

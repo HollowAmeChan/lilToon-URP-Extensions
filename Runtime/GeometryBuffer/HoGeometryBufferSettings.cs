@@ -39,9 +39,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         [InspectorName("Sky Pass Event")]
         public RenderPassEvent skyPassEvent = RenderPassEvent.AfterRenderingSkybox;
 
-        [InspectorName("Fallback Shader")]
-        public Shader fallbackShader;
-
         [InspectorName("Sky Capture Shader")]
         public Shader skyCaptureShader;
 

@@ -91,7 +91,7 @@ void HoGIFinal(uint2 pixel)
     if(RAB_IsSurfaceValid(surface))
     {
         float2 uv=(float2(pixel)+.5)/_HoRTGIFrame.xy;
-        history.depth=asuint(SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth,sampler_PointClamp,uv,0).r);
+        history.depth=asuint(HoSurfaceAssociationRawDepth(uv));
         history.shadingNormal=HoDIPackNormal(surface.normal);history.geometricNormal=HoDIPackNormal(surface.geoNormal);
         history.diffuse=HoDIPack(float4(surface.material.diffuseAlbedo,1));history.specular=HoDIPack(float4(surface.material.specularF0,surface.material.roughness));
     }

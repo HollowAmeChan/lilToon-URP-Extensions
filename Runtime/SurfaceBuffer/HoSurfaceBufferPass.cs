@@ -107,6 +107,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         {
             CompatibilityProduced = false;
             Shader.SetGlobalFloat(HoSurfaceBufferShaderConstants.ActiveId, 0.0f);
+            Shader.SetGlobalFloat(HoSurfaceBufferShaderConstants.UnifiedPackingId, 0.0f);
             Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.ColorTextureId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.EmissionTextureId, Texture2D.blackTexture);
             Shader.SetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId, Texture2D.blackTexture);
@@ -231,6 +232,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             ReleaseCompatibilityResources();
+            if (frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>().unifiedOpaque)
+                return;
+
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             if (!TryGetDemand(cameraData.camera, out HoAttributeCompositeDemandSnapshot demand))
             {
@@ -384,7 +388,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             return false;
         }
 
-        private static TextureHandle CreateTexture(RenderGraph renderGraph, RenderTextureDescriptor cameraTextureDescriptor, GraphicsFormat format, string name)
+        internal static TextureHandle CreateTexture(RenderGraph renderGraph, RenderTextureDescriptor cameraTextureDescriptor, GraphicsFormat format, string name)
         {
             TextureDesc descriptor = new TextureDesc(cameraTextureDescriptor.width, cameraTextureDescriptor.height)
             {

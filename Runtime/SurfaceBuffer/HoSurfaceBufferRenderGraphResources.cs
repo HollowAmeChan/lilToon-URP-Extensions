@@ -17,6 +17,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     /// </summary>
     internal sealed class HoSurfaceBufferRenderGraphResources : ContextItem
     {
+        internal bool unifiedOpaque;
+
         public TextureHandle colorTexture = TextureHandle.nullHandle;
         // RGB: dedicated emission component, linear HDR. A: surface writer (not coverage/OB identity).
         public TextureHandle emissionTexture = TextureHandle.nullHandle;
@@ -61,6 +63,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         public override void Reset()
         {
+            unifiedOpaque = false;
             colorTexture = TextureHandle.nullHandle;
             emissionTexture = TextureHandle.nullHandle;
             depthTexture = TextureHandle.nullHandle;

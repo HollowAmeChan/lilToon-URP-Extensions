@@ -11,6 +11,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "HoACRawIdentity.hlsl"
+#include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 
 // 身份池（引用 OB；AC 的 pass 把它们绑成全局，消费者从 AC 资源集取句柄并声明读依赖）。
@@ -259,7 +260,7 @@ bool HoAC_SurfaceValid(float2 uv)
     }
 
     float4 ownerTexel = SAMPLE_TEXTURE2D_X(_HoSurfaceBufferOwnerTexture, sampler_PointClamp, uv);
-    uint owner = (((uint)round(saturate(ownerTexel.r) * 255.0)) << 8) | (uint)round(saturate(ownerTexel.g) * 255.0);
+    uint owner = HoSurfaceNumericOwner(ownerTexel);
     return owner != 0u && owner == HoAC_Layer0Identity(uv);
 }
 
@@ -294,7 +295,7 @@ float4 HoAC_Attribute(float2 uv, uint attributeId)
 
     if (attributeId == 2u)
     {
-        return SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_PointClamp, uv);
+        return HoSurfaceNumericReflection(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_PointClamp, uv));
     }
 
     return float4(0.0, 0.0, 0.0, 0.0);
@@ -324,7 +325,7 @@ float4 HoAC_AttributeLinear(float2 uv, uint attributeId)
 
     if (attributeId == 2u)
     {
-        return SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_LinearClamp, uv);
+        return HoSurfaceNumericReflection(SAMPLE_TEXTURE2D_X(_HoSurfaceBufferReflectionTexture, sampler_LinearClamp, uv));
     }
 
     return float4(0.0, 0.0, 0.0, 0.0);

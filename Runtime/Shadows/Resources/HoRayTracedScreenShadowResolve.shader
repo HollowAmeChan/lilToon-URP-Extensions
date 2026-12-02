@@ -13,6 +13,7 @@ Shader "Hidden/HoShadows/RayTracedResolve"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
 
             TEXTURE2D(_HoRayTracedShadowRaw);
             TEXTURE2D(_HoRayTracedShadowVisibility);
@@ -39,7 +40,7 @@ Shader "Hidden/HoShadows/RayTracedResolve"
                     return float4(1, 0, 0, 0);
 
                 float cameraDepth = LOAD_TEXTURE2D(_HoRayTracedShadowCameraDepth, pixel).r;
-                float sourceDepth = LOAD_TEXTURE2D(_HoRayTracedShadowSourceDepth, pixel).r;
+                float sourceDepth = HoSurfaceNumericDeviceDepth(LOAD_TEXTURE2D(_HoRayTracedShadowSourceDepth, pixel));
                 if (cameraDepth == UNITY_RAW_FAR_CLIP_VALUE || sourceDepth == UNITY_RAW_FAR_CLIP_VALUE)
                     return float4(1, 0, 0, 0);
 
