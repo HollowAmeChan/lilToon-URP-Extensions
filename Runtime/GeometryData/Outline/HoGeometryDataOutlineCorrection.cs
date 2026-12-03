@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace lilToon.URP.Extensions.GeometryData
 {
     [ExecuteAlways, DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/Ho-GeometryData OutlineCorrection")]
+    [AddComponentMenu("Rendering/Ho Geometry Data Outline Correction")]
     public sealed class HoGeometryDataOutlineCorrection : MonoBehaviour
     {
         public enum TargetScope

@@ -384,7 +384,7 @@ GPU 夹具在 `BeforeRenderingOpaques` 使用真实 host view，核最近遮挡�
 
 R4 raw Cast 的限定验收见 [R4 review](../Tests~/RT/R4/review.json)，入口 `Tests~/RT/run_validation.ps1 -Stage R4`。新增 `Runtime/RTShadow/` 与 `Editor/RTShadow/`，Renderer 列表显式顺序为 Ho-RT、GB、SB、Ho-RTShadow，使用同一 `BeforeRenderingOpaques` 事件；用户 Renderer 资产不会自动改写。Feature 的 Shader 引用在编辑器补齐，需持久保存后打包。只有主方向灯、无 cookie、未限制 Light.cullingMask、Mono 全视口单采样请求被接受；设备或依赖缺失清当前激活，不偷偷创建私有 RT 场景。
 
-场景添加 `Ho-RTShadow Receiver`，关联 OB 组，选择整组或勾选该组已有部件。它与 raster CS 声明独立，没有 shadow-map 接收盒限制；通用对象也可登记 OB 后接收。当前按 16-bit SB owner 请求，未请求状态是 invalid，而不是伪造完全可见。Raw RGBA32F 的四通道为 `[V, 最近实际 blocker 距离, status, owner]`：status 1 有效、0 未请求、2 主表面无效、10+native status 为查询错误；全部 miss 的距离为 65504。valid miss 的 V=1，有 blocker 的单样本 V=0。该阶段不将 N·L、阴影强度、灯颜色或 ramp 烘进核心 V。
+场景添加 `Ho RT Shadow Receiver`，关联 OB 组，选择整组或勾选该组已有部件。它与 raster CS 声明独立，没有 shadow-map 接收盒限制；通用对象也可登记 OB 后接收。当前按 16-bit SB owner 请求，未请求状态是 invalid，而不是伪造完全可见。Raw RGBA32F 的四通道为 `[V, 最近实际 blocker 距离, status, owner]`：status 1 有效、0 未请求、2 主表面无效、10+native status 为查询错误；全部 miss 的距离为 65504。valid miss 的 V=1，有 blocker 的单样本 V=0。该阶段不将 N·L、阴影强度、灯颜色或 ramp 烘进核心 V。
 
 非零光源角直径在实际方向圆锥内按均匀立体角抽样；1–4096 个同帧样本，固定 seed / pixel / sample，不依赖时域累计或等待稳定。角度很小时用 `2*sin(radius/2)^2` 保留精度。多样本 V 是等权可见比例，距离通道保存这些样本的最小实际 hit 距离，仅作参考 / 调试，**不能拿它和平均 V 直接填 SIGMA IN_PENUMBRA**。SIGMA 需要自己的官方单样本前端信号。真实空间子像素覆盖仍未实现；提高同帧光源采样不等于几何边缘 AA。
 
@@ -452,7 +452,7 @@ R5 serialized Win64 Mono Player 有界资格见 [Player review](../Tests~/RT/R5/
 
 R6 逐灯产品有界 Editor 验收见 [R6 review](../Tests~/RT/R6/review.json)，入口 `Tests~/RT/run_validation.ps1 -Stage R6`。多灯 serialized Win64 Mono Player 证据见 [R6 Player review](../Tests~/RT/R6/Player/review.json)，入口 `Tests~/RT/R6/Player/run_player.ps1`（另加 `-Compatibility`）。两路径各 21 个实际 Update / 121 checks，主光、补方向灯、delta 点 / 聚光四个产品实际执行，公共借用接口的 LightId / 重建类型、接收域、范围 / 锥体、独立历史及无历史重复通过；与单灯相同当前姿态 MSE=0.0008049865。打包 native 字节一致，退出退休域 / 资源为 0，无 GC 警告额度。第一轮探针短路 out 变量的 C# 编译失败完整保留。收益为逐灯接口从 Editor 推进到实际序列化打包，成本仍是按请求灯数分配与追踪，不能代替最终空间 AA、任意角色或完整平台验收。新增用户要求将 Volume / Feature UI 与调试补齐，证据仍只集中 Tests~/RT/，不另开计划文档。
 
-Feature 灯范围为 Main（默认，仅 URP 主方向灯）、Declared（场景 Light 上启用 `Ho-RTShadow Light`）或 AllSupported（请求层内启用且 active 的全部灯，包含相机外可能照到 receiver 的灯）；声明组件可逐方向灯设角直径。receiver 保持 OB 整组 / 指定部件，可选接收全部请求灯或显式 Light 集合。只请求主光时只创建一个产品，省去全灯贴图与追踪；没有自动在用户场景或 Renderer 资产添加声明。
+Feature 灯范围为 Main（默认，仅 URP 主方向灯）、Declared（场景 Light 上启用 `Ho RT Shadow Light`）或 AllSupported（请求层内启用且 active 的全部灯，包含相机外可能照到 receiver 的灯）；声明组件可逐方向灯设角直径。receiver 保持 OB 整组 / 指定部件，可选接收全部请求灯或显式 Light 集合。只请求主光时只创建一个产品，省去全灯贴图与追踪；没有自动在用户场景或 Renderer 资产添加声明。
 
 `HoRTLightIdentity.Get(Light)` 是该运行期 Light 对象寿命的单调 long ID，不取决于可见灯 / reservoir / 临时 slot；停用重启保留，同对象类型改变保留，销毁重建分配新值，Unity InstanceID 重用也不继承旧历史。它不是跨程序存档 ID。每个 `(ScriptableRenderer, Camera, Light)` 独立拥有 raw / receiver 资源和必要 SIGMA 实例；兼容 caster 集合仍借同一个 host view / AS，不为每灯重复烘姿态。未再请求 / unsupported / 无 receiver 的旧资源通过 host fence 退休。不同方向灯历史独立，改一盏角度不会重置另一盏。
 
@@ -480,7 +480,7 @@ Volume / UI / 调试步骤证据见 [Controls review](../Tests~/RT/Controls/revi
 
 ### 8.6 当前配置与调试入口
 
-Renderer 的顺序为 Ho-RT、GB / SB、Ho-RTShadow；接收角色根节点添加 `Ho-RTShadow Receiver` 并指定 OB 组，整组 / 部件和逐灯接收在这里选择。声明灯在 Unity Light 上添加 `Ho-RTShadow Light`，逐方向灯角直径优先于 Feature 和 Volume 的默认值。
+Renderer 的顺序为 Ho-RT、GB / SB、Ho-RTShadow；接收角色根节点添加 `Ho RT Shadow Receiver` 并指定 OB 组，整组 / 部件和逐灯接收在这里选择。声明灯在 Unity Light 上添加 `Ho RT Shadow Light`，逐方向灯角直径优先于 Feature 和 Volume 的默认值。
 
 `Add Override → Post-processing → Ho-RT → 光追公共底座` 提供公共宿主的逐相机启用覆盖。勾选左侧覆盖并关闭「启用」，会在 pre-cull 场景准备前停止该相机的几何扫描、蒙皮 Bake 和加速结构同步，RTDI / RTGI / RTShadow 随之无法取得场景。已有场景资源通过 GPU fence 安全退休；再次开启会准备新的场景，不复用关闭前的借用 view。未覆盖、组件 inactive 或相机 Volume layer mask 排除该 Volume 时沿用 Feature 启用状态，Volume 不能开启停用的 Feature。宿主运行状态在 Feature，图像调试与质量覆盖在各消费者的 Volume。
 

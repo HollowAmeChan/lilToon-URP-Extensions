@@ -1,6 +1,6 @@
 # Point / Spot 局部体积光
 
-在已有 Point 或 Spot Light 的同一物体上添加 **Rendering → Ho-VolumeLight 局部体积光**（`HoVolumeLightSource`），保留 Renderer 中的 HoAtmosphere、Ho-VolumeLight 和场景中的 HoAtmosphere Region。无需再添加灯光或材质。没有太阳也能使用局部体积光。
+在已有 Point 或 Spot Light 的同一物体上添加 **Rendering → Ho Volume Light Source**（`HoVolumeLightSource`），保留 Renderer 中的 HoAtmosphere、Ho-VolumeLight 和场景中的 HoAtmosphere Region。无需再添加灯光或材质。没有太阳也能使用局部体积光。
 
 组件实时读取同物体 Light 的开关、类型、位置/方向、颜色、强度、Range、Spot Angle / Inner Spot Angle 及阴影开关/强度。Transform 缩放不改变灯的范围。区域仅控制空气里的可见贡献，完整光球/光锥与上游遮挡不按区域裁掉。
 

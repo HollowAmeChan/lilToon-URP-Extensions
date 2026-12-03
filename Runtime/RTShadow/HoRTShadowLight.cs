@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace lilToon.URP.Extensions.RTShadow
 {
-    [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Light)), AddComponentMenu("Rendering/Ho-RTShadow Light")]
+    [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Light)), AddComponentMenu("Rendering/Ho RT Shadow Light")]
     public sealed class HoRTShadowLight : MonoBehaviour
     {
         internal static readonly List<HoRTShadowLight> Active = new();

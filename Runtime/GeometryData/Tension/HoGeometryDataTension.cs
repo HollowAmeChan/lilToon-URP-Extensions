@@ -4,7 +4,7 @@ using UnityEngine;
 namespace lilToon.URP.Extensions.GeometryData
 {
     [ExecuteAlways, DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/Ho-GeometryData Tension")]
+    [AddComponentMenu("Rendering/Ho Geometry Data Tension")]
     public sealed class HoGeometryDataTension : MonoBehaviour
     {
         // The Editor supplies imported mesh access without changing the model's Read/Write flag.

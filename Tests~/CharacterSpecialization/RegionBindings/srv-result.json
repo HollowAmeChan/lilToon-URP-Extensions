@@ -1,0 +1,148 @@
+{
+    "passed": true,
+    "baseline": false,
+    "oldDefectObserved": false,
+    "error": "",
+    "api": "Direct3D12",
+    "device": "NVIDIA GeForce RTX 4060",
+    "assertions": 42,
+    "releaseCycles": 3,
+    "identity": 256,
+    "realSemanticWord": 259,
+    "checks": [
+        "Private project guard",
+        "Actual D3D12 device",
+        "Unconditional SRV probe shader available",
+        "initial: valid zero fallback",
+        "initial: placeholder data initialized to zero",
+        "initial: semantic gate disabled",
+        "initial-without-region-feature: real GPU draw reached expected witness color",
+        "release-without-reset: valid zero fallback",
+        "release-without-reset: placeholder data initialized to zero",
+        "release-without-reset: semantic gate disabled",
+        "release-without-reset-or-camera: real GPU draw reached expected witness color",
+        "release-cycle-0: valid zero fallback",
+        "release-cycle-0: placeholder data initialized to zero",
+        "release-cycle-0: semantic gate disabled",
+        "release-cycle-0: real GPU draw reached expected witness color",
+        "release-cycle-1: valid zero fallback",
+        "release-cycle-1: placeholder data initialized to zero",
+        "release-cycle-1: semantic gate disabled",
+        "release-cycle-1: real GPU draw reached expected witness color",
+        "release-cycle-2: valid zero fallback",
+        "release-cycle-2: placeholder data initialized to zero",
+        "release-cycle-2: semantic gate disabled",
+        "release-cycle-2: real GPU draw reached expected witness color",
+        "Real source acquired a surface identity",
+        "Capture supplies actual membership buffer",
+        "Capture supplies enabled semantic projection",
+        "Source projects explicit ownership plus subject and face lanes",
+        "real-projection-enabled: real GPU draw reached expected witness color",
+        "Release retires semantic business buffer",
+        "release-after-real-projection: valid zero fallback",
+        "release-after-real-projection: placeholder data initialized to zero",
+        "release-after-real-projection: semantic gate disabled",
+        "release-after-real-projection: real GPU draw reached expected witness color",
+        "Capture rebuilds real data after release",
+        "Rebuilt source retains exact semantic membership",
+        "reset-after-recapture: real GPU draw reached expected witness color",
+        "No-source capture still returns valid fallback",
+        "Final shutdown frees owned GPU resources",
+        "initialize-after-shutdown: valid zero fallback",
+        "initialize-after-shutdown: placeholder data initialized to zero",
+        "initialize-after-shutdown: semantic gate disabled",
+        "initialize-after-shutdown: real GPU draw reached expected witness color"
+    ],
+    "draws": [
+        {
+            "stage": "initial-without-region-feature",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "release-without-reset-or-camera",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "release-cycle-0",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "release-cycle-1",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "release-cycle-2",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "real-projection-enabled",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.75,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "release-after-real-projection",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "reset-after-recapture",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "initialize-after-shutdown",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        }
+    ]
+}

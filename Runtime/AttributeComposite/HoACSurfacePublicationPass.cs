@@ -60,8 +60,15 @@ namespace lilToon.URP.Extensions.AttributeComposite
             shuttingDown = false;
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
             RenderPipelineManager.beginCameraRendering += BeginCamera;
+#if UNITY_EDITOR
+            // Application.quitting also runs when the Editor stops Play Mode.
+            // The Editor and its material previews continue drawing afterwards.
             Application.quitting -= Release;
             Application.quitting += Release;
+#else
+            Application.quitting -= Shutdown;
+            Application.quitting += Shutdown;
+#endif
             ResetGlobalState();
         }
 
@@ -73,10 +80,19 @@ namespace lilToon.URP.Extensions.AttributeComposite
         private static void InitializeEditor()
         {
             Initialize();
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Release;
-            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Release;
-            UnityEditor.EditorApplication.quitting -= Release;
-            UnityEditor.EditorApplication.quitting += Release;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -= Shutdown;
+            UnityEditor.AssemblyReloadEvents.beforeAssemblyReload += Shutdown;
+            UnityEditor.EditorApplication.quitting -= Shutdown;
+            UnityEditor.EditorApplication.quitting += Shutdown;
+            UnityEditor.EditorApplication.playModeStateChanged -= PlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += PlayModeStateChanged;
+        }
+
+        private static void PlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.EnteredEditMode ||
+                state == UnityEditor.PlayModeStateChange.EnteredPlayMode)
+                Initialize();
         }
 #endif
 
@@ -109,13 +125,26 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
         private static void Release()
         {
+            // Clear the published bindings before disposing their business data.
+            // Keep the zero SRV alive while any Editor draw can still execute.
+            ResetGlobalState();
+            semanticBuffer?.Dispose();
+            semanticBuffer = null;
+            projectionUploadDirty = true;
+            Invalidate();
+        }
+
+        private static void Shutdown()
+        {
             shuttingDown = true;
             RenderPipelineManager.beginCameraRendering -= BeginCamera;
-            ResetGlobalState();
+            Shader.SetGlobalVector(RegionInfoId, Vector4.zero);
+            Shader.SetGlobalFloat(SemanticBindingsEnabledId, 0);
             semanticBuffer?.Dispose();
             emptyBuffer?.Dispose();
             semanticBuffer = null;
             emptyBuffer = null;
+            projectionUploadDirty = true;
             Invalidate();
         }
 

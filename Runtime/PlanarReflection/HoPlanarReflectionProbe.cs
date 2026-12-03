@@ -4,7 +4,7 @@ using UnityEngine;
 namespace lilToon.URP.Extensions.PlanarReflection
 {
     [ExecuteAlways, DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/lilToon URP/Ho 平面反射探针")]
+    [AddComponentMenu("Rendering/Ho Planar Reflection Probe")]
     public sealed class HoPlanarReflectionProbe : MonoBehaviour
     {
         [SerializeField, InspectorName("接收面")]

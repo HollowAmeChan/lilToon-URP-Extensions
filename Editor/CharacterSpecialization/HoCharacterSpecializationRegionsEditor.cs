@@ -20,7 +20,6 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
             Choose("frontHair", "前发投射与脸色扩散接收");
             Choose("eyes", "眼透颜色来源");
             Choose("eyeReveal", "眼透范围");
-            Choose("accessory", "配件遮罩");
             Choose("enhancedOutline", "增强轮廓来源");
             serializedObject.ApplyModifiedProperties();
 

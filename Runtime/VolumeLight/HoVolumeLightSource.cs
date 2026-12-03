@@ -6,7 +6,7 @@ namespace lilToon.URP.Extensions.VolumeLight
     public enum HoVolumeLightQuality { SD, HD }
 
     [ExecuteAlways, DisallowMultipleComponent, RequireComponent(typeof(Light))]
-    [AddComponentMenu("Rendering/Ho-VolumeLight 局部体积光")]
+    [AddComponentMenu("Rendering/Ho Volume Light Source")]
     public sealed class HoVolumeLightSource : MonoBehaviour
     {
         internal static readonly List<HoVolumeLightSource> Active = new();

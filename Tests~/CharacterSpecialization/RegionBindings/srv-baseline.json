@@ -1,0 +1,44 @@
+{
+    "passed": true,
+    "baseline": true,
+    "oldDefectObserved": true,
+    "error": "",
+    "api": "Direct3D12",
+    "device": "NVIDIA GeForce RTX 4060",
+    "assertions": 8,
+    "releaseCycles": 0,
+    "identity": 0,
+    "realSemanticWord": 0,
+    "checks": [
+        "Private project guard",
+        "Actual D3D12 device",
+        "Unconditional SRV probe shader available",
+        "initial: valid zero fallback",
+        "initial: placeholder data initialized to zero",
+        "initial: semantic gate disabled",
+        "initial-without-region-feature: real GPU draw reached expected witness color",
+        "Old Release then Reset leaves missing fallback"
+    ],
+    "draws": [
+        {
+            "stage": "initial-without-region-feature",
+            "pixel": {
+                "r": 0.25,
+                "g": 0.25,
+                "b": 0.5,
+                "a": 1.0
+            },
+            "rendered": true
+        },
+        {
+            "stage": "old-release-then-reset",
+            "pixel": {
+                "r": 1.0,
+                "g": 0.0,
+                "b": 1.0,
+                "a": 1.0
+            },
+            "rendered": false
+        }
+    ]
+}

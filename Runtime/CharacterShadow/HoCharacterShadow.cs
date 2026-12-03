@@ -6,7 +6,7 @@ using UnityEngine;
 namespace lilToon.URP.Extensions.CharacterShadow
 {
     [ExecuteAlways, DisallowMultipleComponent]
-    [AddComponentMenu("Rendering/Ho-CharacterShadow")]
+    [AddComponentMenu("Rendering/Ho Character Shadow")]
     public sealed class HoCharacterShadow : MonoBehaviour
     {
         internal static readonly List<HoCharacterShadow> Active = new List<HoCharacterShadow>();

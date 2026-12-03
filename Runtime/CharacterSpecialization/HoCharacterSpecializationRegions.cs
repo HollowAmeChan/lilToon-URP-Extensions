@@ -19,8 +19,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         public string eyes;
         [InspectorName("眼透范围")]
         public string eyeReveal;
-        [InspectorName("配件遮罩")]
-        public string accessory;
         [InspectorName("增强轮廓来源")]
         public string enhancedOutline;
         [HideInInspector] public string reserved;
@@ -37,7 +35,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             2 => frontHair,
             3 => eyes,
             4 => eyeReveal,
-            5 => accessory,
             6 => enhancedOutline,
             7 => reserved,
             _ => null,

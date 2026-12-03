@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.RTShadow
 {
-    [ExecuteAlways, DisallowMultipleComponent, AddComponentMenu("Rendering/Ho-RTShadow Receiver")]
+    [ExecuteAlways, DisallowMultipleComponent, AddComponentMenu("Rendering/Ho RT Shadow Receiver")]
     public sealed class HoRTShadowReceiver : MonoBehaviour
     {
         internal static readonly List<HoRTShadowReceiver> Active = new();

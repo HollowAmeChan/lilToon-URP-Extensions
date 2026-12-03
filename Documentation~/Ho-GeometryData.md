@@ -23,7 +23,7 @@ ReferenceFrame 提供世界原点和轴，随 Transform 动态更新。眼透保
 ## 2. 描边修正
 
 1. 在 URP Renderer Data 添加 `HoGeometryDataRendererFeature`。
-2. 在预制件根对象添加 `Rendering/Ho-GeometryData OutlineCorrection`，将“目标范围”设为“本物体及全部子级”。组件收集本物体、任意深度子级及未激活分支中带 Mesh 的 MeshRenderer 和 SkinnedMeshRenderer。既有组件沿用“手动指定”，空列表使用同对象上的 Renderer。切换范围会保留手动列表。
+2. 在预制件根对象添加 `Rendering/Ho Geometry Data Outline Correction`，将“目标范围”设为“本物体及全部子级”。组件收集本物体、任意深度子级及未激活分支中带 Mesh 的 MeshRenderer 和 SkinnedMeshRenderer。既有组件沿用“手动指定”，空列表使用同对象上的 Renderer。切换范围会保留手动列表。
 3. 按需要启用“初始化时准备”“Play 前准备”，或点击“生成 / 更新描边修正”。
 4. lilToon 描边的来源选择 `GD (Direction + Width)`，值为 3。原值 0/1/2 保持原语义。
 
@@ -59,7 +59,7 @@ ReferenceFrame 的 Renderer 作用范围版本通过 171 项检查（Unity 6000.
 ## 5. Tension 与材质 Tesion（2026-10-05）
 
 1. 在 URP Renderer Data 添加 `HoGeometryDataRendererFeature`。
-2. 在 SkinnedMeshRenderer 对象上添加 `Rendering/Ho-GeometryData Tension`，指定目标 Renderer。
+2. 在 SkinnedMeshRenderer 对象上添加 `Rendering/Ho Geometry Data Tension`，指定目标 Renderer。
 3. 通过初始化、Play 前或“生成 / 更新张力参考状态”按钮准备原 Mesh 的参考姿势。编辑器可用 MeshUtility 导入数据快照准备 Read/Write 关闭的模型，不改变 importer 的开关。修改几何/拓扑后手动更新参考；不靠资产导入触发。Player 使用已保存的参考缓存，或可读源 Mesh。
 4. lilToon 完整 URP 材质的“额外属性 → Tesion”默认关闭。启用后分别指定拉伸与挤压的 BaseColor / NormalMap、范围、强度。特殊 Lite/Fur/Gem/Hair/Liquid 材质暂不开放。
 

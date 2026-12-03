@@ -135,7 +135,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 renderingData.cameraData.camera, this, "Ho-CharacterSpecialization", new[]
                 {
                     "CharacterFull", "Face", "FrontHair", "Eye",
-                    "EyeRevealArea", "Accessory", "Body", "Reserved"
+                    "EyeRevealArea", "Body", "Reserved"
                 }, HoACDemandResources.Geometry);
             if (compositeMaterial == null)
             {

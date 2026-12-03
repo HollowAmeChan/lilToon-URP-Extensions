@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.Atmosphere
 {
-    [ExecuteAlways, DisallowMultipleComponent, AddComponentMenu("Rendering/Ho-Atmosphere 大气区域")]
+    [ExecuteAlways, DisallowMultipleComponent, AddComponentMenu("Rendering/Ho Atmosphere Region")]
     public sealed class HoAtmosphereRegion : MonoBehaviour
     {
         [InspectorName("区域大小"), Tooltip("局部盒形区域尺寸；世界范围跟随 Transform，允许旋转与缩放。")]
