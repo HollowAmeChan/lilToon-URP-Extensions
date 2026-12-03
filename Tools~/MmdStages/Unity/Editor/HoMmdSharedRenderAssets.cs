@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Hollow.HoMmdStages;
-using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.Atmosphere;
 using lilToon.URP.Extensions.CharacterShadow;
@@ -143,7 +142,6 @@ public static class HoMmdSharedRenderAssets
 
         string rendererPath = AssetDatabase.GetAssetPath(renderer);
         HoRegionMaskMigration.Apply(rendererPath);
-        HoGeometryBufferMigration.Apply(rendererPath);
         ConfigureRenderer(renderer);
         var pipelineObject = new SerializedObject(pipeline);
         var volumeProfile = pipelineObject.FindProperty("m_VolumeProfile");

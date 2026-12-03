@@ -1,5 +1,22 @@
 # Zero-opacity infrastructure output audit
 
+## Current Render Graph fixture
+
+Run `lilToon.URP.Extensions.Editor.SurfaceBuffer.HoInvisibleSurfaceValidation.Run`
+in an isolated Unity project with this extension and HoShader Cloth installed.
+Use `-batchmode -force-d3d12 -projectPath <isolated project> -executeMethod <entry>
+-logFile <log>`. For a project outside `.codex-research`, set
+`HO_INVISIBLE_SURFACE_TEST_PROJECT` to its absolute directory.
+
+The probe exercises native Cloth opaque, cutout and explicitly covered
+transparent surfaces. Covered transparent fragments may replace geometry and
+Region Mask identity. The opaque numeric colour and owners stay with the rear
+writer. Transparent zero alpha and fully clipped cutouts preserve the rear
+outputs, while opaque base colour alpha does not prevent a write. Reports are
+written to `invisible-surface-rg.json` in the validation project.
+
+## Archived lilToon qualification
+
 The reported sky material uses `Hidden/lilToonTransparent`, queue2460, with
 `_Color.a=0` and cutoff.001. Its Forward fragment clips this opacity, but the
 GB writer formerly normalized it to a full surface. The shared SB/OB material
@@ -81,11 +98,8 @@ with zero errors without the define; both isolated GPU entries were rerun after
 this guard fix and still pass28 checks each. The archived source fingerprints
 below describe the original qualification at `d78b66f`.
 
-Run `lilToon.URP.Extensions.Editor.SurfaceBuffer.HoInvisibleSurfaceValidation.Run`
-and `RunCompatibility` in `.codex-research/RTInputValidation` with Unity
-`-batchmode -force-d3d12 -projectPath <isolated project> -executeMethod <entry>
--logFile <log>`. Both this package and the adjacent patched lilToon package are
-required. The shader fix is committed in lilToon at `b124f7e`.
+The archived run used the Render Graph and compatibility entry points in
+`.codex-research/RTInputValidation`, with the lilToon shader fix at `b124f7e`.
 
 ```powershell
 python Tests~/Infrastructure/ZeroAlpha/verify.py --source-commit d78b66f

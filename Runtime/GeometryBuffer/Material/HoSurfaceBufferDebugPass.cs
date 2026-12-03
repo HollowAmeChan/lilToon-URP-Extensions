@@ -17,7 +17,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     /// </summary>
     internal sealed class HoSurfaceBufferDebugPass : HoDebugRenderPass
     {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer Debug");
+        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho GB Material Debug");
         private static readonly int BlitScaleBiasId = Shader.PropertyToID("_BlitScaleBias");
 
         private HoSurfaceBufferSettings settings;
@@ -102,7 +102,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
             TextureHandle destination = CreateDebugTarget(renderGraph, frameData);
 
-            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho-SurfaceBuffer Debug", out PassData passData, ProfilingSampler))
+            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho GB Material Debug", out PassData passData, ProfilingSampler))
             {
                 passData.debugSize = DebugSize(renderGraph, destination);
                 passData.material = debugMaterial;

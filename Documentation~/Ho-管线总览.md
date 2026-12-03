@@ -1,19 +1,19 @@
 # Ho 管线总览
 
-> 遮罩架构更新。Ho Region Mask 负责身份、覆盖率、具名选区、材质限定、屏幕查询和调试。下文的独立 AC 及 OB 记录用于查阅旧实现。当前接入见 [Ho Region Mask](Ho-ObjectBuffer.md)，调度见 [RendererFeature 顺序](Ho-RenderFeatureOrdering.md)。SurfaceBuffer 继续为 SSS 和 RT 提供表面数值。
+Ho 渲以 URP Forward+ 和材质内着色为主体，按相机需求为屏幕效果提供几何、材质表面和遮罩。
 
-> 缓冲配置更新。Ho Geometry Buffer 同时负责几何、描边、天空和可独立启用的材质表面。它在默认顺序中接在 Region Mask 之后。旧 Surface Buffer 的绘制域和着色器输出作为材质表面分组继续用于 SSS 和 RT。设置与升级见 [Ho Geometry Buffer](Ho-GeometryBuffer.md)。
+| 模块 | 当前职责 |
+| --- | --- |
+| Ho Geometry Data | 向材质提供对象与变形所需的几何输入 |
+| Ho Region Mask | 写入身份与覆盖率，按需生成具名选区、材质限定、逐样本关联和调试 |
+| Ho Geometry Buffer | 提供几何、描边、天空和材质数值。需要数值时从同一绘制输出不透明及裁切的几何与材质 |
+| Ho Shadows | 汇总 URP 原生阴影、角色局部阴影与可选 RT，为材质发布阴影可见度 |
+| 屏幕效果与图像链 | SSS、AO、RT 光照等在各自阶段读取同相机的输入，图像链处理最终相机颜色 |
 
-> 阴影章节附注。发布后的 Ho Shadows 复用原生场景图集并解析主光与逐灯可见度，统一调度角色局部 PCF 和默认关闭的 RT。本文的旧 ShadowCast、独立 Character 与 RTShadow 列表保留作历史架构记录。当前 Renderer 顺序见 [RendererFeature 顺序](Ho-RenderFeatureOrdering.md)，材质使用见 [Ho Shadows](Ho-Shadows.md)。
+相机准备阶段更新 Geometry Data、RT 请求和反射源。不透明绘制前由 Region Mask 和 Geometry Buffer 提供输入，Ho Shadows 解析供材质使用的阴影。各屏幕效果按自己的事件产出，后处理之后显示调试视图。 [Renderer Feature 顺序](Ho-RenderFeatureOrdering.md) · [Geometry Buffer](Ho-GeometryBuffer.md) · [材质数值](Ho-SurfaceBuffer.md) · [Region Mask](Ho-ObjectBuffer.md) · [Ho Shadows](Ho-Shadows.md)
 
-> **状态：现行总览**（2026 文档审核时把原来的两份草案合并到这里；**三轴 producer + AC 合成器已经落地**，
-> 本文描述的是完成形态，历史草案见 `归档/LILTOON_FORMAL_PIPELINE_DRAFT_v0.1.md`）。
-> 分轴细节：`Ho-ObjectBuffer.md`（OB）/ `Ho-SurfaceBuffer.md`（SB）/ `Ho-AttributeComposite.md`（AC）/
-> `Ho-GeometryBuffer.md`（GB）；边界：`架构边界/MSAA.md`、`架构边界/语义掩码.md`；UI：`Ho-UI_风格规范.md`。
-> 事实基线：正式场景 = `D:\Unity_Project\BREAK_URP\Assets\mmd场景测试\朱木古堂\New Scene.unity`（**写作时的文件名**；2026 文档整理时该目录里只剩 `HIRO.unity`，实机以工程为准），
-> 渲染器 = `Assets\Settings\PC_Renderer.asset`。
-
-> 2026-10-29 导航补充：角色局部栅格投影见 [Ho-CharacterShadow](Ho-CharacterShadow.md)。[Ho-RT 公共底座与 RTShadow](Ho-RT.md) 已实现公共资源宿主、DI/GI 借用、独立逐灯可见度、SIGMA 与 NPR 主光接收；Ho-RT 放在消费者前，GB / SB 先于 RTShadow，输出经材质 ramp 再到最终颜色。逐灯产品、Volume / 调试和有界 GPU / Player 资格只在该入口维护，本文不复制新参数表；RTDI / RTGI 的原质量与运动支持域仍以模块总文档为准。
+<details>
+<summary>历史架构记录（独立 OB、SB、AC 阶段）</summary>
 
 ## 0. 摘要
 
@@ -332,3 +332,5 @@ R1–R6 属于"其余系统"里的地基工程，与 AO/GI 并行且互不读对
 > 2026-10-05 AC 接入：ScreenProcess 已支持语义、组、完整身份、几何、描边与全屏选择，以及指定范围内反选；2026-10-06 已接 Scalar V1 sample/owner 关联；逐 lane 独立权重、其他采样域与按需求裁剪尚未实现。详见 `计划/Ho-AttributeComposite-Plan.md`。
 
 > **2026-10-06 关联接入**：OB 发布当前域的 raw IdentityMS；SB 专用 capture/reduce 显式读取 OB 并发布 owner 排序的 W/V/status；AC 使用单采样统计合成 Selection。支持 RG + D3D11/12 + 2D 完整 viewport + N=1/2/4，其他域与旧 writer 明确近似降级。原有 SB 数值面不依赖 OB。见 [关联契约](计划/Ho-AC-SemanticPrecision-Contract.md)。
+
+</details>

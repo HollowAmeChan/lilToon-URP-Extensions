@@ -25,7 +25,7 @@ Shader "Hidden/lilToon/URP/Validation/InvisibleSurface"
                 o.depth=float4(SAMPLE_TEXTURE2D(_HoGeometryBufferNormalDepthTexture,sampler_PointClamp,uv).a,SAMPLE_TEXTURE2D(_HoACGeometryNormalDepthTexture,sampler_PointClamp,uv).a,_HoSurfaceBufferActive,_HoACInputsPublished);
                 o.color=SAMPLE_TEXTURE2D(_HoSurfaceBufferColorTexture,sampler_PointClamp,uv);
                 o.identity=SAMPLE_TEXTURE2D(_HoObjectBufferId0Texture,sampler_PointClamp,uv);
-                o.owner=float4(SAMPLE_TEXTURE2D(_HoSurfaceBufferOwnerTexture,sampler_PointClamp,uv).rg,SAMPLE_TEXTURE2D(_HoSurfaceSemanticOwnerTexture,sampler_PointClamp,uv).rg);
+                o.owner=float4(SAMPLE_TEXTURE2D(_HoSurfaceBufferOwnerTexture,sampler_PointClamp,uv).gb,SAMPLE_TEXTURE2D(_HoSurfaceSemanticOwnerTexture,sampler_PointClamp,uv).rg);
                 o.semantic=SAMPLE_TEXTURE2D(_HoSurfaceSemanticLane0Texture,sampler_PointClamp,uv);
                 o.outline=float4(SAMPLE_TEXTURE2D(_HoGeometryBufferOutlineNormalDepthTexture,sampler_PointClamp,uv).a,SAMPLE_TEXTURE2D(_HoACOutlineNormalDepthTexture,sampler_PointClamp,uv).a,0,1);
                 return o;

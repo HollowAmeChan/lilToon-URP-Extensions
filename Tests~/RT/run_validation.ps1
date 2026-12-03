@@ -25,7 +25,6 @@ $taskCases = @(
     @{ name='scene-rg'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTSceneValidation.Run'; marker='[HoRTSceneValidation] PASS' },
     @{ name='scene-compat'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTSceneValidation.RunCompatibility'; marker='[HoRTSceneValidation] PASS' },
     @{ name='primary-rg'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTPrimarySurfaceValidation.Run'; marker='[HoRTPrimarySurfaceValidation] PASS' },
-    @{ name='primary-compat'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTPrimarySurfaceValidation.RunCompatibility'; marker='[HoRTPrimarySurfaceValidation] PASS' },
     @{ name='skinned-rg'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTSceneValidation.RunSkinned'; marker='[HoRTSceneValidation] PASS' },
     @{ name='skinned-compat'; api='d3d12'; entry='lilToon.URP.Extensions.RT.HoRTSceneValidation.RunSkinnedCompatibility'; marker='[HoRTSceneValidation] PASS' },
     @{ name='di-cutout-rg'; api='d3d12'; entry='lilToon.URP.Extensions.Editor.RTDI.HoRTDIValidation.RunCutout'; marker='[HoRTDIValidation] PASS native cutout:' },
@@ -101,7 +100,6 @@ if ($Stage -eq 'R4') {
         @{name='shadow-raw-rg';api='d3d12';entry='lilToon.URP.Extensions.Editor.RTShadow.HoRTShadowValidation.RunRaw';marker='[HoRTShadowValidation] PASS scope=raw-only; NPR acceptance pending'},
         @{name='shadow-raw-compat';api='d3d12';entry='lilToon.URP.Extensions.Editor.RTShadow.HoRTShadowValidation.RunRawCompatibility';marker='[HoRTShadowValidation] PASS scope=raw-only; NPR acceptance pending'},
         @{name='primary-rg';api='d3d12';entry='lilToon.URP.Extensions.RT.HoRTPrimarySurfaceValidation.Run';marker='[HoRTPrimarySurfaceValidation] PASS'},
-        @{name='primary-compat';api='d3d12';entry='lilToon.URP.Extensions.RT.HoRTPrimarySurfaceValidation.RunCompatibility';marker='[HoRTPrimarySurfaceValidation] PASS'},
         @{name='host-retirement-rg';api='d3d12';entry='lilToon.URP.Extensions.RT.HoRTHostValidation.RunRetirement';marker='[HoRTHostValidation] PASS'},
         @{name='host-retirement-compat';api='d3d12';entry='lilToon.URP.Extensions.RT.HoRTHostValidation.RunRetirementCompatibility';marker='[HoRTHostValidation] PASS'},
         @{name='gi-host-rg';api='d3d12';entry='lilToon.URP.Extensions.Editor.RTGI.HoRTGIValidation.RunHost';marker='[HoRTGIHostValidation] PASS'},
@@ -202,6 +200,9 @@ if($Stage -eq 'Self') {
     )
 }
 if ($Case) { $taskCases = @($taskCases | Where-Object { $_.name -eq $Case }); if ($taskCases.Count -eq 0) { throw 'Unknown validation case' } }
+if ($taskCases.name -contains 'primary-rg' -and -not $taskPackageManifest.dependencies.'com.hoshader.cloth-urp') {
+    throw 'The Render Graph primary-surface fixture requires HoShader Cloth in the isolated project.'
+}
 $taskResults = Join-Path $PSScriptRoot $(if ($Stage -eq 'R3DI') { 'R3/DI' } elseif ($Stage -eq 'R3GI') { 'R3/GI' } elseif ($Stage -eq 'R4Query') { 'R4/Query' } elseif($Stage -eq 'R5Sigma') {'R5'} elseif($Stage -eq 'R5Cast') {'R5/Production'} elseif($Stage -eq 'R5Npr') {'R5/NPR'} elseif($Stage -eq 'R5Export') {'R5/Export'} elseif($Stage -eq 'R5Thin') {'R5/Thin'} else { $Stage })
 New-Item -ItemType Directory -Force -Path $taskResults | Out-Null
 $taskStamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfff')

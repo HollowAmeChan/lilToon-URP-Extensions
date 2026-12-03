@@ -1,6 +1,6 @@
 # P1c 角色屏幕阴影接线验证
 
-夹具在一次性 Unity 工程内创建前向 Renderer，并按 `HoCharacterShadowRendererFeature`、`HoSurfaceBufferRendererFeature`、`HoShadowsRendererFeature` 的顺序启用实装组件。接收面使用 Environment_URP 的 `HoSurfaceBuffer` pass，角色和部件 ID 来自 `HoObjectBufferGroup`。URP Lit 遮挡体启用 `ShadowsOnly`。另一张只写常规相机深度的 URP Lit 前景板提供深度不匹配样本。
+夹具在一次性 Unity 工程内创建前向 Renderer，并按 `HoCharacterShadowRendererFeature`、`HoGeometryBufferRendererFeature`、`HoShadowsRendererFeature` 的顺序启用实装组件。接收面使用 Environment_URP 的 `HoGeometrySurfaceUnified` pass，角色和部件 ID 来自 `HoObjectBufferGroup`。URP Lit 遮挡体启用 `ShadowsOnly`。另一张只写常规相机深度的 URP Lit 前景板提供深度不匹配样本。
 
 读回 pass 声明对 `HoNativeMainShadowFrameData.CharacterVisibility` 的 RenderGraph 读取依赖，将原始 RGBA 写入线性浮点目标。R 是折入光源阴影强度的局部可见度，G 是局部边界混合，B 和 A 分别是整数角色组与部件 ID。无效像素应为 `(1, 0, 0, 0)`。
 
@@ -9,7 +9,7 @@
 | 遮挡和局部边界 | 同一精确 owner 出现暗部、亮部和连续 G 边缘。软阴影扩大 R 的过渡区域。改变阴影强度后暗区 R 随之变化。 |
 | 深度关联 | 前景板覆盖处返回无效像素。关闭前景板后，在相同像素恢复身后的 owner。 |
 | 组和部件 | 只在选定部件返回该部件的完整 ID。切换到同组另一部件及另一角色组时，旧身份被拒绝。 |
-| 缺少生产者 | 分别禁用 SurfaceBuffer 和 Character Shadow 后，角色产品缺失，原生主光使用的深度仍可用。 |
+| 缺少生产者 | 分别禁用 Geometry Buffer 材质表面和 Character Shadow 后，角色产品缺失，原生主光使用的深度仍可用。 |
 | 单相机帧有效期 | 不同相机和分辨率读取各自产品。空 cull 视图和无主光投影的视图返回无效像素，随后原相机恢复相同统计。 |
 | 统一 Feature 管理的角色图集 | 停用独立角色 Feature 后，切换 Ho Shadows 的角色生产，验证固定 PCF 和接收产品仍然成立，关闭后释放该路径。 |
 

@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using Hollow.HoMmdStages;
-using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.Editor.ObjectBuffer;
 using lilToon.URP.Extensions.GeometryData;
 using lilToon.URP.Extensions.GeometryBuffer;
@@ -47,7 +46,6 @@ public static class HoMmdFeatureRepair
             HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer), profilePath);
         else
             HoRegionMaskMigration.Apply(AssetDatabase.GetAssetPath(renderer));
-        HoGeometryBufferMigration.Apply(AssetDatabase.GetAssetPath(renderer));
         var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(folder+"/"+name+".unity",UnityEditor.SceneManagement.OpenSceneMode.Single);
         Ensure<HoGeometryDataRendererFeature>(renderer,"Ho-GeometryData");
         Ensure<HoGeometryBufferRendererFeature>(renderer,"Ho Geometry Buffer",

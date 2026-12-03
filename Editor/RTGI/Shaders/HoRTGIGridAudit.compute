@@ -49,7 +49,7 @@ void Audit(uint3 id:SV_DispatchThreadID)
     float2 primaryUV=HoGIGridPrimaryUV(id.xy,_GridAuditGrid);
     if(HoRTTryLoadPrimarySurface(primary,surface))
     {
-        float raw=SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth,sampler_PointClamp,primaryUV,0).r;
+        float raw=HoSurfaceAssociationRawDepth(primaryUV);
         result.worldDepth=float4(surface.positionWS,surface.eyeDepth);
         result.normalRawDepth=float4(surface.geometricNormalWS,raw);
         float2 projected=ProjectUV(mul(_GridAuditNrdVP,float4(surface.positionWS,1)));

@@ -17,7 +17,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
     /// </summary>
     internal sealed class HoRegionMaskSemanticCapturePass : ScriptableRenderPass
     {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer Semantic");
+        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho Region Mask Material Semantics");
         private static readonly Vector4[] LaneIds = new Vector4[2];
         private static readonly Vector4[] LaneTagMasks = new Vector4[2];
 
@@ -258,7 +258,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
 
             BuildLaneUniforms();
 
-            using (var builder = renderGraph.AddRasterRenderPass<SemanticPassData>("Ho-SurfaceBuffer Semantic", out SemanticPassData passData, ProfilingSampler))
+            using (var builder = renderGraph.AddRasterRenderPass<SemanticPassData>("Ho Region Mask Material Semantics", out SemanticPassData passData, ProfilingSampler))
             {
                 passData.rendererList = renderGraph.CreateRendererList(rendererListParams);
                 passData.ownerTexture = owner;

@@ -25,7 +25,7 @@ HoUrp 的 `ScriptableRenderer` 在每帧开始清空 active pass queue，并给�
 
 `Ho-Shadows` 依赖原生主光与逐灯图集、相机深度，以及需要的几何、身份和材质表面。把 `Ho-Shadows` 排在这些输入 Feature 后，把 Weighted OIT 与角色 Capture 放在其对应输入生产之后。启用 RT 时，把 `Ho-RT` 和提供材质表面的 Ho Geometry Buffer 排在对应的 RT 生产 Feature 前。
 
-默认输入顺序为 **Ho Region Mask → Ho Geometry Buffer**。Region Mask 在 `BeforeRendering` 发布表面查询，在 `BeforeRenderingOpaques` 写入身份与覆盖率。同事件下，Geometry Buffer 随后独立写几何和材质表面，并为 Region Mask 生成材质限定输入。屏幕查询默认在 `BeforeRenderingOpaques + 1` 发布，供角色特化、SSS 和 ScreenProcess 使用。
+默认输入顺序为 **Ho Region Mask → Ho Geometry Buffer**。Region Mask 在 `BeforeRendering` 发布表面查询，在 `BeforeRenderingOpaques` 写入身份与覆盖率。同事件下，Geometry Buffer 随后写几何，有数值需求时使用合并绘制。Region Mask 独立调度材质限定和逐样本关联。屏幕查询默认在 `BeforeRenderingOpaques + 1` 发布，供角色特化、SSS 和 ScreenProcess 使用。
 
 同事件顺序只保证 RenderGraph 的记录顺序。真正的 GPU 依赖仍必须声明：
 
@@ -41,7 +41,7 @@ HoUrp 的 `ScriptableRenderer` 在每帧开始清空 active pass queue，并给�
 
 ### RT producer / ScreenProcess consumer
 
-RTDI 与 RTGI 的 producer 固定在 `BeforeRenderingOpaques`，要求 GB/SB/Ho-RT 的输入在同一帧先发布；它们不再 enqueue 自己的 camera-color CompositePass。ScreenProcess 的 RT-light consumer 固定在 `BeforeRenderingTransparents`，读取 producer 发布的 typed RenderGraph handles，或在 compatibility 路径读取同相机的 borrowed RTHandles。普通 ScreenProcess layer stack 仍在 `AfterRenderingPostProcessing`。
+RTDI 与 RTGI 的 producer 固定在 `BeforeRenderingOpaques`，要求 Geometry Buffer 和 Ho-RT 的输入在同一帧先发布；它们不再 enqueue 自己的 camera-color CompositePass。ScreenProcess 的 RT-light consumer 固定在 `BeforeRenderingTransparents`，读取 producer 发布的 typed RenderGraph handles，或在 compatibility 路径读取同相机的 borrowed RTHandles。普通 ScreenProcess layer stack 仍在 `AfterRenderingPostProcessing`。
 
 这个边界不要求 ScreenProcess Feature 在 RTDI/RTGI Feature 列表中排在后面：不同 `RenderPassEvent` 会先按事件排序；RenderGraph consumer 只会在 producer 事件之后记录。若未来把二者改到同一事件，必须恢复显式列表顺序并检查 ContextItem 是否已创建。
 

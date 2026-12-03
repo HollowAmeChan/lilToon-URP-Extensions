@@ -1,12 +1,14 @@
 param([string]$Unity='C:/Program Files/Unity/Hub/Editor/6000.3.15f1/Editor/Unity.exe')
 $ErrorActionPreference='Stop'
 $workspaceRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'));$projectRoot=Join-Path $workspaceRoot '.codex-research/RTGIValidation'
+$manifest=Get-Content -LiteralPath (Join-Path $projectRoot 'Packages/manifest.json') -Raw|ConvertFrom-Json
+if(-not $manifest.dependencies.'com.hoshader.cloth-urp'){throw 'The Render Graph grid audit requires HoShader Cloth in the isolated project.'}
 $active=Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"|Where-Object{$_.CommandLine -and $_.CommandLine.Replace('\','/').Contains($projectRoot.Replace('\','/'))};if($active){throw 'GI project already active'}
-$results=Join-Path $PSScriptRoot 'results';New-Item -ItemType Directory -Force -Path $results|Out-Null
-$jobs=@(@{label='rg';entry='HoRTGIGridValidation.Run';report='ho-gi-grid-rg/report.json';marker='[HoGIGrid] PASS'},@{label='compat';entry='HoRTGIGridValidation.RunCompatibility';report='ho-gi-grid-compat/report.json';marker='[HoGIGrid] PASS'})
-$sources=@('Runtime/RTGI/HoRTGIGrid.cs','Runtime/RTGI/Shaders/HoRTGIGrid.hlsl','Editor/RTGI/HoRTGIGridValidation.cs','Editor/RTGI/Shaders/HoRTGIGridAudit.compute','Runtime/RayTracing/HoRTPrimarySurfaceInputs.cs','Runtime/RayTracing/Shaders/HoRTPrimarySurface.hlsl','Runtime/SurfaceBuffer/Shaders/HoSurfaceAssociation.hlsl','Runtime/RTDI/NRD/HoRTDINrdNative.cs','Tests~/RTGI/Grid/run_validation.ps1')
+$results=Join-Path $projectRoot 'grid-validation-results';New-Item -ItemType Directory -Force -Path $results|Out-Null
+$jobs=@(@{label='rg';entry='HoRTGIGridValidation.Run';report='ho-gi-grid-rg/report.json';marker='[HoGIGrid] PASS'})
+$sources=@('Runtime/RTGI/HoRTGIGrid.cs','ShaderLibrary/RTGI/HoRTGIGrid.hlsl','Editor/RTGI/HoRTGIGridValidation.cs','Editor/RTGI/Shaders/HoRTGIGridAudit.compute','Runtime/RT/HoRTPrimarySurfaceInputs.cs','Runtime/RT/Shaders/HoRTPrimarySurface.hlsl','Runtime/GeometryBuffer/Material/Shaders/HoSurfaceAssociation.hlsl','Runtime/GeometryBuffer/Material/Shaders/HoSurfaceNumericPacking.hlsl','Tests~/RTGI/Grid/run_validation.ps1')
 $records=foreach($source in $sources){@{path=$source;sha256=(Get-FileHash -LiteralPath (Join-Path $workspaceRoot $source)).Hash}}
-$run=[ordered]@{step=13;startedUtc=[DateTime]::UtcNow.ToString('o');sources=@($records);activeProcess=$null;entries=@()};$runPath=Join-Path $PSScriptRoot 'run.json'
+$run=[ordered]@{step=13;startedUtc=[DateTime]::UtcNow.ToString('o');sources=@($records);activeProcess=$null;entries=@()};$runPath=Join-Path $results 'run.json'
 foreach($job in $jobs){
     $started=[DateTime]::UtcNow;$log=Join-Path $workspaceRoot ('.codex-research/rtgi-step013-'+$job.label+'-'+$started.ToString('yyyyMMddTHHmmssfff')+'.log')
     $p=Start-Process -FilePath $Unity -WindowStyle Hidden -PassThru -ArgumentList @('-batchmode','-force-d3d12','-projectPath',('"'+$projectRoot+'"'),'-executeMethod',('lilToon.URP.Extensions.Editor.RTGI.'+$job.entry),'-logFile',('"'+$log+'"'))

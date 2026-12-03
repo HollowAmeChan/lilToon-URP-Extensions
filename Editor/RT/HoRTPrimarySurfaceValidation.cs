@@ -20,7 +20,7 @@ namespace lilToon.URP.Extensions.RT
     {
         private static readonly List<Object> objects = new();
         private static RenderPipelineAsset previousDefault, previousQuality;
-        private static bool compatibility, previousAsync;
+        private static bool previousAsync;
         private static UniversalRenderPipelineAsset pipeline;
         private static HoGeometryBufferRendererFeature gb;
         private static HoRTPrimaryProbeFeature probe;
@@ -34,7 +34,6 @@ namespace lilToon.URP.Extensions.RT
         private static int frame;
         private static readonly Color BaseColor = new Color(2.5f, .75f, .25f, 1);
 
-        public static void RunCompatibility() { compatibility = true; Run(); }
         public static void Run()
         {
             try
@@ -59,9 +58,7 @@ namespace lilToon.URP.Extensions.RT
                 pipeline = Keep(UniversalRenderPipelineAsset.Create(renderer)); pipeline.supportsHDR = true; pipeline.msaaSampleCount = 1;
                 GraphicsSettings.defaultRenderPipeline = pipeline; QualitySettings.renderPipeline = pipeline;
                 #if URP_COMPATIBILITY_MODE
-                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = compatibility;
-                #else
-                Require(!compatibility, "Isolated project must define URP_COMPATIBILITY_MODE");
+                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = false;
                 #endif
                 camera = Keep(new GameObject("Primary surface camera")).AddComponent<Camera>(); camera.enabled = false;
                 camera.transform.position = new Vector3(0, 0, -3); camera.nearClipPlane = .1f; camera.farClipPlane = 50;
@@ -71,17 +68,17 @@ namespace lilToon.URP.Extensions.RT
                 var holder = Keep(new GameObject("Primary surface debug volume")).AddComponent<Volume>(); holder.isGlobal = true;
                 holder.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume = holder.sharedProfile.Add<HoSurfaceBufferVolume>(true);
                 target = Keep(new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)); target.Create();
-                material = Mat("Hidden/lilToonCutout"); material.EnableKeyword("UNITY_UI_ALPHACLIP");
-                material.SetColor("_Color", BaseColor); material.SetTexture("_MainTex", Texture2D.whiteTexture); material.SetFloat("_Cull", 0);
+                material = Cutout(BaseColor);
                 material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f); material.SetFloat("_GSAAStrength", 0);
-                material.SetFloat("_UseEmission", 1); material.SetColor("_EmissionColor", new Color(6, 3, 1.5f, 1));
-                material.SetFloat("_EmissionBlend", .5f); material.SetFloat("_EmissionMainStrength", 0); material.SetFloat("_EmissionFluorescence", 0);
-                material.SetVector("_EmissionBlink", Vector4.zero);
+                material.SetFloat("_UseEmission", 1); material.SetColor("_EmissionColor", new Color(3, 1.5f, .75f, 1));
                 var normal = Keep(new Texture2D(1, 1, TextureFormat.RGBA32, false, true)); normal.SetPixel(0, 0, new Color(1, .5f, 1, .8f)); normal.Apply();
-                material.SetTexture("_BumpMap", normal); material.SetFloat("_UseBumpMap", 1); material.SetFloat("_BumpScale", 1);
+                material.SetTexture("_BumpMap", normal); material.SetFloat("_BumpScale", 1);
                 surface = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad)); surface.transform.localScale = new Vector3(3, 3, 1); surface.GetComponent<Renderer>().sharedMaterial = material;
                 foreground = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad)); foreground.transform.position = new Vector3(0, 0, -1);
-                var unlit = Mat("Universal Render Pipeline/Unlit"); unlit.SetFloat("_Cull", 0); foreground.GetComponent<Renderer>().sharedMaterial = unlit; foreground.SetActive(false);
+                var coverageOnly = Cutout(Color.white);
+                coverageOnly.SetShaderPassEnabled("HoSurfaceBuffer", false);
+                HoGeometryMaterialPasses.Synchronize(coverageOnly);
+                foreground.GetComponent<Renderer>().sharedMaterial = coverageOnly; foreground.SetActive(false);
                 EditorApplication.update += Tick;
             }
             catch (Exception error) { Finish(error); }
@@ -109,25 +106,25 @@ namespace lilToon.URP.Extensions.RT
                 var values = Render(); foreach (var image in values) { Near(Pixel(image, 5).a, 48879, "optional identity", .1f); Near(Pixel(image, 6).g, 1, "owner present"); }
                 probe.includeOwner = false; foreach (var image in Render()) { Near(Pixel(image, 5).a, 0, "identity omitted"); Near(Pixel(image, 6).g, 0, "owner not requested"); }
                 HoGeometryRendererBinding.SetObjectIdentity(surface.GetComponent<Renderer>(), 0);
-                material.SetColor("_Color", Color.black); material.SetFloat("_UseEmission", 0); material.SetFloat("_Smoothness", 1); material.SetFloat("_Metallic", 0); material.SetFloat("_Reflectance", 0);
+                material.SetColor("_BaseColor", Color.black); material.SetFloat("_UseEmission", 0); material.SetFloat("_Smoothness", 1); material.SetFloat("_Metallic", 0); material.SetFloat("_Reflectance", 0);
                 values = Render(); foreach (var image in values) { Valid(image, "black/zero writer"); NearRGB(Pixel(image, 4), Vector3.zero, "zero main colour"); NearRGB(Pixel(image, 5), Vector3.zero, "zero emission"); }
-                material.SetColor("_Color", BaseColor);
-                foreground.SetActive(true); Invalid(Render(), 4, "occluded SB rejected"); foreground.SetActive(false);
-                material.SetColor("_Color", new Color(1, 1, 1, 0)); Invalid(Render(), 1, "cutout rejected"); material.SetColor("_Color", BaseColor);
-                gb.Settings.layerMask = 0; Invalid(Render(), 2, "geometry missing"); gb.Settings.layerMask = -1;
-                gb.Settings.renderScale = HoGeometryBufferRenderScale.Half; Invalid(Render(), 3, "sample domain mismatch"); gb.Settings.renderScale = HoGeometryBufferRenderScale.Full;
+                material.SetColor("_BaseColor", BaseColor);
+                foreground.SetActive(true); Invalid(Render(), 4, "authored foreground coverage rejects rear surface"); foreground.SetActive(false);
+                material.SetColor("_BaseColor", new Color(1, 1, 1, 0)); Invalid(Render(), 1, "cutout rejected"); material.SetColor("_BaseColor", BaseColor);
+                gb.Settings.layerMask = 0; Invalid(Render(), 0, "different layer filters disable unified output"); gb.Settings.layerMask = -1;
+                gb.Settings.renderScale = HoGeometryBufferRenderScale.Half; Invalid(Render(), 0, "half-resolution geometry skips material output"); gb.Settings.renderScale = HoGeometryBufferRenderScale.Full;
                 probe.query = 1; Invalid(Render(), 6, "UV bounds"); probe.query = 2; Invalid(Render(), 6, "pixel bounds"); probe.query = 0;
                 probe.missingAttributes = true; Invalid(Render(), 8, "missing material channel"); probe.missingAttributes = false;
                 probe.legacyLayout = true; Invalid(Render(), 8, "old writer without mesh-normal marker"); probe.legacyLayout = false;
                 camera.projectionMatrix = camera.CalculateObliqueMatrix(new Vector4(.1f, 0, 1, -.5f)); Invalid(Render(), 7, "oblique projection unsupported"); camera.ResetProjectionMatrix();
                 gb.Settings.enabled = false; Invalid(Render(), 0, "GB disabled"); gb.Settings.enabled = true;
                 gb.SurfaceSettings.enabled = false; Invalid(Render(), 0, "SB disabled"); gb.SurfaceSettings.enabled = true;
-                material.SetColor("_Color", BaseColor); material.SetFloat("_UseEmission", 1); material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f);
+                material.SetColor("_BaseColor", BaseColor); material.SetFloat("_UseEmission", 1); material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f);
                 Validate("re-enabled", Render());
                 foreach (var message in ShaderUtil.GetComputeShaderMessages(probe.shader))
                     Require(message.severity != UnityEditor.Rendering.ShaderCompilerMessageSeverity.Warning && message.severity != UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error,
                         "Compute shader diagnostic: " + message.message);
-                Debug.Log("[HoRTPrimarySurfaceValidation] PASS: raster + explicit compute bindings, mono ortho/perspective/shifted/moved cameras, pixel-centre positions, separate normals, raw HDR/material/emission, optional owner, failure zeroing, no compute warnings/errors; API=" + SystemInfo.graphicsDeviceType + "; compatibility=" + compatibility);
+                Debug.Log("[HoRTPrimarySurfaceValidation] PASS: raster + explicit compute bindings, mono ortho/perspective/shifted/moved cameras, pixel-centre positions, separate normals, raw HDR/material/emission, optional owner, failure zeroing, no compute warnings/errors; API=" + SystemInfo.graphicsDeviceType);
                 Finish(null);
             }
             catch (Exception error) { Finish(error); }
@@ -190,6 +187,17 @@ namespace lilToon.URP.Extensions.RT
         private static RTHandle Output(bool randomWrite) { var rt = Keep(new RenderTexture(64, 512, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear) { enableRandomWrite = randomWrite }); rt.Create(); return RTHandles.Alloc(rt); }
         private static T Keep<T>(T value) where T : Object { objects.Add(value); return value; }
         private static Material Mat(string name) { var shader = Shader.Find(name); Require(shader != null, "Missing shader " + name); return Keep(new Material(shader)); }
+        private static Material Cutout(Color color)
+        {
+            var material = Mat("Ho/Cloth/URP/Cloth");
+            material.SetFloat("_SurfaceMode", 1);
+            material.SetFloat("_Cull", 0);
+            material.SetColor("_BaseColor", color);
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.renderQueue = (int)RenderQueue.AlphaTest;
+            HoGeometryMaterialPasses.Synchronize(material);
+            return material;
+        }
         private static void NearRGB(Color actual, Vector3 expected, string label, float tolerance = .025f) { Near(actual.r, expected.x, label + " X", tolerance); Near(actual.g, expected.y, label + " Y", tolerance); Near(actual.b, expected.z, label + " Z", tolerance); }
         private static void Near(float actual, float expected, string label, float tolerance = .025f) => Require(Mathf.Abs(actual - expected) < tolerance, label + ": expected " + expected + ", got " + actual);
         private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
@@ -260,29 +268,6 @@ namespace lilToon.URP.Extensions.RT
                     });
                 }
                 sb.reflectionTexture = reflection;
-            }
-            public override void Execute(ScriptableRenderContext context, ref RenderingData data)
-            {
-                var camera = data.cameraData; var cmd = CommandBufferPool.Get();
-                HoRTPrimarySurfaceInputs.BindCompatibility(cmd, camera, owner.includeOwner);
-                if (owner.legacyLayout) cmd.SetGlobalTexture("_HoRTPrimaryMaterial", owner.legacyMaterial.nameID);
-                var properties = new MaterialPropertyBlock(); properties.SetInteger("_TestQuery", owner.query); properties.SetVector("_BlitScaleBias", new Vector4(1, 1, 0, 0));
-                cmd.SetRenderTarget(owner.raster.nameID); cmd.SetViewport(new Rect(0, 0, 64, 512));
-                cmd.DrawProcedural(Matrix4x4.identity, owner.material, 0, MeshTopology.Triangles, 3, 1, properties);
-                HoRTPrimarySurfaceInputs.BindCompatibilityCompute(cmd, owner.shader, 0, camera, owner.includeOwner);
-                if (owner.legacyLayout) cmd.SetComputeTextureParam(owner.shader, 0, "_HoRTPrimaryMaterial", owner.legacyMaterial.nameID);
-                // Simulate a missing channel in the same explicit state used by the runtime helper.
-                if (owner.missingAttributes)
-                {
-                    cmd.SetGlobalVector("_HoRTPrimaryState", new Vector4(0, 1, 0, 0));
-                    // The raster draw above has already been recorded; update and draw again.
-                    cmd.DrawProcedural(Matrix4x4.identity, owner.material, 0, MeshTopology.Triangles, 3, 1, properties);
-                    cmd.SetComputeVectorParam(owner.shader, Shader.PropertyToID("_HoRTPrimaryState"), new Vector4(0, 1, 0, 0));
-                }
-                cmd.SetComputeIntParam(owner.shader, Shader.PropertyToID("_TestQuery"), owner.query);
-                cmd.SetComputeTextureParam(owner.shader, 0, "_TestOutput", owner.compute.nameID); cmd.DispatchCompute(owner.shader, 0, 8, 64, 1);
-                CoreUtils.SetRenderTarget(cmd, data.cameraData.renderer.cameraColorTargetHandle, data.cameraData.renderer.cameraDepthTargetHandle);
-                context.ExecuteCommandBuffer(cmd); CommandBufferPool.Release(cmd);
             }
         }
     }

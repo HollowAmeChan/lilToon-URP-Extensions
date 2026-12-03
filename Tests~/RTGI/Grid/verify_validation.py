@@ -1,10 +1,9 @@
-"""Validate measured receiver/grid contracts and retain the exact rejected edge fixtures."""
+"""Verify the archived GPU runs and their original source fingerprints."""
 import hashlib
 import json
 from pathlib import Path
 
 HERE=Path(__file__).parent
-ROOT=HERE.parents[2]
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest().upper()
 run=read(HERE/'run.json')
@@ -12,7 +11,6 @@ assert run['activeProcess'] is None and len(run['entries'])==2
 for source in run['sources']:
     archive=HERE/'source-at-run'/Path(source['path']).name
     assert sha(archive)==source['sha256']
-    assert archive.read_text(encoding='utf-8')==(ROOT/source['path']).read_text(encoding='utf-8')
 limits={'positionError':.002,'normalError':.012,'depthError':.002,'primaryUvError':1e-6,'gridUvError':2e-5,'nrdPositionError':.002,'previousPositionError':.002,'previousNrdPositionError':.002,'temporalUvError':2e-5}
 names=['full-perspective','half-perspective','half-moving-camera','half-offcenter-resize','half-offcenter-moving','half-orthographic','half-orthographic-offcenter-moving','odd-full-fallback','single-column-full-fallback','single-row-full-fallback','full-restored','full-moving-camera']
 history_names={'half-moving-camera','half-offcenter-moving','half-orthographic-offcenter-moving','full-moving-camera'}

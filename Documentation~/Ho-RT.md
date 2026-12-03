@@ -687,7 +687,7 @@ native visibility 的 status=1 另携带 `triangleNormal`（世界空间 flat fa
 | roughness / metallic / reflectance | SB Material.RG / Reflection.R；读取层不平方粗糙度或换算 F0 |
 | viewDirectionWS / owner | 当前相机观察方向；按需请求 SB 的 16-bit owner，0 身份不使表面失效 |
 
-Material.A 是 `meshNormalAvailable`，旧 / 自定义 writer 未提供时必须为 0 并拒绝读取。GB 的 lilToon 法线实际也经过 normal map / Tesion，不能代替 SB 的明确网格法线组分。DI / GI demand 会请求 SB Normal 高精度附件，优先 RGBA16 UNorm、其次 RGBA16F；无需求时保留紧凑格式，成本与回退见 [SB](Ho-SurfaceBuffer.md)。DI / GI 当前各自的主表面历史为 20 B/像素，两种法线按 2×16-bit oct 一致保存；不是公共共享历史。
+Material.A 是 `meshNormalAvailable`，旧 / 自定义 writer 未提供时必须为 0 并拒绝读取。GB 的 lilToon 法线实际也经过 normal map / Tesion，不能代替 SB 的明确网格法线组分。DI / GI demand 会请求 Geometry Buffer 的高精度材质法线附件，优先 RGBA16 UNorm、其次 RGBA16F；无需求时保留紧凑格式，格式与发布条件见 [材质表面](Ho-SurfaceBuffer.md)。DI / GI 当前各自的主表面历史为 20 B/像素，两种法线按 2×16-bit oct 一致保存；不是公共共享历史。
 
 在 GB / SB 生产之后调用 `HoRTPrimarySurfaceInputs.Read(graph, frame, builder, includeOwner)`，raster 使用 `Bind(cmd)`，compute 显式 `Bind(cmd, shader, kernel)`。兼容路径为 `BindCompatibility` / `BindCompatibilityCompute`，读取本相机生产记录，不用 CPU `Shader.GetGlobalTexture` 推测 GPU 绑定。Compute 每个已声明槽都要绑定资源；缺失时绑定已有默认资源并用状态拒绝，不能读取未请求的 owner。
 

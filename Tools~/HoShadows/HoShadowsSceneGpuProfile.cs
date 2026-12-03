@@ -35,7 +35,8 @@ public static class HoShadowsSceneGpuProfile
     };
     static readonly string[] RegistryNames = {
         "Ho-ShadowCast", "Ho-CharacterShadow", "Ho-GeometryBuffer Output", "Ho-ObjectBuffer Output",
-        "Ho-SurfaceBuffer", "Ho-Surface Semantic Association", "Ho-CharacterSpecialization", "Ho-RTShadow",
+        "Ho GB Unified Opaque", "Ho Region Mask Material Semantics", "Ho Region Mask Material Association",
+        "Ho-CharacterSpecialization", "Ho-RTShadow",
         "Ho-WeightedOIT Accumulation", "Ho-WeightedOIT Composite"
     };
     static readonly string[] MarkerNames = {

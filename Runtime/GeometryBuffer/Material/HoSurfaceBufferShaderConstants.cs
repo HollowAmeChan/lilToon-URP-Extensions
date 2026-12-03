@@ -19,7 +19,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public const string OwnerTextureName = "_HoSurfaceBufferOwnerTexture";
         public const string DebugModeName = "_HoSurfaceBufferDebugMode";
 
-        // ---------------------------------------------------------------- 语义 lane（单采样，SB 架构 §0.4 / §0.3.7）
+        // ---------------------------------------------------------------- Region Mask 材质语义（单采样）
 
         /// <summary>语义 pass 的 LightMode：**与数值 pass 分开**（附件格式 / 数量都不同，一趟最多 8 个 MRT）。</summary>
         public const string SemanticShaderPassName = "HoSurfaceSemantic";
@@ -28,9 +28,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public const string SemanticOwnerTextureName = "_HoSurfaceSemanticOwnerTexture";
         /// <summary>4 张 RGBA8，每张两条 `(SemanticId, value)`：lane 0/1、2/3、4/5、6/7。</summary>
         public const string SemanticLaneTextureNameFormat = "_HoSurfaceSemanticLane{0}Texture";
-        /// <summary>lane j 的 SemanticId（来自 `HoSemanticSchema`；OB/SB/AC 共用一份声明）。</summary>
+        /// <summary>lane j 的 SemanticId（来自 `HoSemanticSchema`；Region Mask 使用同一份声明）。</summary>
         public const string SemanticLaneIdsNameFormat = "_HoSemanticLaneIds{0}";
-        /// <summary>lane j 的物体位掩码（0 = 这条 lane 没有物体位 ⇒ SB 不写它）。</summary>
+        /// <summary>lane j 的物体位掩码（0 = 这条 lane 没有物体位 ⇒ 材质语义 Pass 不写它）。</summary>
         public const string SemanticLaneTagMaskNameFormat = "_HoSemanticLaneTagMasks{0}";
 
         /// <summary>4 张 RGBA8 = 8 条 lane；词表变宽（&gt; 8 位）时再上 16-lane 分批。</summary>
@@ -56,16 +56,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         {
             return Shader.PropertyToID(string.Format(SemanticLaneTextureNameFormat, index));
         }
-
-        /// <summary>保留旧附件索引：0..4 数值、5 owner；新增 HDR emission 位于 6。</summary>
-        public const int ColorAttachment = 0;
-        public const int NormalAttachment = 1;
-        public const int MaterialAttachment = 2;
-        public const int ReflectionAttachment = 3;
-        public const int ClassificationAttachment = 4;
-        public const int OwnerAttachment = 5;
-        public const int EmissionAttachment = 6;
-        public const int ValueAttachmentCount = 7;
 
         public static readonly int ActiveId = Shader.PropertyToID(ActiveName);
         public static readonly int ColorTextureId = Shader.PropertyToID(ColorTextureName);

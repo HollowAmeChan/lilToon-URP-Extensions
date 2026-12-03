@@ -13,19 +13,18 @@
 
 开启 **表面 → 启用表面数据** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 **高级 → 始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
-升级时在 Project 窗口选择旧 Renderer Data，使用 **HoLil → 迁移 → Ho Geometry Buffer** 预检并迁移。工具把旧 Surface Buffer 的配置合入原 Geometry Buffer，保留它的本地 ID，并把它排在 Region Mask 之后。旧 Volume Profile 的脚本 GUID 与调试字段继续使用，Inspector 统一显示为 **Ho Geometry Buffer**。已有仅几何的 Renderer 保持原来的输出配置。
+旧 Renderer 已迁入现有 Geometry Buffer。Volume Profile 沿用现有脚本 GUID 和调试字段，Inspector 显示为 **Ho Geometry Buffer**。较早的项目可在保留独立 SB 迁移菜单的版本先迁移 Renderer Data。
 
 > **2026-11-25 静态化状态**：源码已切换为原生 ShaderLab / HLSL 维护。本轮已停止追加测试，GPU 对照、Player 和安装复开等完整验收未完成，未完成项不记为通过；历史记录仅代表其注明日期与范围。
 
-> **状态：现行契约**（2026 文档审核时按当前实现校正：语义数值现由 SB / OB / AC 提供，MetadataBuffer 已删除）。
-> 相关：`Ho-ObjectBuffer.md`、`Ho-SurfaceBuffer.md`、`Ho-AttributeComposite.md`、
+> 相关：`Ho-ObjectBuffer.md`、`Ho-SurfaceBuffer.md`、
 > `架构边界/MSAA.md`（GB 是唯一的 MSAA 解析入口）。
 
 > GeometryBuffer 是 Ho-URP Extensions 的屏幕几何输入层。
 >
 > 它提供真实几何的法线、线性深度和有效覆盖判断，并额外提供与物理几何隔离的描边视觉 coverage。AO、GI、SSS、反射、角色特化和 ScreenProcess 都应按本文的语义消费这些资源。
 
-> **2026-10-08 法线语义复核**：这里的“真实几何”表示基础表面而非描边壳，不代表法线未经扰动。lilToon `fragGeometryBuffer` 实际应用 normal map 与 Tesion 法线。本轮保留 GB 行为，RT 不把 GB.RGB 统一当作无扰动几何法线，而读取 SB Normal.BA 的明确组分，见 [RT 主表面契约](Ho-RT.md#primary-surface)。
+> **2026-10-08 法线语义复核**：这里的“真实几何”表示基础表面而非描边壳，不代表法线未经扰动。lilToon `fragGeometryBuffer` 实际应用 normal map 与 Tesion 法线。本轮保留 GB 行为，RT 不把 GB.RGB 统一当作无扰动几何法线，而读取材质表面 Normal.BA 的网格法线，见 [RT 主表面契约](Ho-RT.md#primary-surface)。
 
 ## 1. 设计边界
 

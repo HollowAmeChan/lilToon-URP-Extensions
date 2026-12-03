@@ -11,7 +11,6 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using lilToon.URP.Extensions.Atmosphere;
-using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.GTAO;
 using lilToon.URP.Extensions.VolumeLight;
 using Object=UnityEngine.Object;
@@ -196,13 +195,8 @@ public static class HoMmdStageBuilder
             var rendererData=ResolveRenderer(Root+r.name, camera);
             if(rendererData==null)throw new InvalidOperationException("Stage renderer is missing");
             bool unified=HoMmdSharedRenderAssets.ActiveHoShadows(rendererData)!=null;
-            if(!unified)
-            {
-                string rendererPath=AssetDatabase.GetAssetPath(rendererData);
-                if(!rendererPath.StartsWith(Root,StringComparison.Ordinal))
-                    throw new InvalidOperationException("Only stage-owned renderer copies may be pruned");
-                HoGeometryBufferMigration.Apply(rendererPath);
-            }
+            if(!unified && !AssetDatabase.GetAssetPath(rendererData).StartsWith(Root,StringComparison.Ordinal))
+                throw new InvalidOperationException("Only stage-owned renderer copies may be pruned");
             var renderers=root.GetComponentsInChildren<MeshRenderer>(true);
             foreach(var mat in renderers.Select(x=>x.sharedMaterial).Where(x=>x!=null).Distinct())TuneMaterial(mat,r);
             foreach(var surface in renderers)

@@ -23,7 +23,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/AssociationValidation"
                 float writer = _HoSurfaceAssociationState.x > .5
                     ? SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationWriter, sampler_PointClamp, uv, 0).a : 0;
                 float rawDepth = _HoSurfaceAssociationState.x > .5
-                    ? SAMPLE_TEXTURE2D_X_LOD(_HoSurfaceAssociationSurfaceDepth, sampler_PointClamp, uv, 0).r : 0;
+                    ? HoSurfaceAssociationRawDepth(uv) : 0;
                 return float4(status, depth, writer, rawDepth);
             }
             ENDHLSL

@@ -1,6 +1,7 @@
 param(
     [string]$UnityVersion = '6000.3.15f1',
-    [string]$ProjectName = 'RTValidation'
+    [string]$ProjectName = 'RTValidation',
+    [string]$ClothPackage = ''
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -17,11 +18,13 @@ if (Test-Path -LiteralPath $taskProject) {
     return
 }
 $taskPeers = [IO.Path]::GetFullPath((Join-Path $taskRoot '..'))
+if ([string]::IsNullOrWhiteSpace($ClothPackage)) { $ClothPackage = Join-Path $taskPeers 'HoShader/Cloth_URP' }
 $taskLocal = @{
     'com.unity.render-pipelines.universal' = (Join-Path $taskPeers 'HoUrp17.3.0')
     'com.unity.render-pipelines.universal-config' = (Join-Path $taskPeers 'HoUrpConfig17.0.3')
     'jp.lilxyzw.liltoon' = (Join-Path $taskPeers 'lilToon/Assets/lilToon')
     'jp.lilxyzw.liltoon.urp.extensions' = $taskRoot
+    'com.hoshader.cloth-urp' = [IO.Path]::GetFullPath($ClothPackage)
 }
 $taskDependencies = [ordered]@{}
 foreach ($taskName in $taskLocal.Keys) {

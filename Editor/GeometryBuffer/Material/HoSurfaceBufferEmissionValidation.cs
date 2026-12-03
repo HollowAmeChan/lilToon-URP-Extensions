@@ -39,6 +39,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 previousQuality = QualitySettings.renderPipeline;
                 previousAsyncCompilation = ShaderUtil.allowAsyncCompilation;
                 ShaderUtil.allowAsyncCompilation = false;
+#if URP_COMPATIBILITY_MODE
+                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = false;
+#endif
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 feature = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
@@ -76,20 +79,19 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 target = Keep(new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
                 target.Create();
                 var quad = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad));
-                var shader = Shader.Find("Hidden/lilToonCutout");
-                Require(shader != null, "lilToon cutout shader missing");
+                var shader = Shader.Find("Ho/Cloth/URP/Cloth");
+                Require(shader != null, "HoShader Cloth shader missing");
                 material = Keep(new Material(shader));
-                material.EnableKeyword("UNITY_UI_ALPHACLIP");
+                material.SetFloat("_SurfaceMode", 1);
+                material.EnableKeyword("_ALPHATEST_ON");
+                material.renderQueue = (int)RenderQueue.AlphaTest;
+                HoGeometryMaterialPasses.Synchronize(material);
                 surface = quad.GetComponent<Renderer>();
                 surface.sharedMaterial = material;
-                material.SetColor("_Color", Color.white);
+                material.SetColor("_BaseColor", Color.white);
                 material.SetFloat("_Cull", 0);
                 material.SetFloat("_UseEmission", 1);
-                material.SetColor("_EmissionColor", new Color(4, 2, 1, 1));
-                material.SetFloat("_EmissionBlend", 0.5f);
-                material.SetFloat("_EmissionMainStrength", 0);
-                material.SetFloat("_EmissionFluorescence", 0);
-                material.SetVector("_EmissionBlink", Vector4.zero);
+                material.SetColor("_EmissionColor", new Color(2, 1, .5f, 1));
                 EditorApplication.update += Tick;
             }
             catch (Exception error) { Finish(error); }
@@ -101,7 +103,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             {
                 if (++frame < 3) { Render(); return; }
                 var firstResult = Render();
-                Near(DrawDirect(), new Color(2, 1, 0.5f, 1), "direct seven-MRT shader output");
+                Near(DrawDirect(), new Color(2, 1, 0.5f, 1), "direct unified MRT emission");
                 Near(firstResult, new Color(2, 1, 0.5f, 1), "single HDR emission");
                 Near(Read(target), new Color(2, 1, 0.5f, 1), "emission debug output");
                 Near(DrawModuleDebug(), new Color(2, 1, 0.5f, 1), "emission module debug output");
@@ -124,12 +126,12 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 var mask = Keep(new Texture2D(1, 1, TextureFormat.RGBA32, false, true));
                 mask.SetPixel(0, 0, new Color(0.5f, 0.5f, 0.5f, 1));
                 mask.Apply();
-                material.SetTexture("_EmissionBlendMask", mask);
-                Near(Render(), new Color(1, 0.5f, 0.25f, 1), "emission blend mask");
-                material.SetFloat("_EmissionBlendMode", 3);
-                Near(Render(), new Color(1, 0.5f, 0.25f, 1), "source independent of final surface blend mode");
+                material.SetTexture("_EmissionMap", mask);
+                Near(Render(), new Color(1, 0.5f, 0.25f, 1), "emission texture modulation");
+                material.SetColor("_BaseColor", Color.black);
+                Near(Render(), new Color(1, 0.5f, 0.25f, 1), "emission is independent of base colour");
 
-                material.SetColor("_Color", new Color(1, 1, 1, 0));
+                material.SetColor("_BaseColor", new Color(1, 1, 1, 0));
                 Render();
                 Require(Read(capture.rt).a < 0.001f,
                     "cutout must not leave an emission writer");
@@ -137,13 +139,13 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 Render();
                 Require(Shader.GetGlobalFloat("_HoSurfaceBufferActive") == 0, "disabled feature retained active flag");
                 Near(Read(Shader.GetGlobalTexture("_HoSurfaceBufferEmissionTexture")), Color.black, "disabled feature black binding");
-                material.SetColor("_Color", Color.white);
+                material.SetColor("_BaseColor", Color.white);
                 feature.SetActive(true);
                 Near(Render(), new Color(1, 0.5f, 0.25f, 1), "feature re-enable");
                 feature.Dispose();
                 Require(Shader.GetGlobalFloat("_HoSurfaceBufferActive") == 0, "disposed feature retained active flag");
                 Near(Read(Shader.GetGlobalTexture("_HoSurfaceBufferEmissionTexture")), Color.black, "disposed feature black binding");
-                Debug.Log("[HoSBEmissionValidation] PASS: HDR emission, mask, blend separation, unregistered/zero writer, cutout, reset; API=" + SystemInfo.graphicsDeviceType);
+                Debug.Log("[HoSBEmissionValidation] PASS: HDR emission, texture modulation, base colour separation, unregistered/zero writer, cutout, reset; API=" + SystemInfo.graphicsDeviceType);
                 Finish(null);
             }
             catch (Exception error) { Finish(error); }
@@ -184,20 +186,28 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             var targets = new RenderTexture[7];
             var ids = new RenderTargetIdentifier[7];
             var cmd = new CommandBuffer();
+            var formats = new[]
+            {
+                RenderTextureFormat.ARGBHalf, RenderTextureFormat.ARGB32, RenderTextureFormat.ARGB32,
+                RenderTextureFormat.ARGBFloat, RenderTextureFormat.ARGB32, RenderTextureFormat.ARGBHalf,
+                RenderTextureFormat.ARGBHalf
+            };
             try
             {
                 for (int i = 0; i < targets.Length; ++i)
                 {
-                    targets[i] = new RenderTexture(64, 64, i == 0 ? 24 : 0, i == 0 || i == 6 ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                    targets[i] = new RenderTexture(64, 64, i == 0 ? 24 : 0, formats[i], RenderTextureReadWrite.Linear);
                     targets[i].Create();
                     ids[i] = targets[i];
                 }
                 cmd.SetRenderTarget(ids, targets[0]);
                 cmd.ClearRenderTarget(RTClearFlags.All, new Color[7], 1.0f, 0);
                 cmd.SetViewProjectionMatrices(camera.worldToCameraMatrix, GL.GetGPUProjectionMatrix(camera.projectionMatrix, true));
-                cmd.DrawRenderer(surface, material, 0, material.FindPass("HO_SURFACE_BUFFER"));
+                int pass = material.FindPass("HoGeometrySurfaceUnified");
+                Require(pass >= 0, "HoShader Cloth unified pass missing");
+                cmd.DrawRenderer(surface, material, 0, pass);
                 Graphics.ExecuteCommandBuffer(cmd);
-                return Read(targets[6]);
+                return Read(targets[5]);
             }
             finally
             {

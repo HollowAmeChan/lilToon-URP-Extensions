@@ -30,24 +30,27 @@ namespace lilToon.URP.Extensions.Editor.RTGI
             public bool halfRequested,historyAllowed,orthographic;
             public double positionError,normalError,depthError,primaryUvError,gridUvError,nrdPositionError,previousPositionError,previousNrdPositionError,temporalUvError,uncompensatedNrdError,unmappedPrimaryError;
         }
-        [Serializable]sealed class Report{public bool pass,compatibility;public string error,device,api;public int renderRequests;public Case[] cases;}
+        [Serializable]sealed class Report{public bool pass;public string error,device,api;public int renderRequests;public Case[] cases;}
         sealed class Trial
         {
             internal string name;internal int w,h,expectedScale;internal bool half,ortho,offset;internal Vector3 position,euler;
             internal Trial(string name,int w,int h,bool half,int scale,bool ortho=false,bool offset=false,bool moved=false)
             {this.name=name;this.w=w;this.h=h;this.half=half;expectedScale=scale;this.ortho=ortho;this.offset=offset;position=moved?new Vector3(.19f,-.12f,-4):new Vector3(0,0,-4);euler=moved?new Vector3(-1.5f,2,0):Vector3.zero;}
         }
-        public static void Run()=>Run(false);
-        public static void RunCompatibility()=>Run(true);
-        static void Run(bool compatibility)
+        public static void Run()
         {
             var owned=new List<UnityEngine.Object>();var buffers=new List<GraphicsBuffer>();var cases=new List<Case>();
-            var report=new Report{compatibility=compatibility,device=SystemInfo.graphicsDeviceName,api=SystemInfo.graphicsDeviceType.ToString()};int exit=1;
+            var report=new Report{device=SystemInfo.graphicsDeviceName,api=SystemInfo.graphicsDeviceType.ToString()};int exit=1;
             var oldDefault=GraphicsSettings.defaultRenderPipeline;var oldQuality=QualitySettings.renderPipeline;bool oldAsync=ShaderUtil.allowAsyncCompilation;string output=null;
             try
             {
-                if(!Application.dataPath.Replace('\\','/').Contains("/.codex-research/RTGIValidation/"))throw new Exception("Dedicated GI project required");
-                output=Path.GetFullPath(Path.Combine(Application.dataPath,"../ho-gi-grid-"+(compatibility?"compat":"rg")));Directory.CreateDirectory(output);
+                var project = Path.GetDirectoryName(Application.dataPath);
+                var expectedProject = Environment.GetEnvironmentVariable("HO_RTGI_GRID_TEST_PROJECT");
+                bool knownProject = Application.dataPath.Replace('\\', '/').Contains("/.codex-research/RTGIValidation/");
+                if (!knownProject && (string.IsNullOrWhiteSpace(expectedProject) ||
+                    !string.Equals(Path.GetFullPath(expectedProject), project, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Dedicated GI project required");
+                output=Path.GetFullPath(Path.Combine(Application.dataPath,"../ho-gi-grid-rg"));Directory.CreateDirectory(output);
                 ShaderUtil.allowAsyncCompilation=false;EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);RenderSettings.fog=false;
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
@@ -58,7 +61,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 renderer.rendererFeatures.Add(gb);renderer.rendererFeatures.Add(probe);
                 var pipeline=Keep(UniversalRenderPipelineAsset.Create(renderer));pipeline.supportsHDR=true;pipeline.msaaSampleCount=1;GraphicsSettings.defaultRenderPipeline=pipeline;QualitySettings.renderPipeline=pipeline;
                 #if URP_COMPATIBILITY_MODE
-                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=compatibility;
+                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=false;
                 #endif
                 var camera=Keep(new GameObject("GI lattice camera")).AddComponent<Camera>();camera.enabled=false;camera.nearClipPlane=.1f;camera.farClipPlane=50;camera.fieldOfView=55;camera.orthographicSize=2;camera.GetUniversalAdditionalCameraData().volumeLayerMask=0;
                 var planes=new[]{Quad("Back plane",new Vector3(0,0,1),new Vector3(9,17,0),new Vector3(12,12,1)),Quad("Foreground",new Vector3(-.25f,.1f,0),new Vector3(-17,-24,0),new Vector3(1.2f,1.7f,1))};
@@ -138,7 +141,13 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 Transform Quad(string name,Vector3 position,Vector3 rotation,Vector3 scale)
                 {
                     var obj=Keep(GameObject.CreatePrimitive(PrimitiveType.Quad));obj.name=name;obj.transform.SetPositionAndRotation(position,Quaternion.Euler(rotation));obj.transform.localScale=scale;
-                    var material=Keep(new Material(Shader.Find("lilToon")));material.EnableKeyword("UNITY_UI_ALPHACLIP");material.SetFloat("_Cull",0);material.SetColor("_Color",Color.white);material.SetTexture("_MainTex",Texture2D.whiteTexture);material.SetFloat("_UseEmission",0);obj.GetComponent<Renderer>().sharedMaterial=material;return obj.transform;
+                    var shader=Shader.Find("Ho/Cloth/URP/Cloth");
+                    if(shader==null)throw new InvalidOperationException("HoShader Cloth shader missing");
+                    var material=Keep(new Material(shader));
+                    material.SetFloat("_Cull",0);
+                    HoGeometryMaterialPasses.Synchronize(material);
+                    obj.GetComponent<Renderer>().sharedMaterial=material;
+                    return obj.transform;
                 }
                 bool NearRasterEdge(Transform plane,Vector2 uv,int width,int height)
                 {
@@ -198,11 +207,6 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                     d.primary=HoRTPrimarySurfaceInputs.Read(graph,frame,builder);builder.UseBuffer(graph.ImportBuffer(d.output),AccessFlags.WriteAll);builder.UseBuffer(graph.ImportBuffer(d.history));builder.AllowPassCulling(false);
                     builder.SetRenderFunc(static(Data value,UnsafeGraphContext context)=>{var cmd=CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);value.primary.Bind(CommandBufferHelpers.GetComputeCommandBuffer(cmd),value.shader,0);Record(cmd,value);});
                 }
-            }
-            public override void Execute(ScriptableRenderContext rendering,ref RenderingData data)
-            {
-                var d=Snapshot(data.cameraData.GetViewMatrix(),data.cameraData.GetProjectionMatrix());var cmd=CommandBufferPool.Get("GI grid coordinate audit");
-                HoRTPrimarySurfaceInputs.BindCompatibilityCompute(cmd,d.shader,0,data.cameraData);Record(cmd,d);rendering.ExecuteCommandBuffer(cmd);CommandBufferPool.Release(cmd);
             }
             static void Record(CommandBuffer cmd,Data d)
             {

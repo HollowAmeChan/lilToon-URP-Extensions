@@ -16,7 +16,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
         internal const string PassName = "HO_SURFACE_CORRELATED_V1";
         internal const string LightMode = "HoSurfaceCorrelatedV1";
         internal const string ReduceShader = "Hidden/lilToon/URP/RegionMask/CorrelatedReduce";
-        private static readonly ProfilingSampler Sampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-Surface Semantic Association");
+        private static readonly ProfilingSampler Sampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho Region Mask Material Association");
         private readonly List<Renderer> assigned = new List<Renderer>();
         private readonly List<Material> materials = new List<Material>();
         private readonly HashSet<Material> checkedMaterials = new HashSet<Material>();
@@ -157,7 +157,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             TextureHandle depth = UniversalRenderer.CreateRenderGraphTexture(graph, depthDescriptor, "_HoSurfaceCorrelatedDepth", true, FilterMode.Point, TextureWrapMode.Clamp);
             var drawing = RenderingUtils.CreateDrawingSettings(new ShaderTagId(LightMode), frame.Get<UniversalRenderingData>(), camera,
                 frame.Get<UniversalLightData>(), SortingCriteria.CommonOpaque);
-            using (var builder = graph.AddRasterRenderPass<CaptureData>("Ho-SB Correlated Capture", out var data, Sampler))
+            using (var builder = graph.AddRasterRenderPass<CaptureData>("Ho Region Mask Correlated Capture", out var data, Sampler))
             {
                 data.list = graph.CreateRendererList(new RendererListParams(frame.Get<UniversalRenderingData>().cullResults, drawing, filtering));
                 builder.UseRendererList(data.list); builder.SetRenderAttachment(packet, 0, AccessFlags.WriteAll);
@@ -173,7 +173,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             TextureHandle written = Statistics(graph, domain, "_HoSurfaceSemanticWrittenCoverage");
             TextureHandle weighted = Statistics(graph, domain, "_HoSurfaceSemanticWeightedCoverage");
             TextureHandle status = Statistics(graph, domain, "_HoSurfaceSemanticAssociationStatus", true);
-            using (var builder = graph.AddRasterRenderPass<ReduceData>("Ho-SB Owner Association", out var data, Sampler))
+            using (var builder = graph.AddRasterRenderPass<ReduceData>("Ho Region Mask Owner Association", out var data, Sampler))
             {
                 data.identity = ob.identitySampleTexture; data.surface = packet; data.id0 = ob.id0Texture; data.id1 = ob.id1Texture;
                 data.material = reduce; data.samples = domain.samples;

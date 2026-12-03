@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.CharacterSpecialization;
-using lilToon.URP.Extensions.Editor.GeometryBuffer;
 using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using lilToon.URP.Extensions.OIT;
@@ -140,8 +139,6 @@ public static class HoShadowsPilotCutover
         Backup(volumeFile + ".meta", output);
         File.WriteAllText(Path.Combine(output, "pilot-before.json"), JsonUtility.ToJson(report, true));
 
-        HoGeometryBufferMigration.Apply(chosenRendererPath);
-        features = new List<ScriptableRendererFeature>(renderer.rendererFeatures);
         if (unified != null)
             features.Remove(unified);
         var retiredFeatures = new[] { cast, oldCharacter, oldRt }.Where(feature => feature).ToArray();

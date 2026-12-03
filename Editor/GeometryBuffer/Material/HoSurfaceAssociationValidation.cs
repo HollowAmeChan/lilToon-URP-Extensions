@@ -18,19 +18,18 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     {
         private static readonly List<Object> objects = new();
         private static RenderPipelineAsset previousDefault, previousQuality;
-        private static bool compatibility, previousAsync;
+        private static bool previousAsync;
         private static UniversalRenderPipelineAsset pipeline;
         private static HoGeometryBufferRendererFeature gb;
         private static HoSurfaceBufferVolume volume;
         private static HoSurfaceAssociationProbeFeature probe;
         private static Camera camera;
         private static GameObject background, foreground;
-        private static Material surface, frontSurface;
+        private static Material surface, frontSurface, coverageOnly;
         private static RenderTexture target;
         private static RTHandle capture;
         private static int frame;
 
-        public static void RunCompatibility() { compatibility = true; Run(); }
         public static void Run()
         {
             try
@@ -54,9 +53,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 pipeline = Keep(UniversalRenderPipelineAsset.Create(renderer)); pipeline.supportsHDR = true; pipeline.msaaSampleCount = 1;
                 GraphicsSettings.defaultRenderPipeline = pipeline; QualitySettings.renderPipeline = pipeline;
                 #if URP_COMPATIBILITY_MODE
-                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = compatibility;
-                #else
-                Require(!compatibility, "Isolated project must define URP_COMPATIBILITY_MODE");
+                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = false;
                 #endif
                 var holder = Keep(new GameObject("Surface association volume")).AddComponent<Volume>(); holder.isGlobal = true;
                 holder.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
@@ -67,17 +64,15 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = Color.black;
                 camera.GetUniversalAdditionalCameraData().volumeLayerMask = -1;
                 target = Keep(new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)); target.Create();
-                surface = Mat("Hidden/lilToonCutout"); surface.SetColor("_Color", Color.black); surface.SetFloat("_Cull", 0);
-                surface.EnableKeyword("UNITY_UI_ALPHACLIP");
-                surface.SetTexture("_MainTex", Texture2D.whiteTexture);
+                surface = Cutout(Color.black);
                 surface.SetFloat("_Smoothness", 1); surface.SetFloat("_Reflectance", 0); surface.SetFloat("_Metallic", 0);
                 background = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad)); background.GetComponent<Renderer>().sharedMaterial = surface;
-                var unlit = Mat("Universal Render Pipeline/Unlit"); unlit.SetFloat("_Cull", 0);
+                coverageOnly = Cutout(Color.white);
+                coverageOnly.SetShaderPassEnabled("HoSurfaceBuffer", false);
+                HoGeometryMaterialPasses.Synchronize(coverageOnly);
                 foreground = Keep(GameObject.CreatePrimitive(PrimitiveType.Quad)); foreground.transform.position = new Vector3(0, 0, -1);
-                foreground.GetComponent<Renderer>().sharedMaterial = unlit; foreground.SetActive(false);
-                frontSurface = Mat("Hidden/lilToonCutout"); frontSurface.SetColor("_Color", Color.white); frontSurface.SetFloat("_Cull", 0);
-                frontSurface.EnableKeyword("UNITY_UI_ALPHACLIP");
-                frontSurface.SetTexture("_MainTex", Texture2D.whiteTexture);
+                foreground.GetComponent<Renderer>().sharedMaterial = coverageOnly; foreground.SetActive(false);
+                frontSurface = Cutout(Color.white);
                 EditorApplication.update += Tick;
             }
             catch (Exception error) { Finish(error); }
@@ -100,20 +95,19 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 Near(Read(target).g, .5f, "mismatch debug orange");
                 foreground.GetComponent<Renderer>().sharedMaterial = frontSurface;
                 value = Render(); Status(value, 5, "two SB writers select front"); Near(value.g, 2, "front depth");
-                frontSurface.SetColor("_Color", new Color(1, 1, 1, 0));
+                frontSurface.SetColor("_BaseColor", new Color(1, 1, 1, 0));
                 value = Render(); Status(value, 5, "cutout exposes rear on both producers"); Near(value.g, 3, "cutout rear depth");
-                foreground.SetActive(false); surface.SetColor("_Color", new Color(0, 0, 0, 0));
+                foreground.SetActive(false); surface.SetColor("_BaseColor", new Color(0, 0, 0, 0));
                 value = Render(); Status(value, 1, "cutout does not retain writer"); Near(value.b, 0, "cleared writer");
-                surface.SetColor("_Color", Color.black);
-                gb.Settings.layerMask = 0; Status(Render(), 2, "SB writer without GB geometry"); gb.Settings.layerMask = -1;
-                gb.Settings.renderScale = HoGeometryBufferRenderScale.Half; Status(Render(), 3, "half-resolution sampling domain");
-                Near(Read(target).r, 1, "domain debug yellow"); Near(Read(target).g, 1, "domain debug yellow green");
-                gb.Settings.renderScale = HoGeometryBufferRenderScale.Quarter; Status(Render(), 3, "quarter-resolution sampling domain");
+                surface.SetColor("_BaseColor", Color.black);
+                gb.Settings.layerMask = 0; Status(Render(), 0, "different layer filters disable unified output"); gb.Settings.layerMask = -1;
+                gb.Settings.renderScale = HoGeometryBufferRenderScale.Half; Status(Render(), 0, "half-resolution geometry skips material output");
+                gb.Settings.renderScale = HoGeometryBufferRenderScale.Quarter; Status(Render(), 0, "quarter-resolution geometry skips material output");
                 gb.Settings.renderScale = HoGeometryBufferRenderScale.Full; Status(Render(), 5, "full resolution restored");
                 pipeline.renderScale = .5f; Status(Render(), 5, "shared render scale"); pipeline.renderScale = 1;
                 camera.orthographic = false; value = Render(); Status(value, 5, "perspective match"); Near(value.g, 3, "perspective SB depth");
                 // A near-by foreground cannot be accepted by a broad depth band.
-                foreground.GetComponent<Renderer>().sharedMaterial = Mat("Universal Render Pipeline/Unlit");
+                foreground.GetComponent<Renderer>().sharedMaterial = coverageOnly;
                 foreground.transform.position = new Vector3(0, 0, -.002f); foreground.SetActive(true);
                 Status(Render(), 4, "2mm foreground depth separation"); foreground.SetActive(false);
                 camera.transform.rotation = Quaternion.Euler(0, 7, 0); Status(Render(), 5, "sloped view agrees"); camera.transform.rotation = Quaternion.identity;
@@ -128,11 +122,11 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 volume.debugMode.value = HoSurfaceBufferDebugMode.Off;
                 var priorTarget = target;
                 target = Keep(new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { antiAliasing = 4 }); target.Create();
-                pipeline.msaaSampleCount = 4; camera.allowMSAA = true; Status(Render(), 3, "resolved MSAA is not centre sample");
+                pipeline.msaaSampleCount = 4; camera.allowMSAA = true; Status(Render(), 0, "multisampled geometry skips material output");
                 Require(probe.samples > 1, "MSAA test did not enable GB multi-sampling");
                 target = priorTarget; pipeline.msaaSampleCount = 1; Status(Render(), 5, "single sample restored");
                 gb.Dispose(); Require(Shader.GetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId) == Texture2D.blackTexture, "disposed SB depth binding");
-                Debug.Log("[HoSurfaceAssociationValidation] PASS: borrowed depth, ortho/perspective, zero/unregistered writer, foreground mismatch, cutout, missing geometry, resolution/MSAA domains, lifecycle, debug; API=" + SystemInfo.graphicsDeviceType + "; compatibility=" + compatibility);
+                Debug.Log("[HoSurfaceAssociationValidation] PASS: packed opaque depth, ortho/perspective, zero/unregistered writer, authored coverage mismatch, cutout, unified eligibility, lifecycle, debug; API=" + SystemInfo.graphicsDeviceType);
                 Finish(null);
             }
             catch (Exception error) { Finish(error); }
@@ -155,6 +149,17 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
         private static T Keep<T>(T value) where T : Object { objects.Add(value); return value; }
         private static Material Mat(string name) { var shader = Shader.Find(name); Require(shader != null, "Missing shader " + name); return Keep(new Material(shader)); }
+        private static Material Cutout(Color color)
+        {
+            var material = Mat("Ho/Cloth/URP/Cloth");
+            material.SetFloat("_SurfaceMode", 1);
+            material.SetFloat("_Cull", 0);
+            material.SetColor("_BaseColor", color);
+            material.EnableKeyword("_ALPHATEST_ON");
+            material.renderQueue = (int)RenderQueue.AlphaTest;
+            HoGeometryMaterialPasses.Synchronize(material);
+            return material;
+        }
         private static void Finish(Exception error)
         {
             EditorApplication.update -= Tick;
@@ -206,16 +211,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                         context.cmd.DrawProcedural(Matrix4x4.identity, d.material, 0, MeshTopology.Triangles, 3, 1, d.properties);
                     });
                 }
-            }
-            public override void Execute(ScriptableRenderContext context, ref RenderingData data)
-            {
-                owner.samples = HoGeometryBufferPass.CompatibilityTargets?.MsaaSamples ?? 0;
-                var cmd = CommandBufferPool.Get(); HoSurfaceAssociationInputs.BindCompatibility(cmd);
-                cmd.SetRenderTarget(owner.destination.nameID); cmd.SetViewport(new Rect(0, 0, 64, 64));
-                cmd.DrawProcedural(Matrix4x4.identity, owner.material, 0, MeshTopology.Triangles, 3, 1, owner.properties);
-                // Do not leave the unmanaged probe target bound for later compatibility passes.
-                CoreUtils.SetRenderTarget(cmd, data.cameraData.renderer.cameraColorTargetHandle, data.cameraData.renderer.cameraDepthTargetHandle);
-                context.ExecuteCommandBuffer(cmd); CommandBufferPool.Release(cmd);
             }
         }
     }
