@@ -3,7 +3,6 @@
 using System;
 using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.Debugging;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -20,6 +19,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private readonly HoAttributeCompositePass pass;
         private readonly HoACSurfacePublicationPass surfacePublication;
         private readonly HoAttributeCompositeDebugPass debugPass;
+        private readonly HoRegionMaskMaterialSemantics materialSemantics = new();
         private Material resolveMaterial;
         private Material debugMaterial;
         private Shader resolveShader;
@@ -45,10 +45,15 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 debugPass.Setup(runtimeSettings, debugMaterial, renderer.cameraColorTargetHandle);
         }
 
+#if UNITY_EDITOR
+        internal void PrepareMaterialSemantics(Camera camera) => materialSemantics.PrepareWriters(camera);
+#endif
+
         internal void Enqueue(ScriptableRenderer renderer, in RenderingData renderingData, HoObjectBufferVolume volume,
             RenderPassEvent? identityEvent)
         {
             Camera camera = renderingData.cameraData.camera;
+            materialSemantics.Enqueue(renderer, camera);
             HoAttributeCompositeConsumerRegistry.Remove(owner, camera);
             ResolveSettings(owner.MaskSettings, volume);
             if (!runtimeSettings.enabled)
@@ -88,6 +93,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         public void Dispose()
         {
             HoAttributeCompositeConsumerRegistry.Remove(owner);
+            materialSemantics.Dispose();
             pass.Dispose();
             debugPass.ReleaseDebugResources();
             CoreUtils.Destroy(resolveMaterial);
@@ -117,7 +123,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         internal static void ResetCameraState(Camera camera)
         {
             HoAttributeCompositePass.ResetGlobalState();
-            HoSurfaceSemanticPrecisionDiagnostics.Publish(camera, 0, "Surface producer not recorded");
+            HoRegionMaskSemanticCapturePass.ResetGlobalState();
+            HoRegionMaskSemanticPrecisionDiagnostics.Publish(camera, 0, "Surface producer not recorded");
         }
 
         private static bool WantsDebugView(HoAttributeCompositeSettings activeSettings, CameraType cameraType)

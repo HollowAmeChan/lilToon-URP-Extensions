@@ -49,6 +49,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                     writesGeometry = !transparent || material.GetFloat(TransparentCoverage) > 0.5f;
                     break;
                 case "Ho/Environment/URP/Lit":
+                case "Ho/Environment/URP/Planar Probe Transparent":
                     transparent = material.GetFloat(EnvironmentSurfaceMode) > 0.5f;
                     writesGeometry = !transparent || material.GetFloat(TransparentCoverage) > 0.5f;
                     break;

@@ -14,7 +14,7 @@ Shader "Hidden/HoShadows/CharacterResolve"
             #pragma fragment Frag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
+            #include "../../GeometryBuffer/Material/Shaders/HoSurfaceNumericPacking.hlsl"
             #include "HoCharacterShadowFixedPcf.hlsl"
 
             TEXTURE2D_FLOAT(_HoCharacterScreenCameraDepth);

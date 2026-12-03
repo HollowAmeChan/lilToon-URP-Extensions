@@ -1,3 +1,4 @@
+using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
@@ -41,12 +42,12 @@ namespace lilToon.URP.Extensions.Shadows
         {
             if (!frameData.Contains<HoNativeMainShadowFrameData>()
                 || !frameData.Contains<HoCharacterShadowResources>()
-                || !frameData.Contains<HoSurfaceBufferRenderGraphResources>()
+                || !frameData.Contains<HoGeometryMaterialRenderGraphResources>()
                 || !IsFormatSupported)
                 return;
 
             var product = frameData.Get<HoNativeMainShadowFrameData>();
-            var surfaces = frameData.Get<HoSurfaceBufferRenderGraphResources>();
+            var surfaces = frameData.Get<HoGeometryMaterialRenderGraphResources>();
             var character = frameData.Get<HoCharacterShadowResources>();
             TextureHandle atlas = character.atlas;
             if (!product.IsValid || !atlas.IsValid() || !surfaces.depthTexture.IsValid() || !surfaces.ownerTexture.IsValid())

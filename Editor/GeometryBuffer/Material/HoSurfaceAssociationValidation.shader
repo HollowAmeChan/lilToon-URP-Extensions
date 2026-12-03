@@ -12,7 +12,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/AssociationValidation"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
-            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/SurfaceBuffer/Shaders/HoSurfaceAssociation.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/GeometryBuffer/Material/Shaders/HoSurfaceAssociation.hlsl"
             float _TestOutOfBounds;
             float4 Frag(Varyings input) : SV_Target
             {

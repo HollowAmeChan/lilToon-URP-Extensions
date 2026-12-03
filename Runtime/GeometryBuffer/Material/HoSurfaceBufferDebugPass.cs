@@ -1,5 +1,7 @@
 #pragma warning disable CS0618, CS0672
 
+using lilToon.URP.Extensions.GeometryBuffer;
+using lilToon.URP.Extensions.AttributeComposite;
 using lilToon.URP.Extensions.Debugging;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEngine;
@@ -91,7 +93,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             }
 
             bool semanticOnly = IsSemanticOnly(settings.debugMode);
-            HoSurfaceBufferRenderGraphResources resources = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            HoGeometryMaterialRenderGraphResources resources = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
+            var semanticResources = frameData.GetOrCreate<HoRegionMaskSemanticResources>();
             if (!semanticOnly && !resources.HasRequiredTextures)
             {
                 return;
@@ -117,10 +120,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 passData.ownerTexture = resources.ownerTexture;
                 // 语义 lane 的视图（mode 8/9）读的就是这几张：声明依赖，别靠"生产者刚好不会被裁"。
                 passData.objectId0 = frameData.GetOrCreate<HoObjectBufferRenderGraphResources>().id0Texture;
-                passData.semanticAvailable = resources.HasSemanticLanes;
+                passData.semanticAvailable = semanticResources.HasSemanticLanes;
                 if (passData.objectId0.IsValid()) builder.UseTexture(passData.objectId0, AccessFlags.Read);
-                passData.semanticOwnerTexture = resources.semanticOwnerTexture;
-                passData.semanticLaneTextures = resources.semanticLaneTextures;
+                passData.semanticOwnerTexture = semanticResources.semanticOwnerTexture;
+                passData.semanticLaneTextures = semanticResources.semanticLaneTextures;
 
                 if (!semanticOnly)
                 {
@@ -133,7 +136,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                     builder.UseTexture(passData.classificationTexture, AccessFlags.Read);
                     builder.UseTexture(passData.ownerTexture, AccessFlags.Read);
                 }
-                if (resources.HasSemanticLanes)
+                if (semanticResources.HasSemanticLanes)
                 {
                     builder.UseTexture(passData.semanticOwnerTexture, AccessFlags.Read);
                     for (int i = 0; i < passData.semanticLaneTextures.Length; i++)
@@ -151,9 +154,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                     if (data.objectId0.IsValid()) context.cmd.SetGlobalTexture(HoObjectBufferShaderConstants.Id0TextureId, data.objectId0);
                     if (data.semanticAvailable)
                     {
-                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.SemanticOwnerTextureId, data.semanticOwnerTexture);
+                        context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureId, data.semanticOwnerTexture);
                         for (int i = 0; i < data.semanticLaneTextures.Length; i++)
-                            context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.GetSemanticLaneTextureId(i), data.semanticLaneTextures[i]);
+                            context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.GetSemanticLaneTextureId(i), data.semanticLaneTextures[i]);
                     }
                     data.material.SetFloat(HoSurfaceBufferShaderConstants.DebugModeId, (float)data.debugMode);
                     data.material.SetVector(BlitScaleBiasId, new Vector4(1, 1, 0, 0));

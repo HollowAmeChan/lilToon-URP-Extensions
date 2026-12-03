@@ -27,7 +27,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         internal static HoSurfaceAssociationInputs Read(RenderGraph graph, ContextContainer frame, IBaseRenderGraphBuilder builder)
         {
-            var sb = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            var sb = frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
             var gb = frame.GetOrCreate<HoGeometryBufferRenderGraphResources>();
             bool surfacePresent = sb.depthTexture.IsValid() && sb.emissionTexture.IsValid();
             bool geometryPresent = gb.depthTexture.IsValid() && gb.normalDepthTexture.IsValid();
@@ -67,37 +67,31 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         internal static void BindCompatibility(CommandBuffer cmd)
         {
-            Vector4 state = CompatibilityState(out var s, out var w, out var gb);
+            Vector4 state = CompatibilityState(out var gb);
             cmd.SetGlobalVector(StateId, state);
             var fallback = new RenderTargetIdentifier(Texture2D.blackTexture);
-            cmd.SetGlobalTexture(SurfaceDepthId, state.x > .5f ? s.nameID : fallback);
-            cmd.SetGlobalTexture(WriterId, state.x > .5f ? w.nameID : fallback);
+            cmd.SetGlobalTexture(SurfaceDepthId, fallback);
+            cmd.SetGlobalTexture(WriterId, fallback);
             cmd.SetGlobalTexture(GeometryDepthId, state.y > .5f ? gb.DepthTexture.nameID : fallback);
             cmd.SetGlobalTexture(GeometryId, state.y > .5f ? gb.NormalDepthTexture.nameID : fallback);
         }
 
         internal static void BindCompatibilityCompute(CommandBuffer cmd, ComputeShader shader, int kernel)
         {
-            Vector4 state = CompatibilityState(out var s, out var w, out var gb);
+            Vector4 state = CompatibilityState(out var gb);
             cmd.SetComputeVectorParam(shader, StateId, state);
             var fallback = new RenderTargetIdentifier(Texture2D.blackTexture);
-            cmd.SetComputeTextureParam(shader, kernel, SurfaceDepthId, state.x > .5f ? s.nameID : fallback);
-            cmd.SetComputeTextureParam(shader, kernel, WriterId, state.x > .5f ? w.nameID : fallback);
+            cmd.SetComputeTextureParam(shader, kernel, SurfaceDepthId, fallback);
+            cmd.SetComputeTextureParam(shader, kernel, WriterId, fallback);
             cmd.SetComputeTextureParam(shader, kernel, GeometryDepthId, state.y > .5f ? gb.DepthTexture.nameID : fallback);
             cmd.SetComputeTextureParam(shader, kernel, GeometryId, state.y > .5f ? gb.NormalDepthTexture.nameID : fallback);
         }
 
-        private static Vector4 CompatibilityState(out RTHandle s, out RTHandle w, out HoGeometryBufferRenderTargets gb)
+        private static Vector4 CompatibilityState(out HoGeometryBufferRenderTargets gb)
         {
-            s = HoSurfaceBufferPass.CompatibilityDepthTexture;
-            w = HoSurfaceBufferPass.CompatibilityWriterTexture;
             gb = HoGeometryBufferPass.CompatibilityTargets;
-            bool surfacePresent = HoSurfaceBufferPass.CompatibilityProduced && s?.rt != null && w?.rt != null;
             bool geometryPresent = gb?.DepthTexture?.rt != null && gb.NormalDepthTexture?.rt != null;
-            bool sameDomain = surfacePresent && geometryPresent && gb.MsaaSamples == 1
-                && s.rt.width == gb.DepthTexture.rt.width && s.rt.height == gb.DepthTexture.rt.height
-                && s.rt.dimension == gb.DepthTexture.rt.dimension && s.rt.volumeDepth == gb.DepthTexture.rt.volumeDepth;
-            return new Vector4(surfacePresent ? 1 : 0, geometryPresent ? 1 : 0, sameDomain ? 1 : 0, 0);
+            return new Vector4(0, geometryPresent ? 1 : 0, 0, 0);
         }
     }
 }

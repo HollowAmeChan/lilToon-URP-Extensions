@@ -131,8 +131,6 @@ namespace lilToon.URP.Extensions.Editor.GeometryBuffer
                 var surfaceEnabled = surfaceSettingsProperty?.FindPropertyRelative("enabled");
                 using (new EditorGUI.DisabledScope(surfaceEnabled != null && !surfaceEnabled.hasMultipleDifferentValues && !surfaceEnabled.boolValue))
                 {
-                    DrawProperty(surfaceSettingsProperty, "reuseCameraDepth", "复用相机深度",
-                        "只读复用已生成的相机深度。有材质依赖模板或无法确认安全时，继续使用独立深度。");
                     DrawProperty(surfaceSettingsProperty, "alwaysProduce", "始终输出材质数值",
                         "默认按相机需求生成。旧自定义效果尚未登记需求时，可开启以取得每台相机的材质数值与深度。");
                 }

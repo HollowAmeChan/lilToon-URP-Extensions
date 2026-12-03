@@ -1,27 +1,21 @@
 #pragma warning disable CS0618, CS0672
 
 using System.Collections.Generic;
-using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
-namespace lilToon.URP.Extensions.SurfaceBuffer
+namespace lilToon.URP.Extensions.AttributeComposite
 {
     /// <summary>
-    /// SB 的**语义 lane pass**：材质侧 `HoSurfaceSemantic` 一趟写 owner + 8 条 lane（SB 架构 §0.4 / §0.3.7）。
-    /// <list type="bullet">
-    /// <item>**与数值 pass 分开**：这一趟是 5 个 MRT（owner + 4 张 lane 图），数值那趟是 6 个，
-    /// 附件集合不同，只能两趟。</item>
-    /// <item>**单采样**：lane 逐像素写 `(SemanticId, value)`，一张 RGBA8 装两条 lane；`SemanticId = 0` 是未写，
-    /// `SemanticId = 声明值 &amp; value = 0` 是明确写 0。逐 sample 的细分形态见 `Setup` 的说明。</item>
-    /// <item>**SB 只覆盖 OB 语义**：材质侧先按 palette 表读自己 renderer 的物体位，只写它真有的那几位；
-    /// lane → SemanticId / 物体位掩码从 `HoSemanticSchema` 按全局上传（OB/SB/AC 共用一份声明）。</item>
-    /// </list>
+    /// Captures the material-supplied qualifiers for Region Mask.
+    /// The owner and four RGBA8 attachments carry eight single-sample lanes.
+    /// A zero semantic ID means unwritten; a matching ID with zero weight is explicitly written.
     /// </summary>
-    internal sealed class HoSurfaceBufferSemanticPass : ScriptableRenderPass
+    internal sealed class HoRegionMaskSemanticCapturePass : ScriptableRenderPass
     {
         private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-SurfaceBuffer Semantic");
         private static readonly Vector4[] LaneIds = new Vector4[2];
@@ -36,9 +30,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         // 兼容（非 RenderGraph）路径的常驻目标。
         private RTHandle ownerTexture;
-        private readonly RTHandle[] laneTextures = new RTHandle[HoSurfaceBufferShaderConstants.SemanticLaneTextureCount];
+        private readonly RTHandle[] laneTextures = new RTHandle[HoRegionMaskSemanticShaderConstants.SemanticLaneTextureCount];
         private RTHandle depthTexture;
-        private readonly RenderTargetIdentifier[] colorIdentifiers = new RenderTargetIdentifier[HoSurfaceBufferShaderConstants.SemanticAttachmentCount];
+        private readonly RenderTargetIdentifier[] colorIdentifiers = new RenderTargetIdentifier[HoRegionMaskSemanticShaderConstants.SemanticAttachmentCount];
 
         private sealed class SemanticPassData
         {
@@ -55,7 +49,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             public Vector4 laneTagMasks1;
         }
 
-        public HoSurfaceBufferSemanticPass()
+        public HoRegionMaskSemanticCapturePass()
         {
             renderStateBlock = new RenderStateBlock(RenderStateMask.Nothing);
         }
@@ -64,11 +58,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         {
             this.settings = settings;
             this.filteringSettings = filteringSettings;
-            // AC publishes the surface semantics before this material writer runs.
-            // **单采样**：语义 lane 这一轮按像素走。逐 sample 的细分（同一材质内部的眼白 / 虹膜）
-            // 等真有消费者要时再上，而且形态必须是"SB 自己 resolve 出单采样 lane 再发布"——
-            // 读端永远只读单采样：让消费者按 `Texture2DMS` + `Load` 读，坐标 / 采样数 / bindMS
-            // 任何一处对不上都会静默读出邻域或旧 sample（本轮踩过：池子整片均匀、无形状）。
+            // Surface query inputs are published before the material writer. Readers use single-sample lanes.
             renderPassEvent = settings != null ? settings.passEvent : RenderPassEvent.BeforeRenderingOpaques;
             ConfigureInput(ScriptableRenderPassInput.None);
         }
@@ -95,7 +85,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         internal static void ResetGlobalState()
         {
             LastProduced = false;
-            Shader.SetGlobalFloat(HoSurfaceBufferShaderConstants.SemanticActiveId, 0.0f);
+            Shader.SetGlobalFloat(HoRegionMaskSemanticShaderConstants.SemanticActiveId, 0.0f);
         }
 
         /// <summary>
@@ -105,7 +95,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static void BuildLaneUniforms()
         {
             IReadOnlyList<HoSemanticEntry> declarations = HoSemanticSchema.Declarations;
-            int laneCount = HoSurfaceBufferShaderConstants.SemanticLaneCount;
+            int laneCount = HoRegionMaskSemanticShaderConstants.SemanticLaneCount;
             for (int lane = 0; lane < laneCount; lane++)
             {
                 float semanticId = 0.0f;
@@ -129,11 +119,11 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static void ApplyGlobalState(CommandBuffer cmd)
         {
             BuildLaneUniforms();
-            cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneIdsId0, LaneIds[0]);
-            cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneIdsId1, LaneIds[1]);
-            cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneTagMasksId0, LaneTagMasks[0]);
-            cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneTagMasksId1, LaneTagMasks[1]);
-            cmd.SetGlobalFloat(HoSurfaceBufferShaderConstants.SemanticActiveId, 1.0f);
+            cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneIdsId0, LaneIds[0]);
+            cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneIdsId1, LaneIds[1]);
+            cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneTagMasksId0, LaneTagMasks[0]);
+            cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneTagMasksId1, LaneTagMasks[1]);
+            cmd.SetGlobalFloat(HoRegionMaskSemanticShaderConstants.SemanticActiveId, 1.0f);
         }
 
         // ------------------------------------------------------------------ 兼容（非 RenderGraph）路径
@@ -157,11 +147,11 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             descriptor.msaaSamples = 1;
             descriptor.bindMS = false;
 
-            AllocateIfNeeded(ref ownerTexture, descriptor, HoSurfaceBufferFormatUtility.GetOwnerGraphicsFormat(), HoSurfaceBufferShaderConstants.SemanticOwnerTextureName);
+            AllocateIfNeeded(ref ownerTexture, descriptor, HoSurfaceBufferFormatUtility.GetOwnerGraphicsFormat(), HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureName);
             for (int i = 0; i < laneTextures.Length; i++)
             {
                 AllocateIfNeeded(ref laneTextures[i], descriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(),
-                    string.Format(HoSurfaceBufferShaderConstants.SemanticLaneTextureNameFormat, i));
+                    string.Format(HoRegionMaskSemanticShaderConstants.SemanticLaneTextureNameFormat, i));
             }
 
             RenderTextureDescriptor depthDescriptor = descriptor;
@@ -184,27 +174,27 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             CommandBuffer cmd = CommandBufferPool.Get();
             using (new ProfilingScope(cmd, ProfilingSampler))
             {
-                colorIdentifiers[HoSurfaceBufferShaderConstants.SemanticOwnerAttachment] = ownerTexture.nameID;
+                colorIdentifiers[HoRegionMaskSemanticShaderConstants.SemanticOwnerAttachment] = ownerTexture.nameID;
                 for (int i = 0; i < laneTextures.Length; i++)
                 {
-                    colorIdentifiers[HoSurfaceBufferShaderConstants.SemanticLaneAttachmentBase + i] = laneTextures[i].nameID;
+                    colorIdentifiers[HoRegionMaskSemanticShaderConstants.SemanticLaneAttachmentBase + i] = laneTextures[i].nameID;
                 }
 
                 cmd.SetRenderTarget(colorIdentifiers, depthTexture.nameID);
                 cmd.ClearRenderTarget(RTClearFlags.All, Color.clear, 1.0f, 0);
                 ApplyGlobalState(cmd);
                 // 兼容路径的句柄是常驻 RTHandle，AC 那趟只认全局名 —— 在这里绑好。
-                cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.SemanticOwnerTextureId, ownerTexture.nameID);
+                cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureId, ownerTexture.nameID);
                 for (int i = 0; i < laneTextures.Length; i++)
                 {
-                    cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.GetSemanticLaneTextureId(i), laneTextures[i].nameID);
+                    cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.GetSemanticLaneTextureId(i), laneTextures[i].nameID);
                 }
 
                 context.ExecuteCommandBuffer(cmd);
                 cmd.Clear();
                 LastProduced = true;
 
-                DrawingSettings drawingSettings = new DrawingSettings(HoSurfaceBufferShaderConstants.SemanticShaderTagId, new SortingSettings(renderingData.cameraData.camera) { criteria = SortingCriteria.CommonOpaque })
+                DrawingSettings drawingSettings = new DrawingSettings(HoRegionMaskSemanticShaderConstants.SemanticShaderTagId, new SortingSettings(renderingData.cameraData.camera) { criteria = SortingCriteria.CommonOpaque })
                 {
                     perObjectData = renderingData.perObjectData,
                     enableDynamicBatching = renderingData.supportsDynamicBatching,
@@ -237,12 +227,12 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             // 单采样（见 Setup 的说明）。
             MSAASamples msaaSamples = MSAASamples.None;
 
-            TextureHandle owner = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetOwnerGraphicsFormat(), HoSurfaceBufferShaderConstants.SemanticOwnerTextureName, msaaSamples);
-            TextureHandle[] lanes = new TextureHandle[HoSurfaceBufferShaderConstants.SemanticLaneTextureCount];
+            TextureHandle owner = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetOwnerGraphicsFormat(), HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureName, msaaSamples);
+            TextureHandle[] lanes = new TextureHandle[HoRegionMaskSemanticShaderConstants.SemanticLaneTextureCount];
             for (int i = 0; i < lanes.Length; i++)
             {
                 lanes[i] = CreateTexture(renderGraph, cameraData.cameraTargetDescriptor, HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(),
-                    string.Format(HoSurfaceBufferShaderConstants.SemanticLaneTextureNameFormat, i), msaaSamples);
+                    string.Format(HoRegionMaskSemanticShaderConstants.SemanticLaneTextureNameFormat, i), msaaSamples);
             }
 
             TextureDesc depthDescriptor = new TextureDesc(cameraData.cameraTargetDescriptor.width, cameraData.cameraTargetDescriptor.height)
@@ -259,7 +249,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             TextureHandle depth = renderGraph.CreateTexture(depthDescriptor);
 
             DrawingSettings drawingSettings = RenderingUtils.CreateDrawingSettings(
-                new List<ShaderTagId> { HoSurfaceBufferShaderConstants.SemanticShaderTagId },
+                new List<ShaderTagId> { HoRegionMaskSemanticShaderConstants.SemanticShaderTagId },
                 renderingData,
                 cameraData,
                 lightData,
@@ -287,17 +277,17 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 // Cutout and empty pixels leave these attachments untouched. Retain their
                 // clear load actions because D3D12 native MRT does not reliably clear
                 // every attachment from the explicit clear command alone.
-                builder.SetRenderAttachment(owner, HoSurfaceBufferShaderConstants.SemanticOwnerAttachment, AccessFlags.Write);
+                builder.SetRenderAttachment(owner, HoRegionMaskSemanticShaderConstants.SemanticOwnerAttachment, AccessFlags.Write);
                 for (int i = 0; i < lanes.Length; i++)
                 {
-                    builder.SetRenderAttachment(lanes[i], HoSurfaceBufferShaderConstants.SemanticLaneAttachmentBase + i, AccessFlags.Write);
+                    builder.SetRenderAttachment(lanes[i], HoRegionMaskSemanticShaderConstants.SemanticLaneAttachmentBase + i, AccessFlags.Write);
                 }
 
                 builder.SetRenderAttachmentDepth(depth, AccessFlags.WriteAll);
-                builder.SetGlobalTextureAfterPass(owner, HoSurfaceBufferShaderConstants.SemanticOwnerTextureId);
+                builder.SetGlobalTextureAfterPass(owner, HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureId);
                 for (int i = 0; i < lanes.Length; i++)
                 {
-                    builder.SetGlobalTextureAfterPass(lanes[i], HoSurfaceBufferShaderConstants.GetSemanticLaneTextureId(i));
+                    builder.SetGlobalTextureAfterPass(lanes[i], HoRegionMaskSemanticShaderConstants.GetSemanticLaneTextureId(i));
                 }
 
                 builder.AllowGlobalStateModification(true);
@@ -306,18 +296,18 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 {
                     // owner/lane 清 0；同时重置私有 depth/stencil，不能让池化附件的旧 stencil 剔除当前 writer。
                     context.cmd.ClearRenderTarget(RTClearFlags.All, Color.clear, 1.0f, 0);
-                    context.cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneIdsId0, data.laneIds0);
-                    context.cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneIdsId1, data.laneIds1);
-                    context.cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneTagMasksId0, data.laneTagMasks0);
-                    context.cmd.SetGlobalVector(HoSurfaceBufferShaderConstants.SemanticLaneTagMasksId1, data.laneTagMasks1);
-                    context.cmd.SetGlobalFloat(HoSurfaceBufferShaderConstants.SemanticActiveId, 1.0f);
+                    context.cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneIdsId0, data.laneIds0);
+                    context.cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneIdsId1, data.laneIds1);
+                    context.cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneTagMasksId0, data.laneTagMasks0);
+                    context.cmd.SetGlobalVector(HoRegionMaskSemanticShaderConstants.SemanticLaneTagMasksId1, data.laneTagMasks1);
+                    context.cmd.SetGlobalFloat(HoRegionMaskSemanticShaderConstants.SemanticActiveId, 1.0f);
                     context.cmd.DrawRendererList(data.rendererList);
                 });
             }
 
             LastProduced = true;
 
-            HoSurfaceBufferRenderGraphResources resources = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            HoRegionMaskSemanticResources resources = frameData.GetOrCreate<HoRegionMaskSemanticResources>();
             resources.semanticOwnerTexture = owner;
             for (int i = 0; i < lanes.Length; i++)
             {

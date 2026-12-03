@@ -115,11 +115,11 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
             private sealed class Data{internal Material material;internal MaterialPropertyBlock properties;}
             public override void RecordRenderGraph(RenderGraph graph,ContextContainer frame)
             {
-                var gb=frame.GetOrCreate<HoGeometryBufferRenderGraphResources>();var sb=frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>();var ob=frame.GetOrCreate<HoObjectBufferRenderGraphResources>();var ac=frame.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
+                var gb=frame.GetOrCreate<HoGeometryBufferRenderGraphResources>();var sb=frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>();var ob=frame.GetOrCreate<HoObjectBufferRenderGraphResources>();var ac=frame.GetOrCreate<HoAttributeCompositeRenderGraphResources>();var semantics=frame.GetOrCreate<HoRegionMaskSemanticResources>();
                 using(var builder=graph.AddRasterRenderPass<Data>("Invisible surface validation",out var data))
                 {
                     data.material=owner.material;data.properties=properties;
-                    foreach(var input in new[]{gb.normalDepthTexture,gb.outlineNormalDepthTexture,sb.colorTexture,sb.ownerTexture,sb.semanticOwnerTexture,sb.semanticLaneTextures[0],ob.id0Texture,ac.geometryNormalDepthTexture,ac.outlineNormalDepthTexture,ac.identityId0Texture})if(input.IsValid())builder.UseTexture(input,AccessFlags.Read);
+                    foreach(var input in new[]{gb.normalDepthTexture,gb.outlineNormalDepthTexture,sb.colorTexture,sb.ownerTexture,semantics.semanticOwnerTexture,semantics.semanticLaneTextures[0],ob.id0Texture,ac.geometryNormalDepthTexture,ac.outlineNormalDepthTexture,ac.identityId0Texture})if(input.IsValid())builder.UseTexture(input,AccessFlags.Read);
                     for(int i=0;i<6;i++)builder.SetRenderAttachment(graph.ImportTexture(owner.outputs[i]),i,AccessFlags.WriteAll);
                     builder.AllowGlobalStateModification(true);builder.AllowPassCulling(false);builder.SetRenderFunc(static(Data d,RasterGraphContext context)=>{context.cmd.SetViewport(new Rect(0,0,64,64));context.cmd.DrawProcedural(Matrix4x4.identity,d.material,0,MeshTopology.Triangles,3,1,d.properties);});
                 }

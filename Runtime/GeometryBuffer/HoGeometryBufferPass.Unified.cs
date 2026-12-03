@@ -41,21 +41,20 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             if (!surface.alwaysProduce && demand?.NeedsMaterialSurface != true)
                 return false;
 
-            var resource = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
-            resource.unifiedOpaque = true;
-            resource.colorTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor,
+            var resource = frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
+            resource.colorTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor,
                 HoSurfaceBufferFormatUtility.GetColorGraphicsFormat(), HoSurfaceBufferShaderConstants.ColorTextureName);
-            resource.normalTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor,
+            resource.normalTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor,
                 HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(demand?.NeedsHighPrecisionSurfaceNormal == true),
                 HoSurfaceBufferShaderConstants.NormalTextureName);
-            resource.materialTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor,
+            resource.materialTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor,
                 HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.MaterialTextureName);
-            resource.reflectionTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor, PackedFormat, "_HoUnifiedSurfaceData");
+            resource.reflectionTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor, PackedFormat, "_HoUnifiedSurfaceData");
             resource.ownerTexture = resource.reflectionTexture;
             resource.depthTexture = resource.reflectionTexture;
-            resource.classificationTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor,
+            resource.classificationTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor,
                 HoSurfaceBufferFormatUtility.GetUnormGraphicsFormat(), HoSurfaceBufferShaderConstants.ClassificationTextureName);
-            resource.emissionTexture = HoSurfaceBufferPass.CreateTexture(graph, descriptor,
+            resource.emissionTexture = HoGeometryMaterialRenderGraphResources.CreateTexture(graph, descriptor,
                 HoSurfaceBufferFormatUtility.GetEmissionGraphicsFormat(), HoSurfaceBufferShaderConstants.EmissionTextureName);
 
             var range = new RenderQueueRange { lowerBound = surface.minRenderQueue, upperBound = surface.maxRenderQueue };
@@ -96,7 +95,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 context.cmd.SetGlobalFloat(HoGeometryBufferShaderConstants.ValidId, 1.0f);
                 context.cmd.SetGlobalFloat(HoGeometryBufferShaderConstants.CoverageTextureValidId, 0.0f);
                 context.cmd.SetGlobalFloat(HoSurfaceBufferShaderConstants.ActiveId, 1.0f);
-                context.cmd.SetGlobalFloat(HoSurfaceBufferShaderConstants.UnifiedPackingId, 1.0f);
             });
             return true;
         }

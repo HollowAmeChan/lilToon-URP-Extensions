@@ -9,7 +9,7 @@
 | 描边 | 描边法线与视深、覆盖率、用于身份继承的 owner 数据 |
 | 天空 | 可单独设置分辨率的天空 HDR 图 |
 
-支持合并的 Render Graph 相机从 `Ho GB Unified Opaque` 一次写出不透明及裁切几何与材质数值。显式启用覆盖的材质在 `Ho GB Authored Geometry Coverage` 补几何。不透明材质深度保留供后续读取。无材质消费者时，只绘制原生几何。MSAA、非全分辨率等不满足合并条件的相机保留各自的原生绘制。材质限定由 Region Mask 查询，SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
+支持合并的 Render Graph 相机从 `Ho GB Unified Opaque` 一次写出不透明及裁切几何与材质数值。显式启用覆盖的材质在 `Ho GB Authored Geometry Coverage` 补几何。不透明材质深度保留供后续读取。无材质消费者时，只绘制原生几何。材质数值要求全分辨率、单采样的 Base Render Graph 相机，且几何与数值的层和队列下限一致。其它相机可以继续生产原生几何。材质限定由 Region Mask 查询，SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
 
 开启 **表面 → 启用表面数据** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 **高级 → 始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 

@@ -427,7 +427,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
             UniversalCameraData cameraData = frameData.Get<UniversalCameraData>();
             HoAttributeCompositeRenderGraphResources acResources = frameData.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
             HoGeometryBufferRenderGraphResources geometryResources = frameData.GetOrCreate<HoGeometryBufferRenderGraphResources>();
-            HoSurfaceBufferRenderGraphResources surfaceResources = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            HoGeometryMaterialRenderGraphResources surfaceResources = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
             HoSubsurfaceScatteringRenderGraphResources sssResources = frameData.GetOrCreate<HoSubsurfaceScatteringRenderGraphResources>();
             TextureHandle cameraColor = resourceData.activeColorTexture;
             bool hasCameraColor = cameraColor.IsValid();
@@ -682,7 +682,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
                 passData.source = source;
                 passData.destination = destination;
                 passData.normalDepthTexture = geometryResources.normalDepthTexture;
-                passData.surfaceDataTexture = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>().classificationTexture;
+                passData.surfaceDataTexture = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>().classificationTexture;
                 passData.material = material;
                 passData.sssParams = CreateSssParams(settings, cameraData.cameraTargetDescriptor, destination.GetDescriptor(renderGraph));
                 passData.gateParams = CreateGateParams(settings);
@@ -843,7 +843,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
                 passData.source = source;
                 passData.destination = destination;
                 passData.normalDepthTexture = geometryResources.normalDepthTexture;
-                passData.surfaceDataTexture = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>().classificationTexture;
+                passData.surfaceDataTexture = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>().classificationTexture;
                 passData.material = material;
                 passData.gateParams = CreateGateParams(settings);
                 passData.transmissionParams = CreateTransmissionParams(settings);
@@ -1030,7 +1030,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
                 passData.source = source;
                 passData.destination = destination;
                 passData.normalDepthTexture = geometryResources.normalDepthTexture;
-                passData.surfaceDataTexture = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>().classificationTexture;
+                passData.surfaceDataTexture = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>().classificationTexture;
                 passData.material = material;
                 passData.gateParams = CreateGateParams(settings);
                 passData.transmissionParams = CreateTransmissionParams(settings);
@@ -1209,7 +1209,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
                 passData.sssTexture = sssTexture;
                 passData.transmissionTexture = transmissionTexture;
                 passData.normalDepthTexture = geometryResources.normalDepthTexture;
-                passData.surfaceDataTexture = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>().classificationTexture;
+                passData.surfaceDataTexture = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>().classificationTexture;
                 passData.material = material;
                 passData.sssParams = CreateSssParams(settings);
                 passData.gateParams = CreateGateParams(settings);

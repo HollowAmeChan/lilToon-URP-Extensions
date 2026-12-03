@@ -1,4 +1,5 @@
 #pragma warning disable CS0618
+using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -28,7 +29,7 @@ namespace lilToon.URP.Extensions.RT
         private readonly CameraSnapshot camera;
         private readonly Vector4 state, size;
 
-        private HoRTPrimarySurfaceInputs(HoSurfaceAssociationInputs association, HoSurfaceBufferRenderGraphResources sb,
+        private HoRTPrimarySurfaceInputs(HoSurfaceAssociationInputs association, HoGeometryMaterialRenderGraphResources sb,
             CameraSnapshot camera, Vector4 state, Vector4 size, TextureHandle fallback)
         {
             this.association = association; this.camera = camera; this.state = state; this.size = size;
@@ -40,7 +41,7 @@ namespace lilToon.URP.Extensions.RT
         internal static HoRTPrimarySurfaceInputs Read(RenderGraph graph, ContextContainer frame, IBaseRenderGraphBuilder builder, bool includeOwner = false)
         {
             var association = HoSurfaceAssociationInputs.Read(graph, frame, builder);
-            var sb = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            var sb = frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
             var camera = new CameraSnapshot(frame.Get<UniversalCameraData>());
             bool attributes = sb.colorTexture.IsValid() && sb.normalTexture.IsValid() && sb.materialTexture.IsValid() && sb.reflectionTexture.IsValid();
             bool hasOwner = includeOwner && sb.ownerTexture.IsValid();
@@ -85,41 +86,29 @@ namespace lilToon.URP.Extensions.RT
         internal static void BindCompatibility(CommandBuffer cmd, CameraData data, bool includeOwner = false)
         {
             HoSurfaceAssociationInputs.BindCompatibility(cmd);
-            var camera = new CameraSnapshot(data); var source = CompatibilitySource(ref camera, includeOwner, out var state, out var size);
+            var camera = new CameraSnapshot(data);
             camera.Bind(CommandBufferHelpers.GetRasterCommandBuffer(cmd));
-            cmd.SetGlobalVector(StateId, state); cmd.SetGlobalVector(SizeId, size);
+            cmd.SetGlobalVector(StateId, Vector4.zero); cmd.SetGlobalVector(SizeId, Vector4.zero);
             var fallback = new RenderTargetIdentifier(Texture2D.blackTexture);
-            cmd.SetGlobalTexture(ColorId, state.x > .5f ? source.ColorTexture.nameID : fallback);
-            cmd.SetGlobalTexture(NormalId, state.x > .5f ? source.NormalTexture.nameID : fallback);
-            cmd.SetGlobalTexture(MaterialId, state.x > .5f ? source.MaterialTexture.nameID : fallback);
-            cmd.SetGlobalTexture(ReflectionId, state.x > .5f ? source.ReflectionTexture.nameID : fallback);
-            cmd.SetGlobalTexture(OwnerId, state.z > .5f ? source.OwnerTexture.nameID : fallback);
+            cmd.SetGlobalTexture(ColorId, fallback);
+            cmd.SetGlobalTexture(NormalId, fallback);
+            cmd.SetGlobalTexture(MaterialId, fallback);
+            cmd.SetGlobalTexture(ReflectionId, fallback);
+            cmd.SetGlobalTexture(OwnerId, fallback);
         }
 
         internal static void BindCompatibilityCompute(CommandBuffer cmd, ComputeShader shader, int kernel, CameraData data, bool includeOwner = false)
         {
             HoSurfaceAssociationInputs.BindCompatibilityCompute(cmd, shader, kernel);
-            var camera = new CameraSnapshot(data); var source = CompatibilitySource(ref camera, includeOwner, out var state, out var size);
+            var camera = new CameraSnapshot(data);
             camera.Bind(CommandBufferHelpers.GetComputeCommandBuffer(cmd), shader);
-            cmd.SetComputeVectorParam(shader, StateId, state); cmd.SetComputeVectorParam(shader, SizeId, size);
+            cmd.SetComputeVectorParam(shader, StateId, Vector4.zero); cmd.SetComputeVectorParam(shader, SizeId, Vector4.zero);
             var fallback = new RenderTargetIdentifier(Texture2D.blackTexture);
-            cmd.SetComputeTextureParam(shader, kernel, ColorId, state.x > .5f ? source.ColorTexture.nameID : fallback);
-            cmd.SetComputeTextureParam(shader, kernel, NormalId, state.x > .5f ? source.NormalTexture.nameID : fallback);
-            cmd.SetComputeTextureParam(shader, kernel, MaterialId, state.x > .5f ? source.MaterialTexture.nameID : fallback);
-            cmd.SetComputeTextureParam(shader, kernel, ReflectionId, state.x > .5f ? source.ReflectionTexture.nameID : fallback);
-            cmd.SetComputeTextureParam(shader, kernel, OwnerId, state.z > .5f ? source.OwnerTexture.nameID : fallback);
-        }
-
-        private static HoSurfaceBufferPass CompatibilitySource(ref CameraSnapshot camera, bool includeOwner, out Vector4 state, out Vector4 size)
-        {
-            var source = HoSurfaceBufferPass.CompatibilitySource;
-            bool attributes = HoSurfaceBufferPass.CompatibilityProduced && source?.ColorTexture?.rt != null && source.NormalTexture?.rt != null
-                && source.MaterialTexture?.rt != null && source.ReflectionTexture?.rt != null;
-            var depth = HoSurfaceBufferPass.CompatibilityDepthTexture;
-            camera.supported &= depth?.rt != null && depth.rt.dimension == TextureDimension.Tex2D;
-            size = depth?.rt != null ? TextureSize(depth.rt.width, depth.rt.height) : Vector4.zero;
-            state = new Vector4(attributes ? 1 : 0, camera.supported ? 1 : 0, includeOwner && source?.OwnerTexture?.rt != null ? 1 : 0, 0);
-            return source;
+            cmd.SetComputeTextureParam(shader, kernel, ColorId, fallback);
+            cmd.SetComputeTextureParam(shader, kernel, NormalId, fallback);
+            cmd.SetComputeTextureParam(shader, kernel, MaterialId, fallback);
+            cmd.SetComputeTextureParam(shader, kernel, ReflectionId, fallback);
+            cmd.SetComputeTextureParam(shader, kernel, OwnerId, fallback);
         }
 
         private static Vector4 TextureSize(int width, int height) => new Vector4(width, height, 1f / Mathf.Max(1, width), 1f / Mathf.Max(1, height));

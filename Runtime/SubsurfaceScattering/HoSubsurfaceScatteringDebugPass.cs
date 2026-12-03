@@ -132,7 +132,7 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
             {
                 passData.debugSize = DebugSize(renderGraph, destination);
                 passData.cameraColor = cameraColor;
-                var surface = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+                var surface = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
                 passData.id0 = acResources.identityId0Texture;
                 passData.coverage = acResources.identityCoverageTexture;
                 passData.classification = surface.classificationTexture;

@@ -13,7 +13,7 @@ Shader "Hidden/HoShadows/RayTracedResolve"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
+            #include "../../GeometryBuffer/Material/Shaders/HoSurfaceNumericPacking.hlsl"
 
             TEXTURE2D(_HoRayTracedShadowRaw);
             TEXTURE2D(_HoRayTracedShadowVisibility);

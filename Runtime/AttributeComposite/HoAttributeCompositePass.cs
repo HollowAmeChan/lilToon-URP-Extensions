@@ -183,7 +183,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 compatibilityCameraId = renderingData.cameraData.camera.GetInstanceID();
                 compatibilityFrame = Time.frameCount;
                 HoAttributeCompositeProductionDiagnostics.Publish(demand, selection ? 4 : 0,
-                    HoSurfaceBufferSemanticPass.LastProduced ? 5 : 0, 0, HoSurfaceBufferPass.CompatibilityProduced ? 6 : 0);
+                    HoRegionMaskSemanticCapturePass.LastProduced ? 5 : 0, 0, 0);
                 if (!selection)
                 {
                     cmd.SetGlobalFloat(HoAttributeCompositeShaderConstants.ActiveId, 0);
@@ -199,7 +199,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     }
 
                     // 身份池的全局名由 OB 的兼容路径设好（它排在本趟之前）；SB 的语义 lane 同理。
-                    SetSurfaceKeywords(resolveMaterial, HoSurfaceBufferSemanticPass.LastProduced);
+                    SetSurfaceKeywords(resolveMaterial, HoRegionMaskSemanticCapturePass.LastProduced);
                     resolveMaterial.DisableKeyword("_HO_CORRELATED_SEMANTIC");
                     cmd.SetGlobalFloat(HoAttributeCompositeShaderConstants.PrecisionActiveId, 0);
 
@@ -217,9 +217,9 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     }
                 }
                 outlineIdentityPass.Execute(cmd,renderingData.cameraData.cameraTargetDescriptor,demand,objects,geometryTargets,
-                    selection ? selectionTargets : null,HoSurfaceBufferSemanticPass.LastProduced);
+                    selection ? selectionTargets : null,HoRegionMaskSemanticCapturePass.LastProduced);
                 HoAttributeCompositeProductionDiagnostics.Publish(demand,selection ? 4 : 0,
-                    HoSurfaceBufferSemanticPass.LastProduced ? 5 : 0,0,HoSurfaceBufferPass.CompatibilityProduced ? 6 : 0,
+                    HoRegionMaskSemanticCapturePass.LastProduced ? 5 : 0,0,0,
                     outlineIdentityPass.CompatibilityIdentityCount,outlineIdentityPass.CompatibilitySelectionCount);
                 compatibilityInstance = this;
             }
@@ -261,9 +261,10 @@ namespace lilToon.URP.Extensions.AttributeComposite
             HoObjectBufferRenderGraphResources objectBufferResources = frameData.GetOrCreate<HoObjectBufferRenderGraphResources>();
             HoAttributeCompositeRenderGraphResources resources = frameData.GetOrCreate<HoAttributeCompositeRenderGraphResources>();
             resources.demand = HoAttributeCompositeConsumerRegistry.Freeze(frameData.Get<UniversalCameraData>().camera);
-            HoSurfaceBufferRenderGraphResources surfaceResources = frameData.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            HoGeometryMaterialRenderGraphResources surfaceResources = frameData.GetOrCreate<HoGeometryMaterialRenderGraphResources>();
+            var semanticResources = frameData.GetOrCreate<HoRegionMaskSemanticResources>();
             HoGeometryBufferRenderGraphResources geometry = frameData.GetOrCreate<HoGeometryBufferRenderGraphResources>();
-            PublishResources(resources, System.Array.Empty<TextureHandle>(), 0, objectBufferResources, surfaceResources);
+            PublishResources(resources, System.Array.Empty<TextureHandle>(), 0, objectBufferResources, surfaceResources, semanticResources);
             resources.geometryCoverageTexture = geometry.coverageTexture;
             resources.geometryNormalDepthTexture = geometry.normalDepthTexture;
             resources.outlineCoverageTexture = geometry.outlineCoverageTexture;
@@ -284,8 +285,8 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 return;
             }
 
-            // SB 的语义 lane：有就按 catalog 的 sourceMode 合成（如 SurfaceOverride），没有就纯物体位（ObjectOnly）。
-            bool surfaceEnabled = surfaceResources.HasSemanticLanes;
+            // Native material lanes refine object coverage according to each catalog entry.
+            bool surfaceEnabled = semanticResources.HasSemanticLanes;
 
             int laneCount = Mathf.Min(HoSemanticSchema.LaneCount, HoSemanticSchema.ResolvedLaneCount);
             if (laneCount <= 0)
@@ -313,12 +314,12 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 passData.laneCount = laneCount;
                 passData.inputFlags = new Vector4(resources.HasIdentityPool ? 1 : 0, 1, resources.HasGeometry ? 1 : 0, resources.HasOutline ? 1 : 0);
                 passData.surfaceEnabled = surfaceEnabled;
-                passData.surfaceOwnerTexture = surfaceResources.semanticOwnerTexture;
-                passData.surfaceLaneTextures = surfaceResources.semanticLaneTextures;
-                passData.correlated = surfaceResources.HasCorrelatedSemantics && surfaceResources.semanticSampleDomain.Matches(objectBufferResources.sampleDomain);
-                passData.writtenCoverage = surfaceResources.semanticWrittenCoverageTexture;
-                passData.weightedCoverage = surfaceResources.semanticWeightedCoverageTexture;
-                passData.associationStatus = surfaceResources.semanticAssociationStatusTexture;
+                passData.surfaceOwnerTexture = semanticResources.semanticOwnerTexture;
+                passData.surfaceLaneTextures = semanticResources.semanticLaneTextures;
+                passData.correlated = semanticResources.HasCorrelatedSemantics && semanticResources.semanticSampleDomain.Matches(objectBufferResources.sampleDomain);
+                passData.writtenCoverage = semanticResources.semanticWrittenCoverageTexture;
+                passData.weightedCoverage = semanticResources.semanticWeightedCoverageTexture;
+                passData.associationStatus = semanticResources.semanticAssociationStatusTexture;
                 if (passData.correlated)
                 {
                     builder.UseTexture(passData.writtenCoverage, AccessFlags.Read);
@@ -367,10 +368,10 @@ namespace lilToon.URP.Extensions.AttributeComposite
                     }
                     if (data.surfaceEnabled)
                     {
-                        context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.SemanticOwnerTextureId, data.surfaceOwnerTexture);
+                        context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureId, data.surfaceOwnerTexture);
                         for (int i = 0; i < data.surfaceLaneTextures.Length; i++)
                         {
-                            context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.GetSemanticLaneTextureId(i), data.surfaceLaneTextures[i]);
+                            context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.GetSemanticLaneTextureId(i), data.surfaceLaneTextures[i]);
                         }
                     }
 
@@ -378,7 +379,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 });
             }
 
-            PublishResources(resources, selectionTextures, laneCount, objectBufferResources, surfaceResources);
+            PublishResources(resources, selectionTextures, laneCount, objectBufferResources, surfaceResources, semanticResources);
             outlineIdentityPass.Record(renderGraph,cameraData,resources,objectBufferResources);
             PublishProduction(resources);
         }
@@ -467,7 +468,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             TextureHandle[] selectionTextures,
             int laneCount,
             HoObjectBufferRenderGraphResources objectBufferResources,
-            HoSurfaceBufferRenderGraphResources surfaceResources)
+            HoGeometryMaterialRenderGraphResources surfaceResources, HoRegionMaskSemanticResources semanticResources)
         {
             for (int i = 0; i < resources.selectionTextures.Length; i++)
             {
@@ -485,15 +486,15 @@ namespace lilToon.URP.Extensions.AttributeComposite
             resources.surfaceReflectionTexture = surfaceResources.reflectionTexture;
             resources.surfaceOwnerTexture = surfaceResources.ownerTexture;
             resources.surfaceValid = surfaceResources.HasRequiredTextures;
-            resources.semanticOwnerTexture = surfaceResources.semanticOwnerTexture;
+            resources.semanticOwnerTexture = semanticResources.semanticOwnerTexture;
             for (int i = 0; i < resources.semanticLaneTextures.Length; i++)
-                resources.semanticLaneTextures[i] = surfaceResources.semanticLaneTextures[i];
-            resources.semanticValid = surfaceResources.HasSemanticLanes;
-            resources.semanticWrittenCoverageTexture = surfaceResources.semanticWrittenCoverageTexture;
-            resources.semanticWeightedCoverageTexture = surfaceResources.semanticWeightedCoverageTexture;
-            resources.semanticAssociationStatusTexture = surfaceResources.semanticAssociationStatusTexture;
-            resources.correlatedSemantics = surfaceResources.HasCorrelatedSemantics && surfaceResources.semanticSampleDomain.Matches(objectBufferResources.sampleDomain);
-            resources.semanticPrecisionStatus = surfaceResources.semanticPrecisionStatus;
+                resources.semanticLaneTextures[i] = semanticResources.semanticLaneTextures[i];
+            resources.semanticValid = semanticResources.HasSemanticLanes;
+            resources.semanticWrittenCoverageTexture = semanticResources.semanticWrittenCoverageTexture;
+            resources.semanticWeightedCoverageTexture = semanticResources.semanticWeightedCoverageTexture;
+            resources.semanticAssociationStatusTexture = semanticResources.semanticAssociationStatusTexture;
+            resources.correlatedSemantics = semanticResources.HasCorrelatedSemantics && semanticResources.semanticSampleDomain.Matches(objectBufferResources.sampleDomain);
+            resources.semanticPrecisionStatus = semanticResources.semanticPrecisionStatus;
         }
 
         /// <summary>

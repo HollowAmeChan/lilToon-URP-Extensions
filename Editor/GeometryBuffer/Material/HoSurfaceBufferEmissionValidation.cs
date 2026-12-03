@@ -28,10 +28,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         private static HoSurfaceBufferVolume volumeSettings;
         private static UniversalRenderPipelineAsset pipeline;
         private static int frame;
-        private static bool compatibility;
         private static bool previousAsyncCompilation;
-
-        public static void RunCompatibility() { compatibility = true; Run(); }
 
         public static void Run()
         {
@@ -45,7 +42,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 feature = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
-                feature.Settings.enabled = false;
+                feature.Settings.enabled = true;
                 feature.SurfaceSettings.enabled = true;
                 feature.SurfaceSettings.enableSemanticLanes = false;
                 feature.SurfaceSettings.enableCorrelatedSemantics = false;
@@ -62,11 +59,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 pipeline.msaaSampleCount = 1;
                 GraphicsSettings.defaultRenderPipeline = pipeline;
                 QualitySettings.renderPipeline = pipeline;
-                #if URP_COMPATIBILITY_MODE
-                GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode = compatibility;
-                #else
-                Require(!compatibility, "Compatibility validation requires URP_COMPATIBILITY_MODE in the isolated project");
-                #endif
                 var volume = Keep(new GameObject("Emission validation volume")).AddComponent<Volume>();
                 volume.isGlobal = true;
                 volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
@@ -151,7 +143,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 feature.Dispose();
                 Require(Shader.GetGlobalFloat("_HoSurfaceBufferActive") == 0, "disposed feature retained active flag");
                 Near(Read(Shader.GetGlobalTexture("_HoSurfaceBufferEmissionTexture")), Color.black, "disposed feature black binding");
-                Debug.Log("[HoSBEmissionValidation] PASS: HDR emission, mask, blend separation, unregistered/zero writer, cutout, reset; API=" + SystemInfo.graphicsDeviceType + "; compatibility=" + compatibility);
+                Debug.Log("[HoSBEmissionValidation] PASS: HDR emission, mask, blend separation, unregistered/zero writer, cutout, reset; API=" + SystemInfo.graphicsDeviceType);
                 Finish(null);
             }
             catch (Exception error) { Finish(error); }
@@ -216,7 +208,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 
         private static Color DrawModuleDebug()
         {
-            var shader = Shader.Find("Hidden/lilToon/URP/SurfaceBuffer/DebugView");
+            var shader = Shader.Find("Hidden/lilToon/URP/GeometryBuffer/MaterialDebug");
             Require(shader != null, "SurfaceBuffer debug shader missing");
             var tile = Keep(new Material(shader));
             tile.SetFloat("_HoSurfaceBufferDebugMode", 10);
@@ -281,7 +273,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             private sealed class ClearData { }
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer data)
             {
-                var source = data.GetOrCreate<HoSurfaceBufferRenderGraphResources>().emissionTexture;
+                var source = data.GetOrCreate<HoGeometryMaterialRenderGraphResources>().emissionTexture;
                 var target = graph.ImportTexture(destination);
                 if (source.IsValid())
                     graph.AddBlitPass(source, target, Vector2.one, Vector2.zero, passName: "Emission validation capture");
@@ -294,20 +286,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                         builder.SetRenderFunc(static (ClearData unused, RasterGraphContext context) => context.cmd.ClearRenderTarget(RTClearFlags.Color, Color.clear, 1, 0));
                     }
                 }
-            }
-            public override void Execute(ScriptableRenderContext context, ref RenderingData data)
-            {
-                var cmd = CommandBufferPool.Get();
-                var source = HoSurfaceBufferPass.CompatibilityWriterTexture;
-                if (HoSurfaceBufferPass.CompatibilityProduced && source != null)
-                    cmd.Blit(source.nameID, destination.nameID);
-                else
-                {
-                    cmd.SetRenderTarget(destination.nameID);
-                    cmd.ClearRenderTarget(false, true, Color.clear);
-                }
-                context.ExecuteCommandBuffer(cmd);
-                CommandBufferPool.Release(cmd);
             }
         }
     }

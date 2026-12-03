@@ -8,8 +8,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public static readonly HoDebugPerformanceInfo Performance = HoGeometryBufferDebugViewInfo.Performance;
 
         private const string FeatureName = "SurfaceBuffer";
-        private const string ShaderName = "Hidden/lilToon/URP/SurfaceBuffer/DebugView";
-        private const string ShaderAssetPath = "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/SurfaceBuffer/Shaders/Debug/HoSurfaceBufferDebug.shader";
+        private const string ShaderName = "Hidden/lilToon/URP/GeometryBuffer/MaterialDebug";
+        private const string ShaderAssetPath = "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/GeometryBuffer/Material/Shaders/Debug/HoSurfaceBufferDebug.shader";
         private const string MissingFallback = "SurfaceBuffer debug view is skipped when the feature-local debug shader is missing.";
 
         /// <summary>

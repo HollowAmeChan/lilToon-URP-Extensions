@@ -1,8 +1,8 @@
 using UnityEngine;
-namespace lilToon.URP.Extensions.SurfaceBuffer
+namespace lilToon.URP.Extensions.AttributeComposite
 {
     /// <summary>Last recorded camera's producer capability; pixel mismatch coverage is in the association status texture.</summary>
-    public static class HoSurfaceSemanticPrecisionDiagnostics
+    public static class HoRegionMaskSemanticPrecisionDiagnostics
     {
         public static string CameraName { get; private set; } = "";
         public static int Frame { get; private set; } = -1;

@@ -77,7 +77,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 cmd.SetGlobalVector(HoAttributeCompositeShaderConstants.DebugLaneId, lane);
                 cmd.SetGlobalFloat(HoAttributeCompositeShaderConstants.DebugLaneValidId, laneValid ? 1 : 0);
                 cmd.SetGlobalFloat(HoAttributeCompositeShaderConstants.DebugSurfaceAvailableId,
-                    HoSurfaceBufferSemanticPass.LastProduced ? 1 : 0);
+                    HoRegionMaskSemanticCapturePass.LastProduced ? 1 : 0);
                 HoAttributeCompositePass.BindCompatibilityDiagnostics(cmd);
                 var query = settings.ResolveDebugQuery();
                 HoAttributeCompositePass.BindCompatibilityQuery(cmd, query);
@@ -213,9 +213,9 @@ namespace lilToon.URP.Extensions.AttributeComposite
                         }
                         if (data.resources.HasSurfaceSemantics)
                         {
-                            context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.SemanticOwnerTextureId, data.resources.semanticOwnerTexture);
+                            context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.SemanticOwnerTextureId, data.resources.semanticOwnerTexture);
                             for (int i = 0; i < data.resources.semanticLaneTextures.Length; i++)
-                                context.cmd.SetGlobalTexture(HoSurfaceBufferShaderConstants.GetSemanticLaneTextureId(i), data.resources.semanticLaneTextures[i]);
+                                context.cmd.SetGlobalTexture(HoRegionMaskSemanticShaderConstants.GetSemanticLaneTextureId(i), data.resources.semanticLaneTextures[i]);
                         }
                     }
                     for (int i = 0; i < data.selectionTextures.Length; i++)

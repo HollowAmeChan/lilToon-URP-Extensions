@@ -5,8 +5,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
 {
     internal static class HoSurfaceBufferShaderConstants
     {
-        public const string ShaderPassName = "HoSurfaceBuffer";
-        public const string DebugShaderName = "Hidden/lilToon/URP/SurfaceBuffer/DebugView";
+        public const string DebugShaderName = "Hidden/lilToon/URP/GeometryBuffer/MaterialDebug";
 
         public const string ActiveName = "_HoSurfaceBufferActive";
         public const string ColorTextureName = "_HoSurfaceBufferColorTexture";
@@ -69,7 +68,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public const int ValueAttachmentCount = 7;
 
         public static readonly int ActiveId = Shader.PropertyToID(ActiveName);
-        public static readonly int UnifiedPackingId = Shader.PropertyToID("_HoUnifiedSurfacePacking");
         public static readonly int ColorTextureId = Shader.PropertyToID(ColorTextureName);
         public static readonly int EmissionTextureId = Shader.PropertyToID(EmissionTextureName);
         public static readonly int DepthTextureId = Shader.PropertyToID(DepthTextureName);
@@ -80,6 +78,5 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         public static readonly int OwnerTextureId = Shader.PropertyToID(OwnerTextureName);
         public static readonly int DebugModeId = Shader.PropertyToID(DebugModeName);
 
-        public static readonly ShaderTagId ShaderTagId = new ShaderTagId(ShaderPassName);
     }
 }

@@ -1,4 +1,4 @@
-Shader "Hidden/lilToon/URP/SurfaceBuffer/CorrelatedReduce"
+Shader "Hidden/lilToon/URP/RegionMask/CorrelatedReduce"
 {
     SubShader
     {

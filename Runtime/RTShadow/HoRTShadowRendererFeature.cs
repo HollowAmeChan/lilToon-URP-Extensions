@@ -1,3 +1,4 @@
+using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.Debugging;
 #pragma warning disable CS0618, CS0672
 using System;
@@ -724,7 +725,7 @@ namespace lilToon.URP.Extensions.RTShadow
             }
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
             {
-                var sourceDepth = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>().depthTexture;
+                var sourceDepth = frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>().depthTexture;
                 var resources = frame.GetOrCreate<HoRTShadowRenderGraphResources>();
                 if (requireSourceDepth && !sourceDepth.IsValid())
                 {
@@ -801,8 +802,7 @@ namespace lilToon.URP.Extensions.RTShadow
                 using (new ProfilingScope(cmd, ProfilingSampler)) Produce(cmd, d);
                 if(main)cmd.SetGlobalTexture("_HoRTShadowRawTexture", output.raw.nameID);
                 if(main)cmd.SetGlobalTexture("_HoRTShadowVisibilityTexture", output.Visibility.nameID);
-                var depth = HoSurfaceBufferPass.CompatibilityProduced ? HoSurfaceBufferPass.CompatibilityDepthTexture : null;
-                if(main)cmd.SetGlobalTexture("_HoRTShadowDepthTexture", depth?.rt != null ? depth.nameID : new RenderTargetIdentifier(Texture2D.blackTexture));
+                if(main)cmd.SetGlobalTexture("_HoRTShadowDepthTexture", Texture2D.blackTexture);
                 context.ExecuteCommandBuffer(cmd); CommandBufferPool.Release(cmd);
             }
         }

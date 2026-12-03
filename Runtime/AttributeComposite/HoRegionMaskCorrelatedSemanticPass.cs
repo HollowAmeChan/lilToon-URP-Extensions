@@ -1,6 +1,6 @@
 #pragma warning disable CS0618, CS0672
 using System.Collections.Generic;
-using lilToon.URP.Extensions.AttributeComposite;
+using lilToon.URP.Extensions.SurfaceBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -8,14 +8,14 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
-namespace lilToon.URP.Extensions.SurfaceBuffer
+namespace lilToon.URP.Extensions.AttributeComposite
 {
     /// <summary>Producer-side sample association. Screen consumers receive single-sample W/V ordered by OB ranked owner.</summary>
-    internal sealed class HoSurfaceBufferCorrelatedSemanticPass : ScriptableRenderPass
+    internal sealed class HoRegionMaskCorrelatedSemanticPass : ScriptableRenderPass
     {
         internal const string PassName = "HO_SURFACE_CORRELATED_V1";
         internal const string LightMode = "HoSurfaceCorrelatedV1";
-        internal const string ReduceShader = "Hidden/lilToon/URP/SurfaceBuffer/CorrelatedReduce";
+        internal const string ReduceShader = "Hidden/lilToon/URP/RegionMask/CorrelatedReduce";
         private static readonly ProfilingSampler Sampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-Surface Semantic Association");
         private readonly List<Renderer> assigned = new List<Renderer>();
         private readonly List<Material> materials = new List<Material>();
@@ -42,12 +42,19 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         }
         public void Setup(HoSurfaceBufferSettings active, FilteringSettings filter, Camera camera)
         {
-            settings = active; filtering = filter; renderPassEvent = active.passEvent;
-            ConfigureInput(ScriptableRenderPassInput.None);
-            #if UNITY_EDITOR
+#if UNITY_EDITOR
             // Keep a cold camera approximate even if compilation finishes during its culling.
-            if (camera != null && preparedCameraId == camera.GetInstanceID()) return;
-            #endif
+            bool alreadyPrepared = camera != null && preparedCameraId == camera.GetInstanceID() &&
+                ReferenceEquals(settings, active);
+#endif
+            settings = active;
+            filtering = filter;
+            renderPassEvent = active.passEvent;
+            ConfigureInput(ScriptableRenderPassInput.None);
+#if UNITY_EDITOR
+            if (alreadyPrepared)
+                return;
+#endif
             writersSupported = WritersSupported(out writerStatus);
         }
         public void Dispose() { CoreUtils.Destroy(reduce); reduce = null; }
@@ -61,7 +68,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         #endif
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
-            HoSurfaceSemanticPrecisionDiagnostics.Publish(renderingData.cameraData.camera, 0, "Compatibility path uses pixel semantics");
+            HoRegionMaskSemanticPrecisionDiagnostics.Publish(renderingData.cameraData.camera, 0, "Compatibility path uses pixel semantics");
         }
         private bool WritersSupported(out string status)
         {
@@ -103,7 +110,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
         }
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
-            HoSurfaceBufferRenderGraphResources output = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>();
+            HoRegionMaskSemanticResources output = frame.GetOrCreate<HoRegionMaskSemanticResources>();
             UniversalCameraData camera = frame.Get<UniversalCameraData>();
             if (!HoAttributeCompositeConsumerRegistry.Freeze(camera.camera).NeedsCorrelatedSemantic)
             { SetStatus(output, camera, 0, "No correlated semantic demand"); return; }
@@ -123,7 +130,7 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 samples = ob.sampleDomain.samples, view = camera.GetViewMatrix(), projection = camera.GetProjectionMatrix(),
                 viewport = camera.camera.rect
             };
-            if (!domain.Matches(ob.sampleDomain)) { SetStatus(output, camera, 0, "OB/SB sample domain mismatch"); return; }
+            if (!domain.Matches(ob.sampleDomain)) { SetStatus(output, camera, 0, "Identity/Material sample domain mismatch"); return; }
             if (!writersSupported) { SetStatus(output, camera, 0, writerStatus); return; }
             var packetDescriptor = descriptor;
             packetDescriptor.graphicsFormat = GraphicsFormat.R8G8B8A8_UNorm; packetDescriptor.depthStencilFormat = GraphicsFormat.None;
@@ -189,10 +196,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
             output.semanticAssociationStatusTexture = status; output.semanticSampleDomain = domain;
             SetStatus(output, camera, domain.samples, "Correlated Scalar V1", true);
         }
-        private static void SetStatus(HoSurfaceBufferRenderGraphResources output, UniversalCameraData camera, int samples, string status, bool correlated = false)
+        private static void SetStatus(HoRegionMaskSemanticResources output, UniversalCameraData camera, int samples, string status, bool correlated = false)
         {
             output.semanticPrecisionStatus = status;
-            HoSurfaceSemanticPrecisionDiagnostics.Publish(camera.camera, samples, status, correlated);
+            HoRegionMaskSemanticPrecisionDiagnostics.Publish(camera.camera, samples, status, correlated);
         }
         private static TextureHandle Statistics(RenderGraph graph, HoSemanticSampleDomain d, string name, bool status = false) =>
             graph.CreateTexture(new TextureDesc(d.width, d.height) { name = name, format = status ? GraphicsFormat.R8G8B8A8_UNorm : GraphicsFormat.R16G16B16A16_SFloat,

@@ -11,7 +11,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/ObjectBuffer/Shaders/HoObjectBufferIdPass.hlsl"
 #include "HoACRawIdentity.hlsl"
-#include "../../SurfaceBuffer/Shaders/HoSurfaceNumericPacking.hlsl"
+#include "../../GeometryBuffer/Material/Shaders/HoSurfaceNumericPacking.hlsl"
 #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/AttributeComposite/Shaders/HoACSurfaceSemantics.hlsl"
 
 // 身份池（引用 OB；AC 的 pass 把它们绑成全局，消费者从 AC 资源集取句柄并声明读依赖）。

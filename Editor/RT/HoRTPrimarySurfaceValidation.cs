@@ -229,7 +229,7 @@ namespace lilToon.URP.Extensions.RT
             private sealed class Data { public HoRTPrimarySurfaceInputs input; public HoRTPrimaryProbeFeature owner; public TextureHandle output, legacy; public MaterialPropertyBlock properties; }
             public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
             {
-                var sb = frame.GetOrCreate<HoSurfaceBufferRenderGraphResources>(); var reflection = sb.reflectionTexture;
+                var sb = frame.GetOrCreate<HoGeometryMaterialRenderGraphResources>(); var reflection = sb.reflectionTexture;
                 if (owner.missingAttributes) sb.reflectionTexture = TextureHandle.nullHandle;
                 using (var builder = graph.AddRasterRenderPass<Data>("Primary surface raster validation", out var d))
                 {

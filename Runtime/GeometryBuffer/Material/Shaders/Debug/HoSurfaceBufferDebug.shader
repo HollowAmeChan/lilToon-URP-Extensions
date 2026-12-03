@@ -1,4 +1,4 @@
-Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
+Shader "Hidden/lilToon/URP/GeometryBuffer/MaterialDebug"
 {
     SubShader
     {
@@ -20,7 +20,7 @@ Shader "Hidden/lilToon/URP/SurfaceBuffer/DebugView"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
             // octa / owner 的编解码与生产者（lilToon 的 SB 材质 pass）共用同一份实现。
-            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/SurfaceBuffer/Shaders/HoSurfaceBufferCommon.hlsl"
+            #include "Packages/jp.lilxyzw.liltoon.urp.extensions/Runtime/GeometryBuffer/Material/Shaders/HoSurfaceBufferCommon.hlsl"
             #include "../HoSurfaceAssociation.hlsl"
 
             TEXTURE2D_X(_HoSurfaceBufferColorTexture);

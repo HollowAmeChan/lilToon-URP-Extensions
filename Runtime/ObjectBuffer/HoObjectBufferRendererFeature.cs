@@ -128,12 +128,15 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             registeredCameraReset = false;
         }
 
-        private static void ResetObjectBufferState(ScriptableRenderContext context, Camera camera)
+        private void ResetObjectBufferState(ScriptableRenderContext context, Camera camera)
         {
             // Renderer user values must be ready before URP culls and snapshots draw metadata.
             HoObjectBufferRegistry.EnsureBuilt();
             HoObjectBufferPass.ResetGlobalState();
             HoRegionMaskPublication.ResetCameraState(camera);
+#if UNITY_EDITOR
+            publication?.PrepareMaterialSemantics(camera);
+#endif
         }
 
         private void ReleaseCompatibilityResources(bool resetGlobalState = false)

@@ -4,21 +4,19 @@
 #include "HoSurfaceBufferCommon.hlsl"
 
 // Unified numeric layout: R = reflectance, GB = owner, A = opaque device depth.
-float _HoUnifiedSurfacePacking;
-
 float HoSurfaceNumericDeviceDepth(float4 texel)
 {
-    return _HoUnifiedSurfacePacking > 0.5 ? texel.a : texel.r;
+    return texel.a;
 }
 
 uint HoSurfaceNumericOwner(float4 texel)
 {
-    return HoSurfaceOwnerDecode(_HoUnifiedSurfacePacking > 0.5 ? texel.gb : texel.rg);
+    return HoSurfaceOwnerDecode(texel.gb);
 }
 
 float4 HoSurfaceNumericReflection(float4 texel)
 {
-    return _HoUnifiedSurfacePacking > 0.5 ? float4(texel.r, 0.0, 0.0, 0.0) : texel;
+    return float4(texel.r, 0.0, 0.0, 0.0);
 }
 
 #endif

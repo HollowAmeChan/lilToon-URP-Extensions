@@ -1,4 +1,4 @@
-# Ho-SurfaceBuffer（SB）
+# Geometry Buffer 材质表面与 Region Mask 限定
 
 本页记录 **Ho Geometry Buffer 的材质表面输出**。在 Renderer 的 Geometry Buffer 中配置材质表面队列和开关，在同名 Volume 查看表面调试。下文的 SB 指既有材质绘制、着色器绑定和字段协议。配置与升级见 [Ho Geometry Buffer](Ho-GeometryBuffer.md)。
 
@@ -24,9 +24,7 @@ HoAttributeCompositeConsumerRegistry.DeclareForCamera(
 
 每个消费者在单次相机渲染中的声明按实例保存。需要其他资源时，在同一次调用中合并 flags。读取全局绑定时检查 `_HoSurfaceBufferActive`。未更新需求代码的旧效果可开启 **高级 → 始终输出材质数值**。该开关默认关闭，使用时仍需开启表面数据。
 
-在 Render Graph Viewer 中，`Ho GB Unified Opaque` 表示已合并生成几何与材质数值。`Ho-SurfaceBuffer Surface` 表示兼容相机沿用独立的材质数值绘制。语义捕获与样本关联显示为独立 Pass。
-
-独立材质数值路径的 **高级 → 复用相机深度** 默认关闭。开启后，可复用已由完整预通道写好的单采样相机深度，Graph 中显示为 `Ho-SurfaceBuffer Surface (Camera Depth)`。加载的数值表面材质如有模板测试、模板写入或使用未经核实的着色器，继续使用原独立深度。复用条件由每次相机渲染判断，开关本身不会发起深度预通道。
+在 Render Graph Viewer 中，`Ho GB Unified Opaque` 表示已合并生成几何与材质数值。语义捕获与样本关联由 Region Mask 按需调度。
 
 ### SSS 的相机开关
 

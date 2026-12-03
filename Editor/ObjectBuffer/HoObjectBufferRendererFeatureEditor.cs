@@ -122,10 +122,10 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
                         EditorGUILayout.LabelField("描边继承",production.OutlineInheritanceStatus + " / visual identity " + production.VisualIdentityTextures);
                     }
                 }
-                EditorGUILayout.LabelField("语义精度", HoSurfaceSemanticPrecisionDiagnostics.Status);
-                if (HoSurfaceSemanticPrecisionDiagnostics.Frame >= 0)
-                    EditorGUILayout.LabelField("最近相机与采样", HoSurfaceSemanticPrecisionDiagnostics.CameraName + " / " +
-                        (HoSurfaceSemanticPrecisionDiagnostics.Samples > 0 ? HoSurfaceSemanticPrecisionDiagnostics.Samples + "x" : "—"));
+                EditorGUILayout.LabelField("语义精度", HoRegionMaskSemanticPrecisionDiagnostics.Status);
+                if (HoRegionMaskSemanticPrecisionDiagnostics.Frame >= 0)
+                    EditorGUILayout.LabelField("最近相机与采样", HoRegionMaskSemanticPrecisionDiagnostics.CameraName + " / " +
+                        (HoRegionMaskSemanticPrecisionDiagnostics.Samples > 0 ? HoRegionMaskSemanticPrecisionDiagnostics.Samples + "x" : "—"));
             }
         }
 

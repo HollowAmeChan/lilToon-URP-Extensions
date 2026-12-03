@@ -9,13 +9,9 @@ namespace lilToon.URP.Extensions.Editor.RTDI
     {
         private static bool forceCurved;
         private static bool forceCurvedMotion;
-        private static bool forceCurvedHistoryAudit;
         public static void RunCurved()
         {Require(Application.dataPath.Replace('\\','/').Contains("/.codex-research/"),"Use the isolated project");forceCurved=forceDenoise=true;Run();}
-        public static void RunCurvedCompatibility(){compatibility=true;RunCurved();}
         public static void RunCurvedMotion(){forceCurvedMotion=true;RunCurved();}
-        public static void RunCurvedMotionCompatibility(){compatibility=true;RunCurvedMotion();}
-        public static void RunCurvedHistoryAudit(){compatibility=true;forceCurvedHistoryAudit=true;RunCurved();}
 
         private struct CurvedHit {internal Vector3 position,normal;internal bool valid;}
         private static CurvedHit[] CurvedReference(Mesh mesh,Transform transform,int size)
@@ -78,9 +74,7 @@ namespace lilToon.URP.Extensions.Editor.RTDI
                 var demand=HoAttributeCompositeConsumerRegistry.LastSnapshot;
                 Require(demand!=null&&demand.CameraId==camera.GetInstanceID(),"Curved demand snapshot belongs to another camera");
                 Require(demand.NeedsHighPrecisionSurfaceNormal&&!demand.NeedsSurfaceSemantic,"RT normal precision request added semantic resources or was lost");
-                if(compatibility)Require(HoSurfaceBufferPass.CompatibilitySource.NormalTexture.rt.graphicsFormat==HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(true),"Compatibility SB normal precision was not upgraded");
                 float rough=Mathf.Round(Mathf.Abs(ReadCenter(context.nrdNormal.rt).b*2-1)*255)/255;
-                if(forceCurvedHistoryAudit){AuditCurvedHistory(context,reference,rough,normals,size);return;}
                 ReadImage(context.nrdNormal.rt,normals);ReadImage(context.nrdViewZ.rt,depth);
                 float normalWorst=0,depthWorst=0;
                 double diffReference=0,specReference=0,diffRaw=0,specRaw=0,diffFiltered=0,specFiltered=0,diffRawError=0,specRawError=0,diffFilteredError=0,specFilteredError=0,specRawMse=0,specFilteredMse=0,specReferenceSquares=0;
@@ -118,9 +112,6 @@ namespace lilToon.URP.Extensions.Editor.RTDI
             {
                 RenderCamera();
                 Require(!HoAttributeCompositeConsumerRegistry.LastSnapshot.NeedsHighPrecisionSurfaceNormal, "Disabled DI retained the high-precision request");
-                if (compatibility)
-                    Require(HoSurfaceBufferPass.CompatibilitySource.NormalTexture.rt.graphicsFormat == HoSurfaceBufferFormatUtility.GetNormalGraphicsFormat(false),
-                        "Disabled DI did not restore the compact SB normal format");
             }
             finally
             {
@@ -166,32 +157,5 @@ namespace lilToon.URP.Extensions.Editor.RTDI
             Require(filteredQuality,"Curved camera motion filtered energy/shape failed");Debug.Log("[HoRTDIValidation] PASS curved camera motion filtered energy/shape across three independent sequences; compatibility="+compatibility);
         }
 
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct CurvedHistory20 {internal uint depth,shadingNormal,geometricNormal,diffuse,specular;}
-        private static Vector3 CurvedDecodeSbNormal(float x,float y)
-        {
-            var n=new Vector3(x*2-1,y*2-1,1-Mathf.Abs(x*2-1)-Mathf.Abs(y*2-1));
-            if(n.z<0){float oldX=n.x;n.x=(1-Mathf.Abs(n.y))*(oldX<0?-1:1);n.y=(1-Mathf.Abs(oldX))*(n.y<0?-1:1);}
-            return n.normalized;
-        }
-        private static void AuditCurvedHistory(lilToon.URP.Extensions.RTDI.HoRTDIContext context,CurvedHit[] reference,float rough,Texture2D normals,int size)
-        {
-            Require(context.history.stride==20&&System.Runtime.InteropServices.Marshal.SizeOf<CurvedHistory20>()==20,"Primary history ABI must be 20 bytes");
-            var history=new CurvedHistory20[context.history.count];context.history.GetData(history);
-            ReadImage(HoSurfaceBufferPass.CompatibilitySource.NormalTexture.rt,normals);
-            double scoreReference=0,scoreError=0;float angleWorst=0,relativeWorst=0;int mismatches=0;
-            for(int y=48;y<80;y++)for(int x=48;x<80;x++)
-            {
-                int p=y*size+x;var h=history[p];Require((h.diffuse>>24)!=0,"History audit encountered an invalid receiver");var encoded=normals.GetPixel(x,y);
-                uint expectedShading=(uint)Mathf.RoundToInt(encoded.r*65535)|((uint)Mathf.RoundToInt(encoded.g*65535)<<16),expectedGeometric=(uint)Mathf.RoundToInt(encoded.b*65535)|((uint)Mathf.RoundToInt(encoded.a*65535)<<16);
-                if(h.shadingNormal!=expectedShading||h.geometricNormal!=expectedGeometric)mismatches++;
-                var current=reference[p];current.normal=CurvedDecodeSbNormal(encoded.r,encoded.g);var previous=current;previous.normal=CurvedDecodeSbNormal((h.shadingNormal&65535)/65535f,(h.shadingNormal>>16)/65535f);
-                angleWorst=Mathf.Max(angleWorst,Vector3.Angle(current.normal,previous.normal));
-                var a=CurvedLightReference(current,light,rough);var b=CurvedLightReference(previous,light,rough);float currentScore=a.diffuse+4*a.specular,previousScore=b.diffuse+4*b.specular;
-                scoreReference+=currentScore;scoreError+=Math.Abs(currentScore-previousScore);relativeWorst=Mathf.Max(relativeWorst,Mathf.Abs(previousScore/currentScore-1));
-            }
-            Debug.Log($"[HoRTDIValidation] CURVED_HISTORY_AUDIT stride={context.history.stride} mismatches={mismatches}/1024 normalMaxDegrees={angleWorst:F6} targetL1={scoreError/scoreReference:F9} targetMaxRelative={relativeWorst:F9}; actual stationary SB/history normals, independent CPU DI score; not a GPU bias proof");
-            Require(mismatches==0&&relativeWorst<.0001f,"Current and history normal representation differ");
-        }
     }
 }
