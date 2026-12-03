@@ -16,7 +16,8 @@ using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 namespace lilToon.URP.Extensions.RTDI
 {
-    [DisallowMultipleRendererFeature("Ho-RTDI")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.RTDI, volumeControlsActivation = true)]
+    [Tooltip("按 Volume 计算实时直接光照。")]
     public sealed class HoRTDIRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoRTDISettings settings=new HoRTDISettings();
@@ -85,14 +86,13 @@ namespace lilToon.URP.Extensions.RTDI
             ScreenProcessRTLightingCompatibility.Reset(camera);
             Shader.SetGlobalFloat("_HoRTDIActive",0);Shader.SetGlobalTexture("_HoRTDIDiffuseTexture",Texture2D.blackTexture);Shader.SetGlobalTexture("_HoRTDISpecularTexture",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_HoRTDIRawDiffuseTexture",Texture2D.blackTexture);Shader.SetGlobalTexture("_HoRTDIRawSpecularTexture",Texture2D.blackTexture);
-            if(!isActive||!settings.enabled)foreach(var item in contexts.Values){item.historyValid=false;item.nrdHistoryValid=false;}
+            if(!isActive)foreach(var item in contexts.Values){item.historyValid=false;item.nrdHistoryValid=false;}
         }
         public override void OnCameraPreCull(ScriptableRenderer renderer,in CameraData data)
         {
-            // Volume is resolved by the original AddRenderPasses path. Its
-            // camera stack need not have been updated yet during pre-cull.
             var camera=data.camera;
-            if(!settings.enabled||data.renderType!=CameraRenderType.Base
+            var volume=VolumeManager.instance.stack?.GetComponent<HoRTDIVolume>();
+            if(!HoVolumeActivation.IsEnabled(volume,volume?.enable)||data.renderType!=CameraRenderType.Base
                 ||(camera.cameraType!=CameraType.Game&&(camera.cameraType!=CameraType.SceneView||!settings.inSceneView)))return;
             if(!HoRTScene.IsSupported||shader==null)return;
             var request=new HoRTViewRequest(settings.geometryLayers.value,settings.excludedRayMaterials,
@@ -110,7 +110,7 @@ namespace lilToon.URP.Extensions.RTDI
             var viewSettings=new HoRTDIViewSettings(settings,volume);
             if(!viewSettings.enabled||data.cameraData.renderType!=CameraRenderType.Base
                 ||(camera.cameraType!=CameraType.Game&&(camera.cameraType!=CameraType.SceneView||!settings.inSceneView)))
-            {if(contexts.TryGetValue(camera,out var skipped)){skipped.historyValid=false;skipped.nrdHistoryValid=false;}Status=viewSettings.enabled?"当前相机未生产":"未生产：需要 Feature 总开关及 Volume 启用覆盖";return;}
+            {if(contexts.TryGetValue(camera,out var skipped)){skipped.historyValid=false;skipped.nrdHistoryValid=false;}Status=viewSettings.enabled?"当前相机未生产":"未生产：Volume 未启用 RTDI";return;}
             if(!HoRTScene.IsSupported||shader==null){InvalidateCamera(camera);Status="需要 D3D12 inline RT 与 Compute Shader";return;}
             if(!HoRTRendererFeature.TryAcquire(renderer,camera,this,out var sceneView,out var sceneReason))
             {InvalidateCamera(camera);Status="Ho-RT："+sceneReason;return;}

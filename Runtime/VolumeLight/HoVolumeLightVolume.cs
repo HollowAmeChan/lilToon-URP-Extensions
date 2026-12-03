@@ -44,7 +44,7 @@ namespace lilToon.URP.Extensions.VolumeLight
         }
 
         [Tooltip("未覆盖的运行参数沿用 Feature 兜底值；体积介质由 Ho Atmosphere 提供。")]
-        [InspectorName("启用")] public BoolParameter enable = new(true);
+        [InspectorName("启用")] public BoolParameter enable = new(false);
         [InspectorName("体积亮度倍率"), Tooltip("只改变体积效果，不修改太阳的表面照明。")]
         public MinFloatParameter intensity = new(1, 0);
         [InspectorName("最大照亮距离"), Tooltip("太阳体积效果的相机工作距离（米）；独立于 SDF 激活区域。")]

@@ -11,7 +11,8 @@ namespace lilToon.URP.Extensions.ObjectBuffer
     /// <summary>
     /// Owns mask identity, coverage, named selection and the surface and screen query entry points.
     /// </summary>
-    [DisallowMultipleRendererFeature("Ho Region Mask")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.ObjectBuffer, volumeControlsActivation = true)]
+    [Tooltip("生成物体身份、覆盖率和具名遮罩。")]
     public sealed class HoObjectBufferRendererFeature : ScriptableRendererFeature
     {
         [SerializeField]
@@ -134,9 +135,6 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             HoObjectBufferRegistry.EnsureBuilt();
             HoObjectBufferPass.ResetGlobalState();
             HoRegionMaskPublication.ResetCameraState(camera);
-#if UNITY_EDITOR
-            publication?.PrepareMaterialSemantics(camera);
-#endif
         }
 
         private void ReleaseCompatibilityResources(bool resetGlobalState = false)
@@ -184,10 +182,9 @@ namespace lilToon.URP.Extensions.ObjectBuffer
             runtimeSettings.CopyFrom(settings);
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             HoObjectBufferVolume volume = stack != null ? stack.GetComponent<HoObjectBufferVolume>() : null;
-            if (volume == null || !volume.active)
+            runtimeSettings.enabled = HoVolumeActivation.IsEnabled(volume, volume?.enable);
+            if (!runtimeSettings.enabled)
                 return null;
-
-            if (volume.enable.overrideState) runtimeSettings.enabled = volume.enable.value;
             if (volume.debugMode.overrideState) runtimeSettings.debugMode = volume.debugMode.value;
             if (volume.debugInSceneView.overrideState) runtimeSettings.debugInSceneView = volume.debugInSceneView.value;
             if (volume.debugInGameView.overrideState) runtimeSettings.debugInGameView = volume.debugInGameView.value;

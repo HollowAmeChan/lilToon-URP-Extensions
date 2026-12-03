@@ -40,6 +40,24 @@ namespace lilToon.URP.Extensions.Tests
         }
 
         [Test]
+        public void NewVolumeComponentsDoNotEnableTheStackOrClaimUrp()
+        {
+            var image = ScriptableObject.CreateInstance<ImageProcessStackVolume>();
+            var screen = ScriptableObject.CreateInstance<ScreenProcessStackVolume>();
+            try
+            {
+                Assert.IsFalse(image.Enable.value);
+                Assert.IsFalse(image.ReplaceBuiltinPostProcessing.value);
+                Assert.IsFalse(screen.Enable.value);
+            }
+            finally
+            {
+                Object.DestroyImmediate(screen);
+                Object.DestroyImmediate(image);
+            }
+        }
+
+        [Test]
         public void DisabledLayersDoNotResurrectNativeEffects_AndLegacyModeIsExplicit()
         {
             var manager = VolumeManager.instance;
@@ -60,7 +78,7 @@ namespace lilToon.URP.Extensions.Tests
                 volume.ReplaceBuiltinPostProcessing.Override(false);
                 Assert.IsFalse(feature.ReplacesBuiltinPostProcessing(camera));
                 volume.ReplaceBuiltinPostProcessing.Override(true);
-                feature.Settings.enabled = false;
+                volume.active = false;
                 Assert.IsFalse(feature.ReplacesBuiltinPostProcessing(camera));
             }
             finally

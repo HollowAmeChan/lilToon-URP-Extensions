@@ -1,10 +1,10 @@
 # Geometry Buffer 材质表面
 
-Renderer Data 的 **Ho Geometry Buffer → 表面** 管理材质数值。Region Mask 管理身份、具名遮罩、材质限定和逐样本关联。SSS、RT 与角色阴影按相机请求合适的输入。 [Geometry Buffer](Ho-GeometryBuffer.md) · [Region Mask](Ho-ObjectBuffer.md)
+在 Renderer Data 添加 **Ho Geometry Buffer**，在同名 Volume 启用模块和材质表面。Region Mask 管理身份、具名遮罩、材质限定和逐样本关联。SSS、RT 与角色阴影按相机请求合适的输入。 [Geometry Buffer](Ho-GeometryBuffer.md) · [Region Mask](Ho-ObjectBuffer.md)
 
 ## 材质数值按相机生成
 
-开启 **启用表面数据** 允许当前 Renderer 生产材质数值。有数值需求时，`Ho GB Unified Opaque` 对不透明和裁切材质执行一次 `HoGeometrySurfaceUnified` 绘制，同时写几何和材质。只用几何或 Region Mask 的相机可以跳过数值绘制。旧自定义效果也可用 **高级 → 始终输出材质数值** 强制生产。
+开启 **材质表面** 允许当前相机按需生产材质数值。有数值需求时，`Ho GB Unified Opaque` 对不透明和裁切材质执行一次 `HoGeometrySurfaceUnified` 绘制，同时写几何和材质。只用几何或 Region Mask 的相机可以跳过数值绘制。旧自定义效果也可用 Volume 中的 **始终输出材质数值** 强制生产。
 
 材质数值使用全视口、全分辨率、单采样的 Base Render Graph 相机。XR、动态分辨率和 Overlay 不在数值生产的支持范围内。几何与表面必须使用相同的事件、层和队列下限，表面队列上限固定在 GeometryLast；设备须支持七个颜色附件和所用格式。无材质数值时仍可使用 Geometry Buffer 的几何输出。
 

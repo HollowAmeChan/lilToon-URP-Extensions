@@ -72,7 +72,8 @@ namespace lilToon.URP.Extensions.RT
         { HoRTRendererFeature.ReleaseAfterUse(domain, resource); }
     }
 
-    [DisallowMultipleRendererFeature("Ho-RT")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.RT, volumeControlsActivation = true)]
+    [Tooltip("准备同相机的光线追踪场景。")]
     public sealed class HoRTRendererFeature : ScriptableRendererFeature
     {
         public static readonly HoDebugPerformanceInfo Performance = HoDebugPerformanceRegistry.RegisterInlineCpu(
@@ -222,7 +223,7 @@ namespace lilToon.URP.Extensions.RT
         private bool CheckVolumeEnabled(ScriptableRenderer renderer, Camera camera)
         {
             var volume = VolumeManager.instance.stack?.GetComponent<HoRTVolume>();
-            if (volume == null || !volume.active || !volume.enable.overrideState || volume.enable.value) return true;
+            if (HoVolumeActivation.IsEnabled(volume, volume?.enable)) return true;
 
             var key = (renderer, camera);
             if (domains.TryGetValue(key, out var domain))

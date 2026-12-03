@@ -11,7 +11,8 @@ using lilToon.URP.Extensions.GeometryBuffer;
 
 namespace lilToon.URP.Extensions.GTAO
 {
-    [DisallowMultipleRendererFeature("Ho-GTAO")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.GTAO, volumeControlsActivation = true)]
+    [Tooltip("生成屏幕空间环境遮蔽。")]
     public sealed class HoGTAORendererFeature : ScriptableRendererFeature
     {
         [SerializeField, InspectorName("Ho-GTAO 设置")]
@@ -191,12 +192,10 @@ namespace lilToon.URP.Extensions.GTAO
             settings.CopyFrom(this.settings);
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             HoGTAOVolume volume = stack != null ? stack.GetComponent<HoGTAOVolume>() : null;
-            if (volume == null || settings == null)
-            {
+            settings.enabled = HoVolumeActivation.IsEnabled(volume, volume?.enable);
+            if (!settings.enabled)
                 return;
-            }
 
-            if (volume.enable.overrideState) settings.enabled = volume.enable.value;
             if (volume.publishAOTextureOnly.overrideState) settings.publishAOTextureOnly = volume.publishAOTextureOnly.value;
             if (volume.resolution.overrideState) settings.resolution = volume.resolution.value;
             if (volume.worldSpaceRadius.overrideState) settings.worldSpaceRadius = volume.worldSpaceRadius.value;

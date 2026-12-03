@@ -1,3 +1,4 @@
+using lilToon.URP.Extensions.GeometryBuffer;
 using lilToon.URP.Extensions.SurfaceBuffer;
 using UnityEditor;
 using UnityEditor.Rendering;
@@ -5,14 +6,18 @@ using UnityEngine;
 
 namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
 {
-    /// <summary>
-    /// Ho Geometry Buffer 的逐相机表面调试。
-    /// </summary>
     [CustomEditor(typeof(HoSurfaceBufferVolume))]
     internal sealed class HoSurfaceBufferVolumeEditor : HoVolumeComponentEditor
     {
+        private static bool showDebug;
         private SerializedDataParameter enable;
+        private SerializedDataParameter materialSurface;
+        private SerializedDataParameter sky;
+        private SerializedDataParameter alwaysProduce;
+        private SerializedDataParameter geometryDebugMode;
         private SerializedDataParameter debugMode;
+        private SerializedDataParameter debugDepthNear;
+        private SerializedDataParameter debugDepthFar;
         private SerializedDataParameter debugInSceneView;
         private SerializedDataParameter debugInGameView;
 
@@ -20,58 +25,83 @@ namespace lilToon.URP.Extensions.Editor.SurfaceBuffer
         {
             var fetcher = new PropertyFetcher<HoSurfaceBufferVolume>(serializedObject);
             enable = Unpack(fetcher.Find(x => x.enable));
+            materialSurface = Unpack(fetcher.Find(x => x.materialSurface));
+            sky = Unpack(fetcher.Find(x => x.sky));
+            alwaysProduce = Unpack(fetcher.Find(x => x.alwaysProduce));
+            geometryDebugMode = Unpack(fetcher.Find(x => x.geometryDebugMode));
             debugMode = Unpack(fetcher.Find(x => x.debugMode));
+            debugDepthNear = Unpack(fetcher.Find(x => x.debugDepthNear));
+            debugDepthFar = Unpack(fetcher.Find(x => x.debugDepthFar));
             debugInSceneView = Unpack(fetcher.Find(x => x.debugInSceneView));
             debugInGameView = Unpack(fetcher.Find(x => x.debugInGameView));
         }
 
         public override void OnInspectorGUI()
         {
-            PropertyField(enable, new GUIContent("启用表面调试", "允许当前相机使用此 Volume 的表面调试设置。"));
-            string description = DescribeDebugMode((HoSurfaceBufferDebugMode)debugMode.value.intValue);
-            PropertyField(debugMode, new GUIContent("表面调试模式", description));
+            PropertyField(enable);
+            PropertyField(materialSurface);
+            PropertyField(sky);
+            PropertyField(alwaysProduce);
 
-            PropertyField(debugInSceneView);
-            PropertyField(debugInGameView);
+            if (!HoVolumeEditorGUI.Section(ref showDebug, "调试", "在最终后处理之后显示当前相机的缓冲。"))
+                return;
+
+            using (new EditorGUI.IndentLevelScope())
+            {
+                var geometry = (HoGeometryBufferDebugMode)geometryDebugMode.value.intValue;
+                PropertyField(geometryDebugMode, new GUIContent("几何视图", DescribeGeometry(geometry)));
+                var material = (HoSurfaceBufferDebugMode)debugMode.value.intValue;
+                PropertyField(debugMode, new GUIContent("材质视图", DescribeMaterial(material)));
+
+                if (geometry is HoGeometryBufferDebugMode.LinearDepth or HoGeometryBufferDebugMode.OutlineLinearDepth or HoGeometryBufferDebugMode.All)
+                {
+                    PropertyField(debugDepthNear);
+                    PropertyField(debugDepthFar);
+                }
+
+                PropertyField(debugInSceneView);
+                PropertyField(debugInGameView);
+            }
         }
 
-        /// <summary>通道含义与取景范围照 `Shaders/Debug/HoSurfaceBufferDebug.shader` 写，改 shader 就改这里。</summary>
-        private static string DescribeDebugMode(HoSurfaceBufferDebugMode mode)
+        private static string DescribeGeometry(HoGeometryBufferDebugMode mode)
         {
-            switch (mode)
+            return mode switch
             {
-                case HoSurfaceBufferDebugMode.All:
-                    return "平铺所有表面视图，在最终后处理之后显示。";
-                case HoSurfaceBufferDebugMode.Color:
-                    return "写入的着色色：lilToon 的最终颜色，未过后处理。";
-                case HoSurfaceBufferDebugMode.Emission:
-                    return "独立自发光组分：单层线性 HDR 贡献，不含其他发亮效果；未经过曝光、Bloom 或色调映射。";
-                case HoSurfaceBufferDebugMode.Depth:
-                    return "SB 自己的线性眼空间深度，按 depth/(1+depth) 显示；暗红为无 writer。";
-                case HoSurfaceBufferDebugMode.GeometryAssociation:
-                    return "绿 = 深度匹配，橙 = 深度错配，红 = 无 SB writer，蓝 = 无 GB 几何，黄 = 分辨率或取样域不同，洋红 = 缺少输入。匹配不等于 primitive 身份证明。";
-                case HoSurfaceBufferDebugMode.Normal:
-                    return "世界空间法线：octa 解出的方向，已映射到 0..1。";
-                case HoSurfaceBufferDebugMode.GeometryNormal:
-                    return "未经过 normal map 的世界空间网格法线；映射到 0..1，洋红表示 writer 未提供该组分。";
-                case HoSurfaceBufferDebugMode.Material:
-                    return "R = 1-粗糙度（越白越光滑），G = 金属度，B = 厚度。";
-                case HoSurfaceBufferDebugMode.Reflection:
-                    return "R = 反射率，G = PLR 强度。";
-                case HoSurfaceBufferDebugMode.Classification:
-                    return "R = 材质档位（÷8 显示），G = 曲率，B = 透射提示。三通道全 0 是合法结果（档位 0 且曲率/透射为 0）。";
-                case HoSurfaceBufferDebugMode.Owner:
-                    return "绿 = 与 OB 层 0 一致，橙 = 写了但对不上，红 = 没人写（SB 没画到这个像素），洋红 = OB 没产出。";
-                case HoSurfaceBufferDebugMode.ClassId:
-                    return "R = 材质类（÷32 显示）。";
-                case HoSurfaceBufferDebugMode.SemanticOwner:
-                    return "语义 lane 的 owner：绿 = 与 OB 层 0 一致，橙 = 对不上，红 = 没人写，洋红 = OB 没产出。";
-                case HoSurfaceBufferDebugMode.SemanticLanes:
-                    return "8 条语义 lane 铺成 4×2 网格（左到右 lane 0..3 / 4..7）：通道 = (SemanticId÷255, value, 写了没有)；未写是暗红。";
-                default:
-                    // Off：没有要解释的东西就不画那一行。
-                    return string.Empty;
-            }
+                HoGeometryBufferDebugMode.Coverage => "显示几何覆盖率。",
+                HoGeometryBufferDebugMode.LinearDepth => "显示几何线性视深。",
+                HoGeometryBufferDebugMode.WorldNormal => "显示几何缓冲的世界空间法线。",
+                HoGeometryBufferDebugMode.NormalValidity => "高亮几何缓冲中的有效法线。",
+                HoGeometryBufferDebugMode.SkyRadiance => "显示天空辐射，需要启用天空输出。",
+                HoGeometryBufferDebugMode.SkyContribution => "显示天空覆盖，需要启用天空输出。",
+                HoGeometryBufferDebugMode.OutlineNormal => "显示描边壳的世界空间法线。",
+                HoGeometryBufferDebugMode.OutlineLinearDepth => "显示描边壳的线性视深。",
+                HoGeometryBufferDebugMode.All => "平铺几何视图。",
+                _ => "选择几何缓冲中的调试通道。"
+            };
+        }
+
+        private static string DescribeMaterial(HoSurfaceBufferDebugMode mode)
+        {
+            string description = mode switch
+            {
+                HoSurfaceBufferDebugMode.All => "平铺材质视图。",
+                HoSurfaceBufferDebugMode.Color => "显示材质底色。",
+                HoSurfaceBufferDebugMode.Emission => "显示未经后处理的线性 HDR 自发光。",
+                HoSurfaceBufferDebugMode.Depth => "显示不透明材质的线性视深。",
+                HoSurfaceBufferDebugMode.GeometryAssociation => "绿为深度匹配，橙为深度不同，红为无材质写入。",
+                HoSurfaceBufferDebugMode.Normal => "显示材质着色法线。",
+                HoSurfaceBufferDebugMode.GeometryNormal => "显示未受法线贴图扰动的网格法线。",
+                HoSurfaceBufferDebugMode.Material => "R 为光滑度，G 为金属度，B 为厚度。",
+                HoSurfaceBufferDebugMode.Reflection => "显示材质反射率。",
+                HoSurfaceBufferDebugMode.Classification => "R 为 SSS 档位，G 为曲率，B 为透射提示。",
+                HoSurfaceBufferDebugMode.Owner => "显示材质身份与 Region Mask 匹配的结果。",
+                HoSurfaceBufferDebugMode.ClassId => "显示材质类别。",
+                HoSurfaceBufferDebugMode.SemanticOwner => "显示材质语义与 Region Mask 身份匹配的结果。",
+                HoSurfaceBufferDebugMode.SemanticLanes => "平铺八个材质语义通道。",
+                _ => "选择材质表面缓冲中的调试通道。"
+            };
+            return description + " 需要启用材质表面，几何视图优先显示。";
         }
     }
 }

@@ -12,7 +12,8 @@ using lilToon.URP.Extensions.Shadows;
 
 namespace lilToon.URP.Extensions.OIT
 {
-    [DisallowMultipleRendererFeature("Ho-WeightedOIT")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.WeightedOIT, volumeControlsActivation = true)]
+    [Tooltip("使用 Volume 启用加权透明合成。")]
     public sealed class WeightedOITRendererFeature : ScriptableRendererFeature
     {
         public static readonly HoDebugPerformanceInfo Performance = HoDebugPerformanceRegistry.Register(
@@ -21,7 +22,6 @@ namespace lilToon.URP.Extensions.OIT
         [SerializeField]
         private WeightedOITSettings settings = new WeightedOITSettings();
 
-        private WeightedOITResetPass resetPass;
         private WeightedOITClearPass clearPass;
         private WeightedOITAccumulationPass accumulationPass;
         private WeightedOITCompositePass compositePass;
@@ -34,7 +34,6 @@ namespace lilToon.URP.Extensions.OIT
         public override void Create()
         {
             RegisterCameraReset();
-            resetPass = new WeightedOITResetPass();
             clearPass = new WeightedOITClearPass();
             accumulationPass = new WeightedOITAccumulationPass();
             // The graph composite reads the current color and swaps in its result.
@@ -57,13 +56,6 @@ namespace lilToon.URP.Extensions.OIT
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-            if (renderingData.cameraData.cameraType == CameraType.Preview)
-            {
-                resetPass.Setup();
-                renderer.EnqueuePass(resetPass);
-                return;
-            }
-
             if (!ShouldRender(in renderingData))
             {
                 renderTargets.Release();
@@ -92,7 +84,6 @@ namespace lilToon.URP.Extensions.OIT
             WeightedOITShaderConstants.ResetGlobals();
             renderTargets.Release();
             CoreUtils.Destroy(compositeMaterial);
-            resetPass = null;
             clearPass = null;
             accumulationPass = null;
             compositePass = null;
@@ -128,7 +119,8 @@ namespace lilToon.URP.Extensions.OIT
 
         private bool ShouldRender(in RenderingData renderingData)
         {
-            if (settings == null || !settings.enabled)
+            var volume = VolumeManager.instance.stack?.GetComponent<HoWeightedOITVolume>();
+            if (settings == null || !HoVolumeActivation.IsEnabled(volume, volume?.enable))
             {
                 return false;
             }
@@ -155,45 +147,6 @@ namespace lilToon.URP.Extensions.OIT
             }
 
             compositeMaterial = CoreUtils.CreateEngineMaterial(shader);
-        }
-    }
-
-    internal sealed class WeightedOITResetPass : ScriptableRenderPass
-    {
-        private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-WeightedOIT Reset");
-
-        private sealed class PassData
-        {
-        }
-
-        public void Setup()
-        {
-            renderPassEvent = RenderPassEvent.BeforeRendering;
-        }
-
-        public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
-        {
-            CommandBuffer cmd = CommandBufferPool.Get();
-            using (new ProfilingScope(cmd, ProfilingSampler))
-            {
-                WeightedOITShaderConstants.ResetGlobals(CommandBufferHelpers.GetRasterCommandBuffer(cmd));
-            }
-
-            context.ExecuteCommandBuffer(cmd);
-            CommandBufferPool.Release(cmd);
-        }
-
-        public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
-        {
-            using (var builder = renderGraph.AddRasterRenderPass<PassData>("Ho-WeightedOIT Reset", out _, ProfilingSampler))
-            {
-                builder.AllowGlobalStateModification(true);
-                builder.AllowPassCulling(false);
-                builder.SetRenderFunc(static (PassData data, RasterGraphContext context) =>
-                {
-                    WeightedOITShaderConstants.ResetGlobals(context.cmd);
-                });
-            }
         }
     }
 

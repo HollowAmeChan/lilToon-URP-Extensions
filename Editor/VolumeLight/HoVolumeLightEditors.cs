@@ -8,25 +8,33 @@ namespace lilToon.URP.Extensions.Editor.VolumeLight
     [CustomEditor(typeof(HoVolumeLightRendererFeature))]
     internal sealed class HoVolumeLightFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color RuntimeColor = new(.46f, .64f, .92f), AdvancedColor = new(.62f, .58f, .78f);
-        private static bool showRuntime = true, showAdvanced;
+        private bool showDefaults = true;
+        private bool showAdvanced;
+        private bool showStatus;
+
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
             var settings = serializedObject.FindProperty("settings");
-            EditorGUILayout.HelpBox("读取 HoAtmosphere 介质；太阳 HD 自动启用，Point / Spot 在 Light 上添加 Ho-VolumeLight 局部体积光。", MessageType.Info);
-            if (LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行（兜底默认值）", "太阳 HD", RuntimeColor))
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            if (HoVolumeEditorGUI.Section(ref showDefaults, "体积光默认值", "读取 Ho Atmosphere 介质。启用与调试在 Ho VolumeLight Volume；局部灯由灯光组件声明。"))
+                using (new EditorGUI.IndentLevelScope())
                 {
-                    foreach (string field in new[] { "enabled", "intensity", "maxDistance", "stepCount", "antialiasing", "overrideAnisotropy" }) EditorGUILayout.PropertyField(settings.FindPropertyRelative(field));
-                    if (settings.FindPropertyRelative("overrideAnisotropy").boolValue) EditorGUILayout.PropertyField(settings.FindPropertyRelative("anisotropy"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative("intensity"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative("maxDistance"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative("stepCount"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative("antialiasing"));
                 }
-            if (LilUrpEditorSectionGui.DrawSectionHeader(ref showAdvanced, "高级", "Shader", AdvancedColor))
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox)) EditorGUILayout.PropertyField(settings.FindPropertyRelative("shader"));
+            if (HoVolumeEditorGUI.Section(ref showAdvanced, "着色器"))
+                using (new EditorGUI.IndentLevelScope())
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative("shader"));
             serializedObject.ApplyModifiedProperties();
-            EditorGUILayout.HelpBox("逐相机覆盖与调试位于 Ho-VolumeLight Volume。", MessageType.Info);
-            EditorGUILayout.LabelField("运行状态", ((HoVolumeLightRendererFeature)target).Status);
-            EditorGUILayout.LabelField("本相机局部光", ((HoVolumeLightRendererFeature)target).LocalLightCount.ToString());
+            if (HoVolumeEditorGUI.Section(ref showStatus, "运行状态"))
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    var feature = (HoVolumeLightRendererFeature)target;
+                    EditorGUILayout.LabelField("状态", feature.Status);
+                    EditorGUILayout.LabelField("本相机局部光", feature.LocalLightCount.ToString());
+                }
         }
     }
     [CustomEditor(typeof(HoVolumeLightSource)), CanEditMultipleObjects]

@@ -93,6 +93,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
         private SerializedProperty layers;
         private SerializedProperty layerValues;
         private ReorderableList layerList;
+        private static bool showDebug;
 
         public override void OnEnable()
         {
@@ -130,7 +131,43 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             EditorGUILayout.Space(4.0f);
             EnsureEffectBrowser();
             EffectBrowserView.Draw(effectBrowserCatalog, effectBrowserState, DrawLayerList);
+            DrawDebug();
             serializedObject.ApplyModifiedProperties();
+        }
+
+        private static void DrawDebug()
+        {
+            if (!HoVolumeEditorGUI.Section(ref showDebug, "调试", "显示最近一次相机运行屏幕处理的记录。"))
+                return;
+
+            ScreenProcessRuntimeDiagnosticSnapshot snapshot = ScreenProcessRuntimeDiagnostics.CurrentSnapshot;
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (!snapshot.IsValid)
+                {
+                    EditorGUILayout.LabelField("状态", "暂无相机记录");
+                    return;
+                }
+
+                string status = snapshot.Ready ? "正常" : snapshot.ActiveLayerCount == 0 ? "已跳过" : "输入不完整";
+                EditorGUILayout.LabelField(new GUIContent("状态"), new GUIContent(status, snapshot.Reason));
+                EditorGUILayout.LabelField(new GUIContent("最近一帧"),
+                    new GUIContent($"{snapshot.CameraName} · {snapshot.FrameCount}", snapshot.Stage));
+                EditorGUILayout.LabelField(new GUIContent("已写入图层", "已写入图层数 / 有效图层数。"),
+                    new GUIContent($"{snapshot.WrittenLayerCount} / {snapshot.ActiveLayerCount}"));
+                EditorGUILayout.LabelField("相机颜色", snapshot.BackBufferActive ? "后备缓冲" :
+                    LilUrpEditorSectionGui.FormatAvailable(snapshot.CameraColorAvailable));
+                DrawRequiredInput("区域遮罩", snapshot.RequiresCoverage, snapshot.CoverageAvailable);
+                DrawRequiredInput("几何法线与深度", snapshot.RequiresNormalDepth, snapshot.NormalDepthAvailable);
+                DrawRequiredInput("描边深度", snapshot.RequiresOutlineDepth, snapshot.OutlineDepthAvailable);
+                DrawRequiredInput("天空纹理", snapshot.RequiresSkyTexture, snapshot.SkyTextureAvailable);
+            }
+        }
+
+        private static void DrawRequiredInput(string label, bool required, bool available)
+        {
+            if (required)
+                EditorGUILayout.LabelField(label, LilUrpEditorSectionGui.FormatAvailable(available));
         }
 
         // ------------------------------------------------------------------ effect browser

@@ -1,18 +1,15 @@
-using lilToon.URP.Extensions.Editor;
 using lilToon.URP.Extensions.GTAO;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.Editor.GTAO
 {
     [CustomEditor(typeof(HoGTAORendererFeature))]
     internal sealed class HoGTAORendererFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
-        private static readonly Color AdvancedColor = new Color(0.62f, 0.58f, 0.78f);
-
-        private static bool showRuntime;
-        private static bool showAdvancedSettings;
+        private bool showDefaults = true;
+        private bool showAdvancedSettings;
         private SerializedProperty settingsProperty;
 
         private void OnEnable()
@@ -25,82 +22,55 @@ namespace lilToon.URP.Extensions.Editor.GTAO
             serializedObject.Update();
 
             if (settingsProperty == null)
-            {
-                DrawDefaultInspector();
-                serializedObject.ApplyModifiedProperties();
                 return;
-            }
 
-            EditorGUILayout.HelpBox(
-                "正常模式读取 Ho-GeometryBuffer 并在不透明绘制前发布 HoAO。仅发布模式提供可写白色 AO，不执行 GTAO 追踪与去噪。",
-                MessageType.Info);
-
-            DrawRuntime();
+            DrawDefaults();
             DrawAdvanced();
-            EditorGUILayout.HelpBox("调试模式、Scene/Game View 开关和 AO Debug Pow 已移至 Ho-GTAO Volume 的“调试”分组。", MessageType.None);
 
             serializedObject.ApplyModifiedProperties();
         }
 
-        private void DrawRuntime()
+        private void DrawDefaults()
         {
-            SerializedProperty enabled = Find("enabled");
-            SerializedProperty resolution = Find("resolution");
-            string summary = LilUrpEditorSectionGui.BoolSummary(enabled)
-                + " / " + LilUrpEditorSectionGui.EnumName(resolution);
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", summary, RuntimeColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showDefaults, "追踪默认值", "启用、仅发布纹理与调试可由相机的 Ho GTAO Volume 控制。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
-                DrawProperty("enabled");
-                DrawProperty("publishAOTextureOnly");
-                if (Find("publishAOTextureOnly")?.boolValue != true)
-                {
-                    DrawProperty("resolution");
-                    DrawProperty("sliceCount");
-                    DrawProperty("stepCount");
-                }
+                DrawProperty("resolution", "计算分辨率");
+                DrawProperty("sliceCount", "切片数");
+                DrawProperty("stepCount", "步数");
             }
         }
 
         private void DrawAdvanced()
         {
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showAdvancedSettings, "高级", "追踪 / 去噪 / 时机", AdvancedColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showAdvancedSettings, "高级", "追踪距离、时空滤波和绘制资源。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
-                if (Find("publishAOTextureOnly")?.boolValue == true) return;
-                DrawProperty("worldSpaceRadius");
-                DrawProperty("screenSpaceRadius");
-                DrawProperty("thickness");
-                DrawProperty("useAttenuation");
-                DrawProperty("useLinearThickness");
-                DrawProperty("temporalFrameCount");
-                DrawProperty("temporalRejection");
-                DrawProperty("spatialFilter");
-                DrawProperty("filterRadius");
-                DrawProperty("filterAdaptivity");
-                DrawProperty("boxPassCount");
-                EditorGUILayout.HelpBox("Ho-AO 必须在不透明物体绘制前生成；旧资产的 AfterRenderingOpaques 会在运行时自动改为 BeforeRenderingOpaques。", MessageType.Warning);
-                DrawProperty("passEvent");
-                DrawProperty("shader");
+                DrawProperty("worldSpaceRadius", "世界空间半径（米）");
+                DrawProperty("screenSpaceRadius", "最小屏幕半径（像素）");
+                DrawProperty("thickness", "厚度");
+                DrawProperty("temporalFrameCount", "时间累积帧数");
+                DrawProperty("temporalRejection", "历史拒绝");
+                DrawProperty("spatialFilter", "空间滤波");
+                DrawProperty("filterRadius", "滤波半径");
+                DrawProperty("filterAdaptivity", "滤波自适应");
+                DrawProperty("boxPassCount", "Box 迭代次数");
+                DrawProperty("passEvent", "输出时机", "Ho GTAO 在不透明绘制前发布 AO，需要 Geometry Buffer 先产出输入。");
+                if (Find("passEvent").intValue != (int)RenderPassEvent.BeforeRenderingOpaques)
+                    EditorGUILayout.HelpBox("请将输出时机设到不透明绘制前。运行时将使用 BeforeRenderingOpaques。", MessageType.Warning);
+                DrawProperty("shader", "着色器");
             }
         }
 
-        private void DrawProperty(string relativeName)
+        private void DrawProperty(string relativeName, string label = null, string tooltip = null)
         {
-            SerializedProperty property = settingsProperty.FindPropertyRelative(relativeName);
+            SerializedProperty property = Find(relativeName);
             if (property != null)
-            {
-                EditorGUILayout.PropertyField(property);
-            }
+                EditorGUILayout.PropertyField(property, new GUIContent(label ?? property.displayName, tooltip ?? property.tooltip));
         }
 
         private SerializedProperty Find(string relativeName)

@@ -18,29 +18,6 @@ namespace lilToon.URP.Extensions.AttributeComposite
         private HoGeometryBufferRendererFeature geometry;
         private static bool warnedAttachmentCapacity;
 
-#if UNITY_EDITOR
-        internal void PrepareWriters(Camera camera)
-        {
-            if (camera == null)
-                return;
-            if (SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D11 &&
-                SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12)
-                return;
-
-            var pipeline = UniversalRenderPipeline.asset;
-            if (pipeline == null)
-                return;
-
-            var renderer = camera.cameraType != CameraType.SceneView &&
-                camera.TryGetComponent<UniversalAdditionalCameraData>(out var cameraData)
-                ? cameraData.scriptableRenderer
-                : pipeline.scriptableRenderer;
-            var settings = ResolveSettings(renderer);
-            if (settings != null && settings.enabled && settings.enableSemanticLanes && settings.enableCorrelatedSemantics)
-                correlated.PrepareWriterVariants(settings, camera);
-        }
-#endif
-
         internal void Enqueue(ScriptableRenderer renderer, Camera camera)
         {
             var settings = ResolveSettings(renderer);
@@ -74,7 +51,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
             HoDebugPerformanceRegistry.EnqueuePass(renderer, camera, capture, HoObjectBufferDebugViewInfo.Performance);
             if (settings.enableCorrelatedSemantics)
             {
-                correlated.Setup(settings, filtering, camera);
+                correlated.Setup(settings, filtering);
                 HoDebugPerformanceRegistry.EnqueuePass(renderer, camera, correlated, HoObjectBufferDebugViewInfo.Performance);
             }
             else
@@ -93,7 +70,7 @@ namespace lilToon.URP.Extensions.AttributeComposite
                 geometry = FindGeometryFeature(renderer);
             }
 
-            return geometry != null && geometry.isActive ? geometry.SurfaceSettings : null;
+            return geometry != null && geometry.isActive ? geometry.ResolveMaterialSurfaceSettings() : null;
         }
 
         private static HoGeometryBufferRendererFeature FindGeometryFeature(ScriptableRenderer renderer)

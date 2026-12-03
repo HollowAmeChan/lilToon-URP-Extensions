@@ -1,53 +1,77 @@
 using lilToon.URP.Extensions.RTGI;
 using UnityEditor;
 using UnityEngine;
+
 namespace lilToon.URP.Extensions.Editor.RTGI
 {
     [CustomEditor(typeof(HoRTGIRendererFeature))]
-    internal sealed class HoRTGIRendererFeatureEditor:UnityEditor.Editor
+    internal sealed class HoRTGIRendererFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color RuntimeColor=new Color(.46f,.64f,.92f),AdvancedColor=new Color(.62f,.58f,.78f);
-        private static bool runtime=true,quality,sky,advanced;
+        private bool showQuality = true;
+        private bool showSky;
+        private bool showTracing;
+        private bool showResources;
+        private bool showStatus;
+
         public override void OnInspectorGUI()
         {
-            serializedObject.Update();var settings=serializedObject.FindProperty("settings");
-            EditorGUILayout.HelpBox("需要同分辨率单采样 GB/SB 与 D3D12。启用与降噪可在 Ho-RTGI Volume 覆盖；camera color 消费由 Ho-ScreenProcess 的 RTGI layer 控制。",MessageType.Info);
-            if(LilUrpEditorSectionGui.DrawSectionHeader(ref runtime,"基础","ReSTIR GI",RuntimeColor))
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                Draw(settings,"enabled","生产总开关");Draw(settings,"inSceneView","Scene View 中生产");
-            }
-            if(LilUrpEditorSectionGui.DrawSectionHeader(ref quality,"采样质量","候选 / 重采样",RuntimeColor))
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                Draw(settings,"secondaryLightSamples","次级灯光候选数");Draw(settings,"temporal","时间重采样");Draw(settings,"maxHistory","ReSTIR 历史上限");
-                Draw(settings,"spatial","空间重采样");Draw(settings,"spatialSamples","邻域样本数");Draw(settings,"spatialRadius","邻域半径（像素）");
-                EditorGUILayout.HelpBox("ReSTIR 历史上限控制样本复用，不是 NRD 的历史帧数。",MessageType.None);
-            }
-            if(LilUrpEditorSectionGui.DrawSectionHeader(ref sky,"天空照明","直接天空 / 表面反弹",RuntimeColor))
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                Draw(settings,"useEnvironment","天空环境光");Draw(settings,"secondaryEnvironmentSamples","次级天空候选数");
-                Draw(settings,"includeDirectEnvironment","额外包含主表面直接天空");
-                EditorGUILayout.HelpBox("与 RTDI 配合时，主表面直接天空由 RTDI 提供；GI 默认只增加表面反弹。GI 单独使用时可显式包含直接天空。",MessageType.None);
-            }
-            if(LilUrpEditorSectionGui.DrawSectionHeader(ref advanced,"高级","筛选 / Shader",AdvancedColor))
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                Draw(settings,"rayBias","射线偏移");Draw(settings,"maxDistance","几何追踪距离");
-                Draw(settings,"geometryLayers","几何层");Draw(settings,"lightLayers","灯所在物体层");
-                Draw(settings,"excludedRayMaterials","不参与求交的材质");
-                EditorGUILayout.LabelField("Volume 未覆盖时的默认值",EditorStyles.boldLabel);
-                Draw(settings,"denoise","NRD RELAX 降噪");
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("shader"),new GUIContent("Compute Shader"));EditorGUILayout.PropertyField(serializedObject.FindProperty("rayShader"),new GUIContent("Ray Tracing Shader"));EditorGUILayout.PropertyField(serializedObject.FindProperty("secondaryMaterialShader"),new GUIContent("命中材质 Shader"));
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("nrdShaders"),new GUIContent("GI NRD Shaders"));
-            }
-            serializedObject.ApplyModifiedProperties();EditorGUILayout.LabelField("运行状态",((HoRTGIRendererFeature)target).Status);
+            serializedObject.Update();
+            var settings = serializedObject.FindProperty("settings");
+            if (HoVolumeEditorGUI.Section(ref showQuality, "采样默认值", "启用与覆盖在 Ho RTGI Volume。画面合成由 Ho ScreenProcess 的 RTGI 图层控制。"))
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    Draw(settings, "secondaryLightSamples", "次级灯光候选数");
+                    Draw(settings, "temporal", "时间重采样");
+                    Draw(settings, "maxHistory", "ReSTIR 历史上限", "控制样本复用的历史长度。");
+                    Draw(settings, "spatial", "空间重采样");
+                    Draw(settings, "spatialSamples", "邻域样本数");
+                    Draw(settings, "spatialRadius", "邻域半径（像素）");
+                }
+
+            if (HoVolumeEditorGUI.Section(ref showSky, "天空照明"))
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    Draw(settings, "useEnvironment", "天空环境光");
+                    Draw(settings, "secondaryEnvironmentSamples", "次级天空候选数");
+                    Draw(settings, "includeDirectEnvironment", "包含主表面直接天空", "与 RTDI 配合时，由 RTDI 提供主表面的直接天空光。");
+                }
+
+            if (HoVolumeEditorGUI.Section(ref showTracing, "追踪范围"))
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    Draw(settings, "inSceneView", "场景视图生产");
+                    Draw(settings, "rayBias", "射线偏移（米）");
+                    Draw(settings, "maxDistance", "几何追踪距离（米）");
+                    Draw(settings, "geometryLayers", "几何层");
+                    Draw(settings, "lightLayers", "灯所在层");
+                    Draw(settings, "excludedRayMaterials", "排除求交材质");
+                }
+
+            if (HoVolumeEditorGUI.Section(ref showResources, "着色资源", "需要同分辨率单采样的 Geometry Buffer 材质表面及 D3D12。"))
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    Draw(serializedObject, "shader", "计算着色器");
+                    Draw(serializedObject, "rayShader", "光线追踪着色器");
+                    Draw(serializedObject, "secondaryMaterialShader", "命中材质着色器");
+                    Draw(serializedObject, "nrdShaders", "NRD 着色器库");
+                }
+
+            serializedObject.ApplyModifiedProperties();
+            if (HoVolumeEditorGUI.Section(ref showStatus, "运行状态"))
+                using (new EditorGUI.IndentLevelScope())
+                    EditorGUILayout.LabelField("状态", ((HoRTGIRendererFeature)target).Status);
         }
-        private static void Draw(SerializedProperty settings,string name,string label)
+
+        private static void Draw(SerializedProperty settings, string name, string label, string tooltip = null) =>
+            DrawProperty(settings.FindPropertyRelative(name), label, tooltip);
+
+        private static void Draw(SerializedObject settings, string name, string label) =>
+            DrawProperty(settings.FindProperty(name), label);
+
+        private static void DrawProperty(SerializedProperty property, string label, string tooltip = null)
         {
-            var property=settings.FindPropertyRelative(name);
-            EditorGUILayout.PropertyField(property,new GUIContent(label,property.tooltip),true);
+            if (property != null)
+                EditorGUILayout.PropertyField(property, new GUIContent(label, tooltip ?? property.tooltip), true);
         }
     }
 }

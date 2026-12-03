@@ -31,6 +31,8 @@ namespace lilToon.URP.Extensions.Editor
                 UnityEditor.Editor editor = null;
                 try
                 {
+                    if (component is IPostProcessComponent effect)
+                        Require(!effect.IsActive(), "A newly added Volume must start inactive: " + type.Name);
                     string before = JsonUtility.ToJson(component);
                     editor = UnityEditor.Editor.CreateEditor(component);
                     Require(editor is HoVolumeComponentEditor, type.Name + " must use the shared Volume inspector.");

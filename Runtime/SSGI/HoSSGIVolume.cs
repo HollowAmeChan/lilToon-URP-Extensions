@@ -35,7 +35,7 @@ namespace lilToon.URP.Extensions.SSGI
 
         [InspectorName("启用")]
         [Tooltip("读取不透明物体光照后的相机颜色，在后处理之前合成；需要 Ho GeometryBuffer 的几何输入。运行参数在此 Volume 调整。")]
-        public BoolParameter enable = new BoolParameter(true);
+        public BoolParameter enable = new BoolParameter(false);
 
         [InspectorName("射线数量")]
         public ClampedIntParameter rayCount = new ClampedIntParameter(8, 1, 128);

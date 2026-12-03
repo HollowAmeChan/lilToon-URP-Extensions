@@ -33,7 +33,7 @@ namespace lilToon.URP.Extensions.RTGI
         }
 
         [Tooltip("未覆盖时沿用 Feature 默认值；画面合成由 Ho ScreenProcess 的 RTGI 图层控制。")]
-        [InspectorName("启用")] public BoolParameter enable=new BoolParameter(true);
+        [InspectorName("启用")] public BoolParameter enable=new BoolParameter(false);
         // Legacy serialized fields retained for old Volume assets. Camera-color
         // ownership now belongs to ScreenProcess RTGI layers.
         [HideInInspector] public BoolParameter composite=new BoolParameter(false);

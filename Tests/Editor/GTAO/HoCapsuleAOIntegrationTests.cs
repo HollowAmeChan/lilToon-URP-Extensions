@@ -75,7 +75,9 @@ namespace lilToon.URP.Extensions.Tests
                 var volume = Keep(new GameObject("Capsule AO integration volume")).AddComponent<Volume>();
                 volume.isGlobal = true; volume.priority = 10000;
                 volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
-                var effects = volume.sharedProfile.Add<HoCharacterSpecializationVolume>(true).Effects.value;
+                var characterVolume = volume.sharedProfile.Add<HoCharacterSpecializationVolume>(true);
+                characterVolume.enable.Override(true);
+                var effects = characterVolume.Effects.value;
                 effects.eyeRevealEnabled = effects.hairDropShadowEnabled = effects.faceHairDiffuseEnabled
                     = effects.subjectOutlineEnabled = effects.enhancedOutlineEnabled = false;
                 effects.capsuleAOEnabled = true; effects.capsuleAOStrength = .4f;
@@ -226,7 +228,7 @@ namespace lilToon.URP.Extensions.Tests
         }
     }
 
-    public sealed class HoCapsuleAOProbeFeature : ScriptableRendererFeature
+    internal sealed class HoCapsuleAOProbeFeature : ScriptableRendererFeature
     {
         public Material material;
         public RTHandle destination;

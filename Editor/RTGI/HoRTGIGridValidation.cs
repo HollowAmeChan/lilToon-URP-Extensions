@@ -54,7 +54,6 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 ShaderUtil.allowAsyncCompilation=false;EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);RenderSettings.fog=false;
                 var renderer=Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 var gb=Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());gb.Settings.maxRenderQueue=(int)RenderQueue.GeometryLast;
-                gb.SurfaceSettings.enabled = true;
                 gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 var probe=Keep(ScriptableObject.CreateInstance<HoRTGIGridProbeFeature>());probe.shader=AssetDatabase.LoadAssetAtPath<ComputeShader>("Packages/jp.lilxyzw.liltoon.urp.extensions/Editor/RTGI/Shaders/HoRTGIGridAudit.compute");
                 if(probe.shader==null)throw new Exception("Grid audit shader missing");
@@ -63,7 +62,13 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                 #if URP_COMPATIBILITY_MODE
                 GraphicsSettings.GetRenderPipelineSettings<RenderGraphSettings>().enableRenderCompatibilityMode=false;
                 #endif
-                var camera=Keep(new GameObject("GI lattice camera")).AddComponent<Camera>();camera.enabled=false;camera.nearClipPlane=.1f;camera.farClipPlane=50;camera.fieldOfView=55;camera.orthographicSize=2;camera.GetUniversalAdditionalCameraData().volumeLayerMask=0;
+                var volume = Keep(new GameObject("GI lattice volume")).AddComponent<Volume>();
+                volume.isGlobal = true;
+                volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
+                var surface = Keep(volume.sharedProfile.Add<HoSurfaceBufferVolume>(false));
+                surface.enable.Override(true);
+                surface.materialSurface.Override(true);
+                var camera=Keep(new GameObject("GI lattice camera")).AddComponent<Camera>();camera.enabled=false;camera.nearClipPlane=.1f;camera.farClipPlane=50;camera.fieldOfView=55;camera.orthographicSize=2;camera.GetUniversalAdditionalCameraData().volumeLayerMask=1;
                 var planes=new[]{Quad("Back plane",new Vector3(0,0,1),new Vector3(9,17,0),new Vector3(12,12,1)),Quad("Foreground",new Vector3(-.25f,.1f,0),new Vector3(-17,-24,0),new Vector3(1.2f,1.7f,1))};
                 var trials=new[]{new Trial("full-perspective",64,48,false,1),new Trial("half-perspective",64,48,true,2),new Trial("half-moving-camera",64,48,true,2,moved:true),new Trial("half-offcenter-resize",66,50,true,2,offset:true),new Trial("half-offcenter-moving",66,50,true,2,offset:true,moved:true),new Trial("half-orthographic",96,54,true,2,ortho:true),new Trial("half-orthographic-offcenter-moving",96,54,true,2,ortho:true,offset:true,moved:true),new Trial("odd-full-fallback",65,49,true,1),new Trial("single-column-full-fallback",1,8,true,1),new Trial("single-row-full-fallback",8,1,true,1),new Trial("full-restored",64,48,false,1),new Trial("full-moving-camera",64,48,false,1,moved:true)};
                 var dummy=new GraphicsBuffer(GraphicsBuffer.Target.Structured,1,Marshal.SizeOf<Packet>());buffers.Add(dummy);
@@ -77,7 +82,7 @@ namespace lilToon.URP.Extensions.Editor.RTGI
                     var target=Keep(new RenderTexture(trial.w,trial.h,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear));target.Create();
                     var result=new GraphicsBuffer(GraphicsBuffer.Target.Structured,grid.width*grid.height,Marshal.SizeOf<Packet>());buffers.Add(result);
                     probe.grid=grid;probe.previousGrid=previous==null?grid:previousGrid;probe.previousView=previous==null?camera.worldToCameraMatrix:previousView;probe.previousProjection=previous==null?projection:previousProjection;probe.hasHistory=reuse;probe.output=result;probe.history=previousBuffer;
-                    VolumeManager.instance.Update(camera.transform,0);RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});report.renderRequests++;
+                    RenderPipeline.SubmitRenderRequest(camera,new UniversalRenderPipeline.SingleCameraRequest{destination=target});report.renderRequests++;
                     var packets=new Packet[result.count];result.GetData(packets); // actual GPU completion before inspecting or releasing inputs
                     var row=new Case{name=trial.name,width=trial.w,height=trial.h,scale=grid.scale,halfRequested=trial.half,historyAllowed=reuse,orthographic=trial.ortho};cases.Add(row);
                     for(int y=0;y<grid.height;y++)for(int x=0;x<grid.width;x++)

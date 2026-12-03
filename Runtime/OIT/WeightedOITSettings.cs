@@ -15,7 +15,7 @@ namespace lilToon.URP.Extensions.OIT
     [Serializable]
     public sealed class WeightedOITSettings
     {
-        [Tooltip("Skip the OIT passes without removing the renderer feature from the renderer data.")]
+        [HideInInspector] // Retained for old Renderer Data. Activation is controlled by HoWeightedOITVolume.
         public bool enabled = true;
 
         [Tooltip("Layers that can write to the OIT accumulation buffers. HoOIT requires all layers rendered by the camera to be included.")]

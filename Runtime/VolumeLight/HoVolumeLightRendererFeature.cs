@@ -11,7 +11,8 @@ using UnityEngine.SceneManagement;
 
 namespace lilToon.URP.Extensions.VolumeLight
 {
-    [DisallowMultipleRendererFeature("Ho-VolumeLight")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.VolumeLight, volumeControlsActivation = true)]
+    [Tooltip("生成体积光和尘埃。")]
     public sealed class HoVolumeLightRendererFeature : ScriptableRendererFeature
     {
         [Serializable]
@@ -89,7 +90,7 @@ namespace lilToon.URP.Extensions.VolumeLight
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
             var volume = VolumeManager.instance.stack.GetComponent<HoVolumeLightVolume>();
-            bool enabled = volume != null && volume.enable.overrideState ? volume.enable.value : settings.enabled;
+            bool enabled = HoVolumeActivation.IsEnabled(volume, volume?.enable);
             if (data.cameraData.xrRendering || data.cameraData.renderType != CameraRenderType.Base ||
                 (data.cameraData.cameraType != CameraType.Game && data.cameraData.cameraType != CameraType.SceneView))
             {
@@ -100,8 +101,7 @@ namespace lilToon.URP.Extensions.VolumeLight
             if (!enabled)
             {
                 Status = "本相机未启用";
-                if (volume != null && volume.enable.overrideState) ReleaseCameraResources(data.cameraData.camera);
-                else ReleaseResources();
+                ReleaseCameraResources(data.cameraData.camera);
                 return;
             }
             float localIntensity = volume != null && volume.intensity.overrideState ? volume.intensity.value : settings.intensity;

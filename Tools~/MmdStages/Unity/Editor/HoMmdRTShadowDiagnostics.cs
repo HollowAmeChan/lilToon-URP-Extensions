@@ -152,7 +152,6 @@ public static class HoMmdRTShadowDiagnostics
             return WriteUnavailableReport(folder, scene, features, "managed", "Managed RT capture requires a Base camera.");
 
         var host = features.OfType<HoRTRendererFeature>().FirstOrDefault(item => item.isActive);
-        bool previousManagedRt = managed && unified.RayTracedShadowsEnabled;
         var previousTarget = camera.targetTexture;
         var previousAspect = camera.aspect;
         var previousAA = data != null ? data.antialiasing : AntialiasingMode.None;
@@ -183,8 +182,9 @@ public static class HoMmdRTShadowDiagnostics
                 : new[] { "authored", "rtshadow-off", "consumer-status", "force-lit", "force-shadow" };
             foreach (string mode in modes)
             {
-                if (managed) unified.RayTracedShadowsEnabled = previousManagedRt && mode == "authored";
-                else foreach (var copy in copies) copy.Mode(mode);
+                using var managedOverride = managed && mode == "rtshadow-off" ? new ManagedRtOffOverride(camera, data) : null;
+                if (!managed)
+                    foreach (var copy in copies) copy.Mode(mode);
 
                 for (int warmup = 0; warmup < 3; ++warmup)
                     RenderPipeline.SubmitRenderRequest(camera, standardRequest);
@@ -223,7 +223,6 @@ public static class HoMmdRTShadowDiagnostics
         }
         finally
         {
-            if (managed) unified.RayTracedShadowsEnabled = previousManagedRt;
             camera.targetTexture = previousTarget; camera.aspect = previousAspect;
             if (data != null) data.antialiasing = previousAA;
             if (data != null) data.renderShadows = previousRenderShadows;
@@ -267,7 +266,7 @@ public static class HoMmdRTShadowDiagnostics
         }
         return frame ?? new Frame
         {
-            mode = mode, camera = camera.name, featureActive = feature.isActive, managedRtEnabled = feature.RayTracedShadowsEnabled,
+            mode = mode, camera = camera.name, featureActive = feature.isActive,
             configured = JsonUtility.ToJson(feature.RayTracedShadowSettings),
             status = "The render request did not complete the selected Base camera.",
             requestedLights = -1, hostRequests = -1, scheduledLights = -1, writtenProducts = -1, rayDispatches = -1,
@@ -279,13 +278,23 @@ public static class HoMmdRTShadowDiagnostics
         List<(Product product, RenderTexture raw)> readbacks)
     {
         frame.featureActive = feature.isActive;
-        frame.managedRtEnabled = feature.RayTracedShadowsEnabled;
+        VolumeStack stack = VolumeManager.instance.stack;
+        if (camera.cameraType == CameraType.SceneView)
+        {
+            // Ho Shadows resolves Scene View against the main camera's Volume filtering.
+            var ownStack = typeof(HoShadowsRendererFeature).GetField("ownedVolumeStack", InstanceMembers)
+                ?.GetValue(feature) as VolumeStack;
+            if (ownStack?.isValid == true) stack = ownStack;
+        }
+        var control = stack?.GetComponent<HoShadowsVolume>();
+        frame.managedRtEnabled = control != null && control.active && control.enable.value
+            && control.managedRayTracedShadows.value && control.rayTracedShadows.value;
         frame.configured = JsonUtility.ToJson(feature.RayTracedShadowSettings);
         frame.products = Array.Empty<Product>();
         frame.rejected = Array.Empty<string>();
-        if (!frame.managedRtEnabled || feature.RayTracedShadowSettings?.enabled != true)
+        if (!frame.managedRtEnabled)
         {
-            frame.status = "Managed RT is disabled on Ho Shadows.";
+            frame.status = "The captured camera's Volume disables managed RT.";
             return;
         }
         if (!SystemInfo.supportsRayTracing || !SystemInfo.supportsInlineRayTracing ||
@@ -488,6 +497,67 @@ public static class HoMmdRTShadowDiagnostics
         try { image.SetPixels32(pixels.Select(p => (Color32)(gamma ? p.gamma : p)).ToArray()); image.Apply(); File.WriteAllBytes(path, image.EncodeToPNG()); }
         finally { Object.DestroyImmediate(image); }
     }
+    sealed class ManagedRtOffOverride : IDisposable
+    {
+        readonly UniversalAdditionalCameraData cameraData;
+        readonly LayerMask originalMask;
+        readonly VolumeProfile profile;
+        readonly HoShadowsVolume control;
+        readonly GameObject holder;
+
+        internal ManagedRtOffOverride(Camera camera, UniversalAdditionalCameraData ownData)
+        {
+            cameraData = camera.cameraType == CameraType.SceneView && Camera.main != null
+                ? Camera.main.GetComponent<UniversalAdditionalCameraData>() ?? ownData : ownData;
+            originalMask = cameraData != null ? cameraData.volumeLayerMask : (LayerMask)1;
+            int layer = 0;
+            int eligibleLayers = originalMask.value;
+            if (eligibleLayers == 0)
+            {
+                // Preserve the empty input mask by choosing a layer with no authored Volumes.
+                int usedLayers = 0;
+                foreach (Volume volume in VolumeManager.instance.GetVolumes(~0))
+                    if (volume != null) usedLayers |= 1 << volume.gameObject.layer;
+                eligibleLayers = ~usedLayers;
+                if (eligibleLayers == 0)
+                    throw new InvalidOperationException("No unused Volume layer is available for the isolated managed RT comparison.");
+            }
+            while ((eligibleLayers & (1 << layer)) == 0) layer++;
+
+            try
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                profile.hideFlags = HideFlags.HideAndDontSave;
+                control = profile.Add<HoShadowsVolume>(false);
+                control.hideFlags = HideFlags.HideAndDontSave;
+                control.managedRayTracedShadows.Override(false);
+
+                holder = new GameObject("Ho RTShadow comparison override") { hideFlags = HideFlags.HideAndDontSave, layer = layer };
+                holder.SetActive(false);
+                var comparison = holder.AddComponent<Volume>();
+                comparison.isGlobal = true;
+                comparison.priority = float.MaxValue;
+                comparison.sharedProfile = profile;
+                if (originalMask.value == 0)
+                    cameraData.volumeLayerMask = 1 << layer;
+                holder.SetActive(true);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (cameraData != null && originalMask.value == 0) cameraData.volumeLayerMask = originalMask;
+            Object.DestroyImmediate(holder);
+            Object.DestroyImmediate(control);
+            Object.DestroyImmediate(profile);
+        }
+    }
+
     sealed class ProfileCopy : IDisposable
     {
         readonly Volume volume;

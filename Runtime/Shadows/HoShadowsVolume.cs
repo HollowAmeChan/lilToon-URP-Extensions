@@ -29,7 +29,7 @@ namespace lilToon.URP.Extensions.Shadows
         }
 
         [InspectorName("启用屏幕阴影"), Tooltip("逐相机控制 Ho Shadows 的解析与发布。关闭时保留 URP 自身的阴影生产及材质的烘焙阴影。")]
-        public BoolParameter enable = new(true);
+        public BoolParameter enable = new(false);
 
         [InspectorName("附加灯预算"), Tooltip("Full 最多解析的原生点光及聚光数。0 停止发布逐灯屏幕结果。")]
         public NoInterpClampedIntParameter additionalLightBudget = new(4, 0, 16);
@@ -48,8 +48,11 @@ namespace lilToon.URP.Extensions.Shadows
         [InspectorName("角色阴影软边（纹素）"), Tooltip("以角色图块纹素为单位的固定 PCF 半径。适用于软阴影灯。")]
         public ClampedFloatParameter characterSoftnessRadius = new(HoShadowsCharacterSettings.DefaultPcfRadius, 1, 2);
 
-        [InspectorName("光线追踪阴影"), Tooltip("显式关闭时，Full 不接收当前相机的 RT 阴影。独立 Ho-RTShadow 由自身控制生产。托管 RT 仍需开启 Feature 的 RT 总开关。")]
+        [InspectorName("接收光追阴影"), Tooltip("允许 Full 使用独立或托管生产端的逐灯结果。")]
         public BoolParameter rayTracedShadows = new(true);
+
+        [InspectorName("托管光追阴影"), Tooltip("为当前相机启动 Ho Shadows 内的 RT 生产端。")]
+        public BoolParameter managedRayTracedShadows = new(false);
         [InspectorName("RT 阴影重建")]
         public HoRTShadowReconstructionParameter rayTracedReconstruction = new(HoRTShadowReconstruction.Raw);
         [InspectorName("主光角直径（度）")]
@@ -84,18 +87,14 @@ namespace lilToon.URP.Extensions.Shadows
 
         internal bool HasDebugOverride => debugMode.overrideState;
 
-        internal static bool ResolveRayTracedEnable(VolumeStack stack, bool fallback)
-        {
-            var legacy = stack?.GetComponent<HoRTShadowVolume>();
-            var volume = GetActive(stack);
-            bool legacyEnabled = legacy != null && legacy.active ? Value(legacy.enable, fallback) : fallback;
-            return Value(volume?.enable, true) && Value(volume?.rayTracedShadows, legacyEnabled);
-        }
+        internal bool ProducesRayTracedShadows =>
+            HoVolumeActivation.IsEnabled(this, enable)
+            && HoVolumeActivation.IsEnabled(this, managedRayTracedShadows) && rayTracedShadows.value;
 
         internal void ApplyRayTracedSettings(HoRTShadowSettings settings, ref int overrides)
         {
-            Apply(rayTracedShadows, ref settings.enabled, ref overrides);
-            if (!Value(enable, true)) settings.enabled = false;
+            settings.enabled = ProducesRayTracedShadows;
+            if (managedRayTracedShadows.overrideState || rayTracedShadows.overrideState) overrides++;
             Apply(rayTracedReconstruction, ref settings.reconstruction, ref overrides);
             Apply(rayTracedAngularDiameter, ref settings.angularDiameter, ref overrides);
             Apply(rayTracedSamplesPerPixel, ref settings.samplesPerPixel, ref overrides);

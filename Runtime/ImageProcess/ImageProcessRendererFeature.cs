@@ -9,7 +9,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.PostProcessing
 {
-    [DisallowMultipleRendererFeature("Ho-ImageProcess")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.ImageProcess, volumeControlsActivation = true)]
+    [Tooltip("应用 Volume 中的最终图像处理图层。")]
     [ExecuteAlways]
     public sealed class ImageProcessRendererFeature : ScriptableRendererFeature, IHoPostProcessingProvider
     {
@@ -20,17 +21,12 @@ namespace lilToon.URP.Extensions.PostProcessing
         private readonly List<ImageProcessRuntimeLayer> afterPostProcessLayers = new List<ImageProcessRuntimeLayer>();
         private ImageProcessPass afterPostProcessPass;
 
-        [Tooltip("Match HTrace-style setup: the renderer feature installs the pass, and Volume profiles provide the active settings.")]
-        public bool UseVolumes = true;
-
-        public static bool IsUseVolumes { get; private set; } = true;
-
         public ImageProcessStackSettings Settings => settings;
 
         public bool ReplacesBuiltinPostProcessing(Camera camera)
         {
             if (camera == null || (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) ||
-                settings == null || !settings.enabled || !UseVolumes)
+                settings == null)
                 return false;
             var volume = GetVolumeComponent();
             // Ownership is separate from the layer master switch: disabling Ho
@@ -40,7 +36,6 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         public override void Create()
         {
-            IsUseVolumes = UseVolumes;
             afterPostProcessPass = new ImageProcessPass("Ho-ImageProcess AfterURPPost");
         }
 
@@ -106,8 +101,7 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         private bool ShouldRender(in RenderingData renderingData, ImageProcessStackVolume volume)
         {
-            IsUseVolumes = UseVolumes;
-            if (settings == null || !settings.enabled || !UseVolumes)
+            if (settings == null)
             {
                 return false;
             }
@@ -123,14 +117,9 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         private string GetSkipReason(in RenderingData renderingData, ImageProcessStackVolume volume)
         {
-            if (settings == null || !settings.enabled)
+            if (settings == null)
             {
-                return "Feature 已关闭。";
-            }
-
-            if (!UseVolumes)
-            {
-                return "Volume 模式已关闭。";
+                return "缺少 Renderer 图像处理配置。";
             }
 
             if (volume == null)
@@ -166,7 +155,7 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         private bool ShouldReleaseRuntimeResources(in RenderingData renderingData, ImageProcessStackVolume volume)
         {
-            if (settings == null || !settings.enabled || !UseVolumes || volume == null || !volume.IsActive())
+            if (settings == null || volume == null || !volume.IsActive())
             {
                 return true;
             }

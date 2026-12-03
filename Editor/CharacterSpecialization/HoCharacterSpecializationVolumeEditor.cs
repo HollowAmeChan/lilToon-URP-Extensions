@@ -27,6 +27,8 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
         private const float RemoveWidth = 18.0f;
         private const string ExpandKeyPrefix = "lilToon.CharacterSpecialization.";
         private static readonly string[] LayoutFields = { "subjectOutlineFillMode", "subjectOutlineHeightFadeMode", "enhancedOutlineHeightFadeMode", "capsuleAOMode" };
+        private static bool showPixelSettings;
+        private static bool showDebug;
 
         /// <summary>区段行里那个「×」的背景色（与 IP/SP 的搜索高亮同一套观感）。</summary>
         private static readonly Color RowHighlightColor = new Color(0.30f, 0.55f, 0.95f, 0.16f);
@@ -77,6 +79,11 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
         private SerializedProperty effectsParameter;
         private SerializedProperty effects;
         private SerializedProperty compositionOrder;
+        private SerializedDataParameter enable;
+        private SerializedDataParameter scalePixelEffects;
+        private SerializedDataParameter debugMode;
+        private SerializedDataParameter debugScene;
+        private SerializedDataParameter debugGame;
         private ReorderableList effectList;
         private int layoutStamp;
         private EffectBrowserState browserState;
@@ -84,6 +91,12 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
 
         public override void OnEnable()
         {
+            var fetch = new PropertyFetcher<HoCharacterSpecializationVolume>(serializedObject);
+            enable = Unpack(fetch.Find(x => x.enable));
+            scalePixelEffects = Unpack(fetch.Find(x => x.scalePixelEffectsWithResolution));
+            debugMode = Unpack(fetch.Find(x => x.debugMode));
+            debugScene = Unpack(fetch.Find(x => x.debugInSceneView));
+            debugGame = Unpack(fetch.Find(x => x.debugInGameView));
             effectsParameter = serializedObject.FindProperty("Effects");
             effects = effectsParameter != null ? effectsParameter.FindPropertyRelative("m_Value") : null;
             compositionOrder = effects != null ? effects.FindPropertyRelative("compositionOrder") : null;
@@ -101,11 +114,48 @@ namespace lilToon.URP.Extensions.Editor.CharacterSpecialization
                 return;
             }
 
+            PropertyField(enable, new GUIContent("启用", "为当前相机启用下方选择的角色效果及调试。"));
             EnsureCompositionOrder();
             EnsureBrowser();
             EffectBrowserView.Draw(browserCatalog, browserState, DrawSections);
+            if (HoVolumeEditorGUI.Section(ref showPixelSettings, "像素尺寸", "控制羽化、扩散和描边尺寸的分辨率适配。"))
+            {
+                using (new EditorGUI.IndentLevelScope())
+                    PropertyField(scalePixelEffects, new GUIContent("随分辨率缩放", "按 Renderer 的参考高度解释像素尺寸。未覆盖时沿用 Renderer 的缩放策略。"));
+            }
+
+            if (HoVolumeEditorGUI.Section(ref showDebug, "调试", "查看当前相机的角色合成中间结果。"))
+                DrawDebug();
 
             serializedObject.ApplyModifiedProperties();
+        }
+
+        private void DrawDebug()
+        {
+            using (new EditorGUI.IndentLevelScope())
+            {
+                EditorGUI.BeginChangeCheck();
+                PropertyField(debugMode, new GUIContent("调试模式", "显示单项中间结果，或用 All 平铺查看。"));
+                PropertyField(debugScene, new GUIContent("显示在场景视图"));
+                PropertyField(debugGame, new GUIContent("显示在游戏视图"));
+                if (EditorGUI.EndChangeCheck()) SceneView.RepaintAll();
+
+                var snapshot = HoCharacterSpecializationRuntimeDiagnostics.CurrentSnapshot;
+                string status = snapshot.IsValid ? snapshot.CameraName + " / " + (snapshot.Ready ? "输入有效" : "合成未就绪") : "尚无帧";
+                string details = snapshot.IsValid
+                    ? $"第 {snapshot.FrameCount} 帧 · {snapshot.Stage}\n{snapshot.Reason}"
+                    : "让使用此 Renderer 的相机渲染一帧后查看状态。";
+                EditorGUILayout.LabelField(new GUIContent("最近一帧", details), new GUIContent(status, details));
+
+                var feature = HoCharacterSpecializationRuntimeDiagnostics.CurrentFeature;
+                if (feature != null)
+                {
+                    EditorGUILayout.LabelField(new GUIContent("专用边光", feature.RimLightStatus),
+                        new GUIContent($"光源 {feature.RimLightActiveCount} · 投影 {feature.RimLightShadowCount}", feature.RimLightStatus));
+                    EditorGUILayout.LabelField(new GUIContent("胶囊 AO", feature.CapsuleAOStatus),
+                        new GUIContent($"胶囊 {feature.CapsuleAOActiveCount} · 接收面 {feature.CapsuleAOReceiverCount}", feature.CapsuleAOStatus));
+                }
+            }
         }
 
         // ------------------------------------------------------------------ 效果浏览器目录

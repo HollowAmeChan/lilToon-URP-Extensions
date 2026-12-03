@@ -36,7 +36,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         }
 
         [InspectorName("启用")]
-        public BoolParameter enable = new BoolParameter(true);
+        public BoolParameter enable = new BoolParameter(false);
+
+        [InspectorName("发布选区查询"), Tooltip("供后续效果按名称查询遮罩。仅需身份缓冲时可以关闭。")]
+        public BoolParameter publishQueries = new BoolParameter(true);
 
         [InspectorName("调试模式")]
         public HoObjectBufferDebugModeParameter debugMode = new HoObjectBufferDebugModeParameter(HoObjectBufferDebugMode.Off);

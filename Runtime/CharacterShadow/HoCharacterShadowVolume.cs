@@ -54,7 +54,7 @@ namespace lilToon.URP.Extensions.CharacterShadow
         }
 
         [InspectorName("启用"), Tooltip("该相机是否使用局部高精度天光投影。未勾选覆盖时用 Ho-CharacterShadow RendererFeature 的兜底值。\n\n逐相机覆盖；未覆盖字段使用 Feature 兜底值，接收对象由场景组件声明。")]
-        public BoolParameter enable = new BoolParameter(true);
+        public BoolParameter enable = new BoolParameter(false);
 
         [InspectorName("单角色分辨率"), Tooltip("每个接收域的深度图分辨率。可容纳 tile 数 = (图集边长上限/本值)²。容量不足的接收域使用普通天光投影。")]
         public HoCharacterShadowResolutionParameter resolution = new HoCharacterShadowResolutionParameter(HoCharacterShadowResolution.R2048);

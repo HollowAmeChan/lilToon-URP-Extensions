@@ -8,39 +8,31 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
     [CustomEditor(typeof(HoGeometryDataRendererFeature))]
     internal sealed class HoGeometryDataRendererFeatureEditor : UnityEditor.Editor
     {
-        private SerializedProperty settings;
-        private bool showRuntime, showSources, showOutlines, showTensions;
+        private bool showStatus, showSources, showOutlines, showTensions;
         private double refreshAt;
         private HoGeometryDataOutlineCorrection[] outlines = new HoGeometryDataOutlineCorrection[0];
         private HoGeometryDataTension[] tensions = new HoGeometryDataTension[0];
-        private void OnEnable() => settings = serializedObject.FindProperty("settings");
-        public override bool RequiresConstantRepaint() => true;
+        public override bool RequiresConstantRepaint() => showStatus || showSources;
         public override void OnInspectorGUI()
         {
-            serializedObject.Update();
-            if (settings == null) { DrawDefaultInspector(); return; }
-            RefreshSources();
             var feature = (HoGeometryDataRendererFeature)target;
-            EditorGUILayout.HelpBox("GD 发布描边修正与 Tension 的逐顶点数据。调试在 Volume 的 Ho-GeometryData 中。", MessageType.Info);
-            EditorGUILayout.LabelField("已载入数据源", $"描边 {outlines.Length} / Tension {tensions.Length}");
-            if (LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", LilUrpEditorSectionGui.BoolSummary(Find("enabled")), new Color(0.46f, 0.64f, 0.92f)))
+            if (HoVolumeEditorGUI.Section(ref showStatus, "运行状态", "Ho GeometryData Volume 控制逐顶点描边修正、Tension 数据与调试。"))
             {
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                using (new EditorGUI.IndentLevelScope())
                 {
-                    Draw("enabled");
                     using (new EditorGUI.DisabledScope(true)) EditorGUILayout.ObjectField("最近执行相机", feature.LastCamera, typeof(Camera), true);
                     EditorGUILayout.LabelField("最近安排帧", feature.LastScheduledFrame < 0 ? "尚未执行" : feature.LastScheduledFrame.ToString());
                     EditorGUILayout.LabelField("描边已发布", $"{HoOutlineDataRegistry.PublishedSourceCount} 来源 / {HoOutlineDataRegistry.PublishedVertexCount} 顶点");
-                    EditorGUILayout.LabelField("Tesion 最近有效样本", $"{HoTensionDataRegistry.ValidSourceCount} / {HoTensionDataRegistry.BoundSourceCount} 来源，{HoTensionDataRegistry.PublishedVertexCount} 顶点");
-                    EditorGUILayout.HelpBox("生产固定在绘制前；数据统计属于已载入场景的共享资源。选择 Feature 资产不会触发准备、GPU 读取或改材质。", MessageType.None);
+                    EditorGUILayout.LabelField("Tension 最近有效样本", $"{HoTensionDataRegistry.ValidSourceCount} / {HoTensionDataRegistry.BoundSourceCount} 来源，{HoTensionDataRegistry.PublishedVertexCount} 顶点");
                 }
             }
-            if (LilUrpEditorSectionGui.DrawSectionHeader(ref showSources, "数据源", "只读状态 / 定位组件", new Color(0.62f, 0.58f, 0.78f)))
+            if (HoVolumeEditorGUI.Section(ref showSources, "数据源", "可定位场景中的描边修正与 Tension 组件。"))
             {
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                RefreshSources();
+                using (new EditorGUI.IndentLevelScope())
                 {
                     if (outlines.Length + tensions.Length == 0)
-                        EditorGUILayout.HelpBox("先在对象上添加 HoGeometryDataOutlineCorrection 或 HoGeometryDataTension。", MessageType.Info);
+                        EditorGUILayout.LabelField(new GUIContent("未找到数据源", "在对象上添加 Geometry Data 描边修正或 Tension 组件。"), EditorStyles.miniLabel);
                     showOutlines = EditorGUILayout.Foldout(showOutlines, $"描边修正 ({outlines.Length})", true);
                     if (showOutlines) foreach (var p in outlines)
                     {
@@ -49,7 +41,7 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
                         string state = !p.isActiveAndEnabled ? "停用" : HoOutlineDataRegistry.IsPublished(p) ? "已发布" : p.HasData ? "已准备 / 待发布" : "未准备或缓存失效";
                         EditorGUILayout.LabelField($"{state} / {HoOutlineDataRegistry.GetPublishedRendererCount(p)} / {p.TargetCount} Renderer");
                     }
-                    showTensions = EditorGUILayout.Foldout(showTensions, $"Tesion ({tensions.Length})", true);
+                    showTensions = EditorGUILayout.Foldout(showTensions, $"Tension ({tensions.Length})", true);
                     if (showTensions) foreach (var p in tensions)
                     {
                         if (p == null) continue;
@@ -58,11 +50,10 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
                         EditorGUILayout.LabelField($"{state} / GD 槽 {Slot(p.targetRenderer)}");
                         EditorGUILayout.LabelField($"顶点 {p.VertexCount} / 面 {p.TriangleCount} / 参考版本 {p.ReferenceVersion}");
                         EditorGUILayout.LabelField($"最近生产帧 {p.LastProducedFrame} / 累计生产 {p.ProductionCount}");
-                        EditorGUILayout.HelpBox(p.Status, MessageType.None);
+                        EditorGUILayout.LabelField(new GUIContent("组件状态", p.Status), EditorStyles.miniLabel);
                     }
                 }
             }
-            if (serializedObject.ApplyModifiedProperties()) SceneView.RepaintAll();
         }
         private static uint Slot(Renderer renderer) => HoGeometryRendererBinding.GetManagedValue(renderer) >> 16;
         private static void SourceLink(Component source)
@@ -86,7 +77,5 @@ namespace lilToon.URP.Extensions.Editor.GeometryData
                 if (item != null && item.gameObject.scene.IsValid() && !EditorUtility.IsPersistent(item)) scene.Add(item);
             return scene.ToArray();
         }
-        private SerializedProperty Find(string name) => settings.FindPropertyRelative(name);
-        private void Draw(string name) => EditorGUILayout.PropertyField(Find(name));
     }
 }

@@ -11,6 +11,31 @@ namespace lilToon.URP.Extensions.Tests
     public sealed class HoCapsuleAOVolumeTests
     {
         [Test]
+        public void CharacterSpecializationRunsOnlyWhenItsVolumeEnablesTheCamera()
+        {
+            var volume = ScriptableObject.CreateInstance<HoCharacterSpecializationVolume>();
+            try
+            {
+                Assert.That(volume.IsActiveForCamera(CameraType.Game), Is.False);
+                Assert.That(volume.IsActiveForCamera(CameraType.SceneView), Is.False);
+                Assert.That(volume.debugMode.value, Is.EqualTo(HoCharacterSpecializationDebugMode.Off));
+
+                volume.enable.Override(true);
+                Assert.That(volume.IsActiveForCamera(CameraType.Game), Is.True);
+                Assert.That(volume.IsActiveForCamera(CameraType.SceneView), Is.True);
+                Assert.That(volume.IsActiveForCamera(CameraType.Preview), Is.False);
+                Assert.That(volume.IsActiveForCamera(CameraType.Reflection), Is.False);
+
+                volume.active = false;
+                Assert.That(volume.IsActiveForCamera(CameraType.Game), Is.False);
+            }
+            finally
+            {
+                Object.DestroyImmediate(volume);
+            }
+        }
+
+        [Test]
         public void AOStackEntryDoesNotChangeTheFiveColorCompositionStages()
         {
             var order=HoCharacterCompositionOrder.Normalize(new[]{HoCharacterCompositionEffect.EyeReveal,

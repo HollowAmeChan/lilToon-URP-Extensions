@@ -11,7 +11,7 @@
 
 支持合并的 Render Graph 相机从 `Ho GB Unified Opaque` 一次写出不透明及裁切几何与材质数值。显式启用覆盖的材质在 `Ho GB Authored Geometry Coverage` 补几何。不透明材质深度保留供后续读取。无材质消费者时，只绘制原生几何。材质数值要求全分辨率、单采样的 Base Render Graph 相机，且几何与数值的层和队列下限一致。其它相机可以继续生产原生几何。材质限定由 Region Mask 查询，SSS 沿用现有表面数值和合成时机。详见[材质表面字段](Ho-SurfaceBuffer.md)和[Renderer Feature 顺序](Ho-RenderFeatureOrdering.md)。
 
-开启 **表面 → 启用表面数据** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 **高级 → 始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
+在相机的 **Ho Geometry Buffer** Volume 中启用模块和 **材质表面** 后，Geometry Buffer 为有材质数值需求的相机执行数值绘制。Region Mask 的材质限定和逐样本关联各自按需求生成。旧自定义消费者可用 Volume 中的 **始终输出材质数值** 恢复持续发布，或改用[逐相机声明](Ho-SurfaceBuffer.md#材质数值按相机生成)。
 
 旧 Renderer 已迁入现有 Geometry Buffer。Volume Profile 沿用现有脚本 GUID 和调试字段，Inspector 显示为 **Ho Geometry Buffer**。较早的项目可在保留独立 SB 迁移菜单的版本先迁移 Renderer Data。
 

@@ -6,7 +6,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.GeometryData
 {
-    [DisallowMultipleRendererFeature("Ho-GeometryData")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.GeometryData, volumeControlsActivation = true)]
+    [Tooltip("发布描边和 Tension 所需的对象数据。")]
     public sealed class HoGeometryDataRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoGeometryDataSettings settings = new HoGeometryDataSettings();
@@ -57,13 +58,12 @@ namespace lilToon.URP.Extensions.GeometryData
         }
         private void ResolveCameraSettings()
         {
-            cameraEnabled = settings.enabled;
+            cameraEnabled = false;
             cameraDebug.debugMode = HoGeometryDataDebugMode.Off;
             cameraDebug.debugPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
             var volume = VolumeManager.instance?.stack?.GetComponent<HoGeometryDataVolume>();
-            if (volume == null || !volume.active) return;
-            if (volume.enable.overrideState) cameraEnabled = volume.enable.value;
-            if (!volume.IsActive()) return;
+            cameraEnabled = HoVolumeActivation.IsEnabled(volume, volume?.enable);
+            if (!cameraEnabled) return;
             cameraDebug.debugMode = volume.debugMode.value;
             cameraDebug.debugInSceneView = volume.debugInSceneView.value;
             cameraDebug.debugInGameView = volume.debugInGameView.value;

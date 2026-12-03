@@ -44,7 +44,6 @@ namespace lilToon.URP.Extensions.RT
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>()); gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
-                gb.SurfaceSettings.enabled = true;
                 gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 renderer.rendererFeatures.Add(gb);
                 probe = Keep(ScriptableObject.CreateInstance<HoRTPrimaryProbeFeature>());
@@ -67,6 +66,8 @@ namespace lilToon.URP.Extensions.RT
                 camera.GetUniversalAdditionalCameraData().volumeLayerMask = -1;
                 var holder = Keep(new GameObject("Primary surface debug volume")).AddComponent<Volume>(); holder.isGlobal = true;
                 holder.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); volume = holder.sharedProfile.Add<HoSurfaceBufferVolume>(true);
+                volume.enable.Override(true);
+                volume.materialSurface.Override(true);
                 target = Keep(new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)); target.Create();
                 material = Cutout(BaseColor);
                 material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f); material.SetFloat("_GSAAStrength", 0);
@@ -117,8 +118,8 @@ namespace lilToon.URP.Extensions.RT
                 probe.missingAttributes = true; Invalid(Render(), 8, "missing material channel"); probe.missingAttributes = false;
                 probe.legacyLayout = true; Invalid(Render(), 8, "old writer without mesh-normal marker"); probe.legacyLayout = false;
                 camera.projectionMatrix = camera.CalculateObliqueMatrix(new Vector4(.1f, 0, 1, -.5f)); Invalid(Render(), 7, "oblique projection unsupported"); camera.ResetProjectionMatrix();
-                gb.Settings.enabled = false; Invalid(Render(), 0, "GB disabled"); gb.Settings.enabled = true;
-                gb.SurfaceSettings.enabled = false; Invalid(Render(), 0, "SB disabled"); gb.SurfaceSettings.enabled = true;
+                volume.enable.Override(false); Invalid(Render(), 0, "Geometry Buffer Volume disabled"); volume.enable.Override(true);
+                volume.materialSurface.Override(false); Invalid(Render(), 0, "Material output disabled"); volume.materialSurface.Override(true);
                 material.SetColor("_BaseColor", BaseColor); material.SetFloat("_UseEmission", 1); material.SetFloat("_Smoothness", .6f); material.SetFloat("_Metallic", .4f); material.SetFloat("_Reflectance", .12f);
                 Validate("re-enabled", Render());
                 foreach (var message in ShaderUtil.GetComputeShaderMessages(probe.shader))

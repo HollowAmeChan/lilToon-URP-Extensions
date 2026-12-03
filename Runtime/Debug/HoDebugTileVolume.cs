@@ -27,7 +27,7 @@ namespace lilToon.URP.Extensions.Debugging
         }
 
         [InspectorName("启用")]
-        public BoolParameter enable = new BoolParameter(true);
+        public BoolParameter enable = new BoolParameter(false);
 
         // Retained for old VolumeProfiles; the performance HUD no longer dispatches tile views.
         [HideInInspector]

@@ -38,7 +38,7 @@ namespace lilToon.URP.Extensions.GeometryData
         }
 
         [Tooltip("逐相机覆盖运行开关；未覆盖时使用 Feature 兜底值。调试不要求开启材质 Tension。")]
-        [InspectorName("启用")] public BoolParameter enable = new BoolParameter(true);
+        [InspectorName("启用")] public BoolParameter enable = new BoolParameter(false);
         [InspectorName("调试模式")] public HoGeometryDataDebugModeParameter debugMode = new HoGeometryDataDebugModeParameter(HoGeometryDataDebugMode.Off);
         [InspectorName("场景视图")] public BoolParameter debugInSceneView = new BoolParameter(true);
         [InspectorName("游戏视图")] public BoolParameter debugInGameView = new BoolParameter(true);

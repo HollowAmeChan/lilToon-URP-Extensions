@@ -60,7 +60,8 @@ namespace lilToon.URP.Extensions.RTShadow
     }
 
     [SupportedOnRenderer()]
-    [DisallowMultipleRendererFeature("Ho-RTShadow")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.RTShadow, volumeControlsActivation = true)]
+    [Tooltip("按 Volume 计算逐灯光线追踪阴影。")]
     public sealed class HoRTShadowRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoRTShadowSettings settings = new();
@@ -228,6 +229,15 @@ namespace lilToon.URP.Extensions.RTShadow
             if (diagnosticShader != null) debugShader = diagnosticShader;
         }
 
+        internal void DisableCamera(ScriptableRenderer renderer, Camera camera)
+        {
+            LastOutput = null;
+            scheduled.Clear();
+            rejected.Clear();
+            RetireUnscheduledOutputs(renderer, camera);
+            Status = "当前相机未启用 RT 阴影";
+        }
+
         internal void RetireManagedOutputs()
         {
             ClearManagedPlan();
@@ -294,7 +304,7 @@ namespace lilToon.URP.Extensions.RTShadow
             Shader.SetGlobalTexture("_HoRTShadowVisibilityTexture", Texture2D.blackTexture);
             Shader.SetGlobalTexture("_HoRTShadowDepthTexture", Texture2D.blackTexture);
         }
-        private bool CameraSupported(CameraData data, HoRTShadowSettings effective) => settings.enabled && effective.enabled && data.renderType == CameraRenderType.Base
+        private bool CameraSupported(CameraData data, HoRTShadowSettings effective) => effective.enabled && data.renderType == CameraRenderType.Base
             && (data.camera.cameraType == CameraType.Game || (settings.inSceneView && data.camera.cameraType == CameraType.SceneView));
         private HoRTShadowSettings ResolveSettings(out int overrides)
         {
@@ -307,7 +317,7 @@ namespace lilToon.URP.Extensions.RTShadow
             {
                 ClearManagedPlan();
                 managedVolumeStack = volumeStack;
-                if (!settings.enabled || managedMaximumLights == 0)
+                if (managedMaximumLights == 0)
                 {
                     if (outputs.Count != 0 || managedVolumeStack != null)
                         RetireManagedOutputs();
@@ -315,7 +325,7 @@ namespace lilToon.URP.Extensions.RTShadow
                     return;
                 }
 
-                if (!CameraSupported(data, settings) || !CameraTargetSupported(data))
+                if (data.renderType != CameraRenderType.Base || !CameraTargetSupported(data))
                 {
                     Status = "RTShadow 当前相机不支持";
                     return;
@@ -332,13 +342,8 @@ namespace lilToon.URP.Extensions.RTShadow
                 return;
             }
 
-            // VolumeManager's stack is updated for the camera during the
-            // regular AddRenderPasses path. At pre-cull it may still describe
-            // the previous camera (SceneView -> GameView is the common case),
-            // so never use the resolved Volume value to decide whether the Ho-
-            // RT host request exists. The production path will apply the
-            // camera's effective Volume settings later.
-            if (!settings.enabled || data.renderType != CameraRenderType.Base
+            var volume = VolumeManager.instance.stack?.GetComponent<HoRTShadowVolume>();
+            if (!HoVolumeActivation.IsEnabled(volume, volume?.enable) || data.renderType != CameraRenderType.Base
                 || (data.camera.cameraType != CameraType.Game && (data.camera.cameraType != CameraType.SceneView || !settings.inSceneView))
                 || !HoRTScene.IsSupported || !SystemInfo.supportsRayTracing || shader == null || visibilityMaterialShader == null) return;
             var hitShader = visibilityMaterialShader;
@@ -380,7 +385,7 @@ namespace lilToon.URP.Extensions.RTShadow
             var cameraData = data.cameraData;
             managedPlanCamera = cameraData.camera;
             managedPlanRenderer = cameraData.renderer;
-            if (!settings.enabled || managedMaximumLights == 0)
+            if (managedMaximumLights == 0)
                 return null;
 
             lastEffective = ResolveManagedSettings(out int overrides);
@@ -488,7 +493,7 @@ namespace lilToon.URP.Extensions.RTShadow
             currentCamera = camera;
             LastOutput = null;
             scheduled.Clear();
-            if (!settings.enabled || managedMaximumLights == 0)
+            if (managedMaximumLights == 0)
             {
                 if (outputs.Count != 0 || managedVolumeStack != null) RetireManagedOutputs();
                 return;
@@ -525,6 +530,11 @@ namespace lilToon.URP.Extensions.RTShadow
             }
 
             lastEffective = ResolveSettings(out int overrides); VolumeOverrideCount = overrides;
+            if (!lastEffective.enabled)
+            {
+                DisableCamera(renderer, data.cameraData.camera);
+                return;
+            }
             try { AddProductionPasses(renderer, ref data, lastEffective); }
             finally { EnqueueDebugPasses(renderer, data.cameraData); }
         }
@@ -578,7 +588,7 @@ namespace lilToon.URP.Extensions.RTShadow
         private void AddProductionPasses(ScriptableRenderer renderer, ref RenderingData data, HoRTShadowSettings settings)
         {
             LastOutput = null; scheduled.Clear(); rejected.Clear(); currentCamera=data.cameraData.camera;
-            if (!CameraSupported(data.cameraData, settings)) { Status = "当前相机未请求（检查 Feature 总开关 / Volume 启用 / Scene View）"; return; }
+            if (!CameraSupported(data.cameraData, settings)) { Status = "当前相机未启用 RT 阴影"; return; }
             if (!HoRTScene.IsSupported || !SystemInfo.supportsRayTracing || shader == null || visibilityMaterialShader == null)
             { Status = "需要 D3D12 native RT 与阴影 Shader"; return; }
             if (!HoRTRendererFeature.TryAcquire(renderer, data.cameraData.camera, requestOwner, out var view, out var reason)) { Status = "Ho-RT：" + reason; return; }

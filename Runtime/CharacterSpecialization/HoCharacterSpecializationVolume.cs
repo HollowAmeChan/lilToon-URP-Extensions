@@ -24,6 +24,15 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
     }
 
     [Serializable]
+    public sealed class HoCharacterSpecializationDebugModeParameter : VolumeParameter<HoCharacterSpecializationDebugMode>
+    {
+        public HoCharacterSpecializationDebugModeParameter(HoCharacterSpecializationDebugMode value, bool overrideState = false)
+            : base(value, overrideState)
+        {
+        }
+    }
+
+    [Serializable]
     public sealed class HoCharacterLayerMaskParameter : VolumeParameter<LayerMask>
     {
         public HoCharacterLayerMaskParameter(LayerMask value, bool overrideState = false)
@@ -156,6 +165,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 #endif
         }
 
+        public BoolParameter enable = new BoolParameter(false);
+
         /// <remarks>
         /// **overrideState 必须是 true**，这不是"保底覆盖"回来了，而是 Volume 的机制要求：
         /// 运行时读的是 <c>VolumeManager.instance.stack.GetComponent&lt;HoCharacterSpecializationVolume&gt;()</c>，
@@ -167,24 +178,19 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Tooltip("效果参数。Volume 是唯一来源：没有 Settings 兜底值，也没有逐参数覆盖；要关掉某个效果就关它自己的开关。")]
         public HoCharacterSpecializationEffectsParameter Effects = new HoCharacterSpecializationEffectsParameter(new HoCharacterSpecializationEffects(), true);
 
+        public BoolParameter scalePixelEffectsWithResolution = new BoolParameter(true);
+        public HoCharacterSpecializationDebugModeParameter debugMode = new HoCharacterSpecializationDebugModeParameter(HoCharacterSpecializationDebugMode.Off);
+        public BoolParameter debugInSceneView = new BoolParameter(true);
+        public BoolParameter debugInGameView = new BoolParameter(true);
+
         public bool IsActive()
         {
-            return active;
+            return active && enable.value;
         }
 
         public bool IsActiveForCamera(CameraType cameraType)
         {
-            if (!IsActive())
-            {
-                return false;
-            }
-
-            if (cameraType == CameraType.SceneView)
-            {
-                return true;
-            }
-
-            return cameraType == CameraType.Game;
+            return IsActive() && (cameraType == CameraType.SceneView || cameraType == CameraType.Game);
         }
 
         public bool IsTileCompatible()

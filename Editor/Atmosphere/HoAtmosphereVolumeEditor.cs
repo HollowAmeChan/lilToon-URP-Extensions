@@ -11,11 +11,12 @@ namespace lilToon.URP.Extensions.Editor.Atmosphere
 
 
         private static bool showRuntime = true, showDebug;
-        private SerializedDataParameter enable, intensity, tint, rotation, mode, scene, game;
+        private SerializedDataParameter enableAtmosphere, environment, intensity, tint, rotation, mode, scene, game;
         public override void OnEnable()
         {
             var fetch = new PropertyFetcher<HoAtmosphereVolume>(serializedObject);
-            enable = Unpack(fetch.Find(x => x.enable)); intensity = Unpack(fetch.Find(x => x.intensity));
+            enableAtmosphere = Unpack(fetch.Find(x => x.enableAtmosphere));
+            environment = Unpack(fetch.Find(x => x.enable)); intensity = Unpack(fetch.Find(x => x.intensity));
             tint = Unpack(fetch.Find(x => x.tint)); rotation = Unpack(fetch.Find(x => x.rotationY));
             mode = Unpack(fetch.Find(x => x.debugMode)); scene = Unpack(fetch.Find(x => x.debugInSceneView));
             game = Unpack(fetch.Find(x => x.debugInGameView));
@@ -26,7 +27,9 @@ namespace lilToon.URP.Extensions.Editor.Atmosphere
             {
                 using (new EditorGUILayout.VerticalScope())
                 {
-                    PropertyField(enable, new GUIContent("环境输入启用")); PropertyField(intensity, new GUIContent("强度"));
+                    PropertyField(enableAtmosphere);
+                    PropertyField(environment, new GUIContent("天空环境", "关闭时继续发布体积介质。"));
+                    PropertyField(intensity, new GUIContent("强度"));
                     PropertyField(tint, new GUIContent("染色")); PropertyField(rotation, new GUIContent("水平旋转（度）"));
                 }
             }

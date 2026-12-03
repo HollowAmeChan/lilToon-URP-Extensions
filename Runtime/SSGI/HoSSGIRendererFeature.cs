@@ -12,7 +12,8 @@ using lilToon.URP.Extensions.GTAO;
 
 namespace lilToon.URP.Extensions.SSGI
 {
-    [DisallowMultipleRendererFeature("Ho-SSGI")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.SSGI, volumeControlsActivation = true)]
+    [Tooltip("生成屏幕空间间接光照。")]
     public sealed class HoSSGIRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoSSGISettings settings = new HoSSGISettings();
@@ -51,8 +52,7 @@ namespace lilToon.URP.Extensions.SSGI
                 return;
             }
 
-            ResolveVolume();
-            if (!settings.enabled)
+            if (!ResolveVolume())
             {
                 InvalidateCameraHistory(renderingData.cameraData.camera);
                 return;
@@ -186,16 +186,12 @@ namespace lilToon.URP.Extensions.SSGI
             }
         }
 
-        private void ResolveVolume()
+        private bool ResolveVolume()
         {
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             HoSSGIVolume volume = stack != null ? stack.GetComponent<HoSSGIVolume>() : null;
-            if (volume == null || settings == null)
-            {
-                return;
-            }
-
-            settings.enabled = volume.enable.value;
+            if (!HoVolumeActivation.IsEnabled(volume, volume?.enable))
+                return false;
             settings.rayCount = volume.rayCount.value;
             settings.stepCount = volume.stepCount.value;
             settings.rayLength = volume.rayLength.value;
@@ -210,6 +206,7 @@ namespace lilToon.URP.Extensions.SSGI
             settings.intensity = volume.intensity.value;
             settings.sourceSaturation = volume.sourceSaturation.value;
             settings.debugMode = volume.debugMode.value;
+            return true;
         }
     }
 

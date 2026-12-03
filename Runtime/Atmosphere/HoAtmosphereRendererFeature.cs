@@ -7,7 +7,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.Atmosphere
 {
-    [DisallowMultipleRendererFeature("Ho-Atmosphere")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.Atmosphere, volumeControlsActivation = true)]
+    [Tooltip("按 Volume 生成天空和大气光照。")]
     public sealed class HoAtmosphereRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoAtmosphereSettings settings = new HoAtmosphereSettings();
@@ -49,20 +50,27 @@ namespace lilToon.URP.Extensions.Atmosphere
         {
             Camera camera = renderingData.cameraData.camera;
             var volume = VolumeManager.instance.stack.GetComponent<HoAtmosphereVolume>();
-            bool enabled = settings.enabled && (volume == null || !volume.enable.overrideState || volume.enable.value);
-            if (!settings.enabled || renderingData.cameraData.renderType != CameraRenderType.Base ||
+            bool enabled = volume?.IsActive() == true;
+            if (renderingData.cameraData.renderType != CameraRenderType.Base ||
                 (camera.cameraType != CameraType.Game && (camera.cameraType != CameraType.SceneView || !settings.inSceneView)))
             {
                 Status = "本相机未生产";
                 Medium = default;
                 return;
             }
-            Medium = HoAtmosphereRegionRegistry.Capture();
-            mediumPass.Setup(Medium);
-            HoDebugPerformanceRegistry.EnqueuePass(renderer, camera, mediumPass, HoAtmosphereDebugViewInfo.Performance);
             if (!enabled)
             {
                 Status = "环境输入关闭";
+                Medium = default;
+                return;
+            }
+
+            Medium = HoAtmosphereRegionRegistry.Capture();
+            mediumPass.Setup(Medium);
+            HoDebugPerformanceRegistry.EnqueuePass(renderer, camera, mediumPass, HoAtmosphereDebugViewInfo.Performance);
+            if (!volume.enable.value)
+            {
+                Status = "天空环境输入关闭";
                 EnqueueDebug(renderer, camera, volume);
                 return;
             }

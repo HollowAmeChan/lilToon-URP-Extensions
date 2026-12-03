@@ -45,9 +45,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
     [Serializable]
     public sealed class HoSurfaceBufferSettings
     {
+        [HideInInspector] // Runtime snapshots overwrite these legacy Renderer Data values.
         public bool enabled = true;
 
-        [Tooltip("为未登记材质数值需求的外部消费者保留输出。启用表面数据后，此设置会让每台相机都生产数值附件。")]
+        [HideInInspector]
         public bool alwaysProduce;
 
         /// <summary>允许 Region Mask 捕获材质限定使用的语义权重。</summary>

@@ -18,6 +18,10 @@ using lilToon.URP.Extensions.OIT;
 using lilToon.URP.Extensions.PostProcessing;
 using lilToon.URP.Extensions.RT;
 using lilToon.URP.Extensions.RTGI;
+using lilToon.URP.Extensions.RTDI;
+using lilToon.URP.Extensions.SSGI;
+using lilToon.URP.Extensions.Debugging;
+using lilToon.URP.Extensions.SurfaceBuffer;
 using lilToon.URP.Extensions.RTShadow;
 using lilToon.URP.Extensions.CharacterShadow;
 using lilToon.URP.Extensions.Shadows;
@@ -69,6 +73,7 @@ public static class HoMmdStageAudit
                 bool layerIsolation=exterior.Length>0&&exterior.All(x=>(uint)x.GetUniversalAdditionalLightData().renderingLayers==2u)&&
                     modelRenderers.Count(x=>(x.renderingLayerMask&2u)!=0)==6;
                 if(renderer==null){errors.Add(recipe.name+": renderer asset missing");continue;}
+                var controls = ResolveCameraVolumes(camera);
                 var unified=HoMmdSharedRenderAssets.ActiveHoShadows(renderer);
                 var rtgi=renderer.rendererFeatures.OfType<HoRTGIRendererFeature>().FirstOrDefault(x=>x.isActive);
                 profile.TryGet<HoRTGIVolume>(out var rtgiVolume);
@@ -77,7 +82,7 @@ public static class HoMmdStageAudit
                 bool rtgiSkyExcluded=rtgiExcluded!=null&&rtgiExcluded.Length==1&&rtgiExcluded[0]!=null&&rtgiExcluded[0].shader!=null&&rtgiExcluded[0].shader.name=="Ho/MMD/Stage/Sky Sphere";
                 var regionMask=renderer.rendererFeatures.OfType<lilToon.URP.Extensions.ObjectBuffer.HoObjectBufferRendererFeature>().FirstOrDefault(x=>x.isActive);
                 var ssgiAssets=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(renderer)).OfType<ScriptableRendererFeature>().Where(x=>x.GetType().Name=="HoSSGIRendererFeature").ToArray();
-                int ssgiFeatureAssets=ssgiAssets.Length;int ssgiFeatures=ssgiAssets.Count(x=>x.isActive);
+                int ssgiFeatureAssets=ssgiAssets.Length;int ssgiFeatures=controls.ssgi ? ssgiAssets.Count(x=>x.isActive) : 0;
                 int ssgiVolumes=AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(profile)).Count(x=>x!=null&&x.GetType().Name=="HoSSGIVolume");
                 var advanced=File.Exists(folder+"/Rendering/进阶效果.json");
                 int reflectionResolution=0;
@@ -87,7 +92,7 @@ public static class HoMmdStageAudit
                 var eligible=roots.SelectMany(x=>x.GetComponentsInChildren<Transform>()).Where(x=>x.name=="01 场景模型")
                     .SelectMany(x=>x.GetComponentsInChildren<MeshRenderer>()).Select(x=>x.sharedMaterial).Where(x=>x!=null).Distinct().ToArray();
                 int triangleCount=meshes.Sum(x=>(int)x.sharedMesh.GetIndexCount(0)/3);
-                bool disabledFeaturesPresent;bool canonicalFeatureOrder=CheckFeatureOrder(renderer,out disabledFeaturesPresent);
+                bool disabledFeaturesPresent;bool canonicalFeatureOrder=CheckFeatureOrder(renderer, controls, out disabledFeaturesPresent);
                 var audit=new Audit{stage=recipe.name,scene=path,pipeline=AssetDatabase.GetAssetPath(env.pipeline),renderer=rendererPath,sharedRenderAssets=sharedRenderAssets,
                     profile=AssetDatabase.GetAssetPath(profile),meshes=meshes.Length,triangles=triangleCount,materials=mats.Length,
                     canonicalFeatureOrder=canonicalFeatureOrder,disabledFeaturesPresent=disabledFeaturesPresent,
@@ -98,11 +103,11 @@ public static class HoMmdStageAudit
                     cinematicBars=bars!=null,centeredLogo=centeredLogo,logoContrast=contrast,
                     reviewCameras=roots.SelectMany(x=>x.GetComponentsInChildren<Camera>()).Count(),
                     centerPostLighting=screen.layers.value.Any(x=>x.enabled&&x.effect==ScreenProcessEffect.PostLighting)||image.layers.value.Any(x=>x.enabled&&x.effect==ImageProcessEffect.CenterColorCorrection),
-                    hasRegionMask=regionMask!=null&&regionMask.Settings.enabled&&regionMask.MaskSettings.enabled,
+                    hasRegionMask=regionMask!=null&&controls.regionMask,
                     plrSceneView=plrProbes
                         .Any(x=>new SerializedObject(x).FindProperty("reflectSceneView").boolValue),
                     lowFillPoints=lowPoints,exteriorLights=exterior.Length,exteriorLayerIsolation=layerIsolation,
-                    giMode=rtgi!=null?"RTGI":"Off",advancedImageLayers=image.layers.value.Count(x=>x.name.StartsWith("进阶 · ")),
+                    giMode=rtgi!=null&&controls.rtgi?"RTGI":"Off",advancedImageLayers=image.layers.value.Count(x=>x.name.StartsWith("进阶 · ")),
                     ssgiFeatures=ssgiFeatures,ssgiFeatureAssets=ssgiFeatureAssets,ssgiVolumes=ssgiVolumes,
                     aoEligibleMaterials=eligible.Length,aoArtMaterials=eligible.Count(x=>x.HasProperty("_AOSource")&&x.GetFloat("_AOSource")>=2f&&x.GetFloat("_AOContrast")>=1.5f),
                     plrProbes=plrProbes.Length,plrProbeReceivers=plrProbes.Sum(x=>HoMmdPlanarProbeBindings.Receivers(x).Count()),
@@ -134,7 +139,7 @@ public static class HoMmdStageAudit
                     errors.Add(recipe.name+": Ho Shadows Renderer feature order audit failed");
                 if(advanced)
                 {
-                    if(rtgi==null||ssgiFeatures!=0||ssgiVolumes!=0||audit.advancedImageLayers<2)
+                    if(rtgi==null||!controls.rtgi||ssgiFeatures!=0||ssgiVolumes!=0||audit.advancedImageLayers<2)
                         errors.Add(recipe.name+": advanced feature / look audit failed");
                     if(rtgi!=null)
                     {
@@ -151,11 +156,48 @@ public static class HoMmdStageAudit
         }
         catch(Exception e){Debug.LogException(e);EditorApplication.Exit(1);}
     }
-    static bool CheckFeatureOrder(UniversalRendererData renderer,out bool disabledPresent)
+    struct CameraVolumes
+    {
+        internal bool regionMask, materialSurface, managedRt, ssgi, rtgi, rtdi, debug;
+    }
+
+    static CameraVolumes ResolveCameraVolumes(Camera camera)
+    {
+        var manager = VolumeManager.instance;
+        if (camera == null || !manager.isInitialized) return default;
+        var data = camera.GetComponent<UniversalAdditionalCameraData>();
+        var stack = manager.CreateStack();
+        try
+        {
+            manager.Update(stack, data != null && data.volumeTrigger != null ? data.volumeTrigger : camera.transform,
+                data != null ? data.volumeLayerMask : (LayerMask)1);
+            var regionMask = stack.GetComponent<HoObjectBufferVolume>();
+            var geometry = stack.GetComponent<HoSurfaceBufferVolume>();
+            var shadows = stack.GetComponent<HoShadowsVolume>();
+            var ssgi = stack.GetComponent<HoSSGIVolume>();
+            var rtdi = stack.GetComponent<HoRTDIVolume>();
+            var rtgi = stack.GetComponent<HoRTGIVolume>();
+            var debug = stack.GetComponent<HoDebugTileVolume>();
+            return new CameraVolumes
+            {
+                regionMask = regionMask != null && regionMask.active && regionMask.enable.value && regionMask.publishQueries.value,
+                materialSurface = geometry != null && geometry.active && geometry.enable.value && geometry.materialSurface.value,
+                managedRt = shadows != null && shadows.active && shadows.enable.value
+                    && shadows.managedRayTracedShadows.value && shadows.rayTracedShadows.value,
+                ssgi = ssgi != null && ssgi.active && ssgi.enable.value,
+                rtdi = rtdi != null && rtdi.active && rtdi.enable.value,
+                rtgi = rtgi != null && rtgi.active && rtgi.enable.value,
+                debug = debug != null && debug.active && debug.enable.value && debug.performance.value != HoDebugTilePerformanceMode.Off,
+            };
+        }
+        finally { manager.DestroyStack(stack); }
+    }
+
+    static bool CheckFeatureOrder(UniversalRendererData renderer, CameraVolumes controls, out bool disabledPresent)
     {
         var actual=renderer.rendererFeatures.Where(x=>x!=null).ToArray();
         var ssgi=actual.FirstOrDefault(x=>x.GetType().Name=="HoSSGIRendererFeature");var rtdi=actual.FirstOrDefault(x=>x.GetType().Name=="HoRTDIRendererFeature");var debug=actual.FirstOrDefault(x=>x.GetType().Name=="HoDebugTileRendererFeature");
-        disabledPresent=ssgi!=null&&!ssgi.isActive&&rtdi!=null&&!rtdi.isActive&&debug!=null&&!debug.isActive;
+        disabledPresent=ssgi!=null&&!controls.ssgi&&rtdi!=null&&!controls.rtdi&&debug!=null&&!controls.debug;
         var unified=HoMmdSharedRenderAssets.ActiveHoShadows(renderer);
         if(unified==null)return false;
 
@@ -165,12 +207,11 @@ public static class HoMmdStageAudit
         bool AfterIfPresent(int index) => index<0||index>shadowIndex;
         int regionIndex=IndexOfActive<HoObjectBufferRendererFeature>();
         int geometryIndex=IndexOfActive<HoGeometryBufferRendererFeature>();
-        var geometry=geometryIndex>=0 ? (HoGeometryBufferRendererFeature)actual[geometryIndex] : null;
         return actual.OfType<HoShadowsRendererFeature>().Count(x=>x.isActive)==1&&
             IndexOfActive<HoCharacterShadowRendererFeature>()<0&&IndexOfActive<HoRTShadowRendererFeature>()<0&&
             Before(IndexOfActive<HoGeometryDataRendererFeature>())&&Before(geometryIndex)&&
-            regionIndex>=0&&regionIndex<geometryIndex&&geometry.SurfaceSettings.enabled&&
-            (!unified.RayTracedShadowsEnabled||Before(IndexOfActive<HoRTRendererFeature>()))&&
+            regionIndex>=0&&regionIndex<geometryIndex&&controls.materialSurface&&
+            (!controls.managedRt||Before(IndexOfActive<HoRTRendererFeature>()))&&
             AfterIfPresent(IndexOfActive<WeightedOITRendererFeature>())&&AfterIfPresent(IndexOfActive<HoCharacterSpecializationRendererFeature>());
     }
 }

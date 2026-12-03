@@ -45,11 +45,8 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var renderer = Keep(ScriptableObject.CreateInstance<UniversalRendererData>());
                 feature = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
-                feature.Settings.enabled = true;
-                feature.SurfaceSettings.enabled = true;
                 feature.SurfaceSettings.enableSemanticLanes = false;
                 feature.SurfaceSettings.enableCorrelatedSemantics = false;
-                feature.SurfaceSettings.debugMode = HoSurfaceBufferDebugMode.Emission;
                 renderer.rendererFeatures.Add(feature);
                 var captureFeature = Keep(ScriptableObject.CreateInstance<HoSurfaceBufferEmissionCaptureFeature>());
                 var captureTexture = Keep(new RenderTexture(64, 64, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear));
@@ -66,7 +63,9 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 volume.isGlobal = true;
                 volume.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
                 volumeSettings = volume.sharedProfile.Add<HoSurfaceBufferVolume>(true);
-                volumeSettings.debugMode.value = HoSurfaceBufferDebugMode.Emission;
+                volumeSettings.enable.Override(true);
+                volumeSettings.materialSurface.Override(true);
+                volumeSettings.debugMode.Override(HoSurfaceBufferDebugMode.Emission);
                 camera = Keep(new GameObject("Emission validation camera")).AddComponent<Camera>();
                 camera.transform.position = new Vector3(0, 0, -3);
                 camera.orthographic = true;

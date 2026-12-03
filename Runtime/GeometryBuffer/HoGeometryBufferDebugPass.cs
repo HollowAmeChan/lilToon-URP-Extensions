@@ -12,10 +12,11 @@ namespace lilToon.URP.Extensions.GeometryBuffer
     internal sealed class HoGeometryBufferDebugPass : HoDebugRenderPass
     {
         private static readonly ProfilingSampler ProfilingSampler = lilToon.URP.Extensions.Debugging.HoDebugPerformanceRegistry.GetSampler("Ho-GeometryBuffer Debug");
-        private HoGeometryBufferSettings settings;
         private HoGeometryBufferRenderTargets renderTargets;
         private RTHandle cameraColorTarget;
         private Material debugMaterial;
+        private HoGeometryBufferDebugMode debugMode;
+        private Vector4 debugDepthParams;
 
         private sealed class PassData
         {
@@ -34,27 +35,26 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         }
 
         public void Setup(
-            HoGeometryBufferSettings settings,
             HoGeometryBufferRenderTargets renderTargets,
             RTHandle cameraColorTarget,
-            Material debugMaterial)
+            Material debugMaterial,
+            HoGeometryBufferDebugMode debugMode,
+            Vector4 debugDepthParams)
         {
-            this.settings = settings;
-            this.renderTargets = renderTargets;
             this.cameraColorTarget = cameraColorTarget;
-            this.debugMaterial = debugMaterial;
-            renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
-            ConfigureInput(ScriptableRenderPassInput.None);
+            SetupRenderGraph(renderTargets, debugMaterial, debugMode, debugDepthParams);
         }
 
         public void SetupRenderGraph(
-            HoGeometryBufferSettings settings,
             HoGeometryBufferRenderTargets renderTargets,
-            Material debugMaterial)
+            Material debugMaterial,
+            HoGeometryBufferDebugMode debugMode,
+            Vector4 debugDepthParams)
         {
-            this.settings = settings;
             this.renderTargets = renderTargets;
             this.debugMaterial = debugMaterial;
+            this.debugMode = debugMode;
+            this.debugDepthParams = debugDepthParams;
             renderPassEvent = RenderPassEvent.AfterRenderingPostProcessing;
             ConfigureInput(ScriptableRenderPassInput.None);
         }
@@ -78,7 +78,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
-            if (settings == null || debugMaterial == null || cameraColorTarget == null || renderTargets == null)
+            if (debugMode == HoGeometryBufferDebugMode.Off || debugMaterial == null || cameraColorTarget == null || renderTargets == null)
             {
                 return;
             }
@@ -86,7 +86,8 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             CommandBuffer cmd = CommandBufferPool.Get();
             using (new ProfilingScope(cmd, ProfilingSampler))
             {
-                SetMaterialProperties(debugMaterial, settings);
+                debugMaterial.SetFloat(HoGeometryBufferShaderConstants.DebugModeId, (float)debugMode);
+                debugMaterial.SetVector(HoGeometryBufferShaderConstants.DebugDepthParamsId, debugDepthParams);
                 cmd.SetGlobalTexture(HoGeometryBufferShaderConstants.NormalDepthTextureId, renderTargets.NormalDepthTexture.nameID);
                 cmd.SetGlobalTexture(HoGeometryBufferShaderConstants.OutlineNormalDepthTextureId, renderTargets.OutlineNormalDepthTexture.nameID);
                 if (renderTargets.CoverageTexture != null)
@@ -106,7 +107,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                     cmd.SetGlobalTexture(HoGeometryBufferShaderConstants.SkyTextureId, renderTargets.SkyTexture.nameID);
                 }
 
-                HoDebugGrid.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd), debugMaterial, (int)settings.debugMode, HoGeometryBufferShaderConstants.DebugModeId, HoGeometryBufferDebugViewInfo.Views, new Vector2Int(DebugTarget.rt.width, DebugTarget.rt.height));
+                HoDebugGrid.Draw(CommandBufferHelpers.GetRasterCommandBuffer(cmd), debugMaterial, (int)debugMode, HoGeometryBufferShaderConstants.DebugModeId, HoGeometryBufferDebugViewInfo.Views, new Vector2Int(DebugTarget.rt.width, DebugTarget.rt.height));
             }
 
             PublishCompatibility(renderingData.cameraData.camera);
@@ -117,7 +118,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
         {
             ReleaseCompatibilityResources();
-            if (settings == null || debugMaterial == null)
+            if (debugMode == HoGeometryBufferDebugMode.Off || debugMaterial == null)
             {
                 return;
             }
@@ -141,8 +142,8 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 passData.outlineCoverageTexture = geometryResources.outlineCoverageTexture;
                 passData.skyTexture = geometryResources.skyTexture;
                 passData.debugMaterial = debugMaterial;
-                passData.debugMode = settings.debugMode;
-                passData.debugDepthParams = GetDebugDepthParams(settings);
+                passData.debugMode = debugMode;
+                passData.debugDepthParams = debugDepthParams;
                 passData.useSkyTexture = geometryResources.skyTexture.IsValid();
                 passData.useCoverageTexture = geometryResources.coverageTexture.IsValid();
                 passData.useOutlineCoverageTexture = geometryResources.outlineCoverageTexture.IsValid();
@@ -200,17 +201,5 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         }
 
-        private static void SetMaterialProperties(Material material, HoGeometryBufferSettings settings)
-        {
-            material.SetFloat(HoGeometryBufferShaderConstants.DebugModeId, (float)settings.debugMode);
-            material.SetVector(HoGeometryBufferShaderConstants.DebugDepthParamsId, GetDebugDepthParams(settings));
-        }
-
-        private static Vector4 GetDebugDepthParams(HoGeometryBufferSettings settings)
-        {
-            float near = Mathf.Max(0.0f, settings.debugDepthNear);
-            float far = Mathf.Max(near + 0.0001f, settings.debugDepthFar);
-            return new Vector4(near, far, 1.0f / (far - near), 0.0f);
-        }
     }
 }

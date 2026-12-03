@@ -15,6 +15,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
         private static int diagnosticFamily;
 
         private SerializedDataParameter enable;
+        private SerializedDataParameter publishQueries;
         private SerializedDataParameter identityDebugMode;
         private SerializedDataParameter identityDebugInSceneView;
         private SerializedDataParameter identityDebugInGameView;
@@ -29,6 +30,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
         {
             var fetcher = new PropertyFetcher<HoObjectBufferVolume>(serializedObject);
             enable = Unpack(fetcher.Find(x => x.enable));
+            publishQueries = Unpack(fetcher.Find(x => x.publishQueries));
             identityDebugMode = Unpack(fetcher.Find(x => x.debugMode));
             identityDebugInSceneView = Unpack(fetcher.Find(x => x.debugInSceneView));
             identityDebugInGameView = Unpack(fetcher.Find(x => x.debugInGameView));
@@ -45,6 +47,7 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
         public override void OnInspectorGUI()
         {
             DrawParameter(enable, "启用");
+            PropertyField(publishQueries);
             DrawDebug();
             if (HoVolumeEditorGUI.Section(ref showIdentityDebug, "身份写入诊断", LilUrpEditorSectionGui.EnumSummary(identityDebugMode)))
             {

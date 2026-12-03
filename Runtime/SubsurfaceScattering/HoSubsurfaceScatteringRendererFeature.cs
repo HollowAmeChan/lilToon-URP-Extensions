@@ -74,7 +74,8 @@ namespace lilToon.URP.Extensions.SubsurfaceScattering
         }
     }
 
-    [DisallowMultipleRendererFeature("Ho-SubsurfaceScattering")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.SSS, volumeControlsActivation = true)]
+    [Tooltip("根据 Volume 处理材质的次表面散射。")]
     public sealed class HoSubsurfaceScatteringRendererFeature : ScriptableRendererFeature
     {
         [SerializeField, InspectorName("Ho-SSS 设置")]

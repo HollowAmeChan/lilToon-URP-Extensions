@@ -36,6 +36,9 @@ namespace lilToon.URP.Extensions.Atmosphere
 
         [InspectorName("环境输入启用"), Tooltip("仅覆盖环境辐射输入，不关闭基础大气区域介质。\n\n未覆盖的运行参数沿用 Ho Atmosphere Feature 兜底值。")]
         public BoolParameter enable = new BoolParameter(true);
+
+        [InspectorName("启用"), Tooltip("为当前相机发布体积介质和所选环境输入。")]
+        public BoolParameter enableAtmosphere = new BoolParameter(false);
         public MinFloatParameter intensity = new MinFloatParameter(1, 0);
         public ColorParameter tint = new ColorParameter(Color.white, true, false, false);
         [Tooltip("世界空间水平旋转（度）；未覆盖时使用 feature 默认值。")]
@@ -43,7 +46,7 @@ namespace lilToon.URP.Extensions.Atmosphere
         public HoAtmosphereDebugModeParameter debugMode = new HoAtmosphereDebugModeParameter(HoAtmosphereDebugMode.Off);
         public BoolParameter debugInSceneView = new BoolParameter(true);
         public BoolParameter debugInGameView = new BoolParameter(true);
-        public bool IsActive() => enable.value;
+        public bool IsActive() => HoVolumeActivation.IsEnabled(this, enableAtmosphere);
         public bool IsTileCompatible() => false;
     }
 }

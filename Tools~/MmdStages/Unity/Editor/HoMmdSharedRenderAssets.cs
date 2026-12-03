@@ -200,8 +200,6 @@ public static class HoMmdSharedRenderAssets
         }
         ApplyFeatureOrder(renderer, ordered);
 
-        foreach (var screen in ordered.OfType<ScreenProcessRendererFeature>()) screen.UseVolumes = true;
-        foreach (var image in ordered.OfType<ImageProcessRendererFeature>()) image.UseVolumes = true;
         var rtgi = ordered.OfType<HoRTGIRendererFeature>().First();
         rtgi.SetActive(true);
         EditorUtility.SetDirty(renderer);

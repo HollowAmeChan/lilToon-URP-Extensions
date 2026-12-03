@@ -1,4 +1,3 @@
-using lilToon.URP.Extensions.Editor;
 using lilToon.URP.Extensions.PostProcessing;
 using UnityEditor;
 using UnityEngine;
@@ -8,151 +7,44 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
     [CustomEditor(typeof(ScreenProcessRendererFeature))]
     internal sealed class ScreenProcessRendererFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color SettingsColor = new Color(0.45f, 0.64f, 0.96f);
-        private static readonly Color SubjectColor = new Color(0.58f, 0.72f, 0.55f);
-        private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
-
-        private static bool showSettings;
         private static bool showSubjectMask;
-        private static bool showRuntime;
-
-        private SerializedProperty settingsProperty;
-        private SerializedProperty useVolumesProperty;
+        private SerializedProperty defaultLayerShader;
+        private SerializedProperty subjectLayerMask;
+        private SerializedProperty subjectMinRenderQueue;
+        private SerializedProperty subjectMaxRenderQueue;
+        private SerializedProperty subjectMaskShader;
 
         private void OnEnable()
         {
-            settingsProperty = serializedObject.FindProperty("settings");
-            useVolumesProperty = serializedObject.FindProperty("UseVolumes");
+            defaultLayerShader = serializedObject.FindProperty("settings.defaultLayerShader");
+            subjectLayerMask = serializedObject.FindProperty("settings.subjectLayerMask");
+            subjectMinRenderQueue = serializedObject.FindProperty("settings.subjectMinRenderQueue");
+            subjectMaxRenderQueue = serializedObject.FindProperty("settings.subjectMaxRenderQueue");
+            subjectMaskShader = serializedObject.FindProperty("settings.subjectMaskShader");
         }
 
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-
-            if (settingsProperty == null)
+            DrawProperty(defaultLayerShader, "默认图层 Shader");
+            showSubjectMask = EditorGUILayout.Foldout(showSubjectMask,
+                new GUIContent("投影备用遮罩", "区域遮罩不可用时使用的投影输入。"), true);
+            if (showSubjectMask)
             {
-                DrawDefaultInspector();
-                serializedObject.ApplyModifiedProperties();
-                return;
-            }
-
-            DrawSettings();
-            DrawSubjectMask();
-            DrawRuntimeStatus();
-
-            serializedObject.ApplyModifiedProperties();
-        }
-
-        private void DrawSettings()
-        {
-            SerializedProperty enabled = Find("enabled");
-            string summary = FormatEnabled(enabled) + " / " + FormatUseVolumes();
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showSettings, "RendererFeature", summary, SettingsColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                DrawProperty(useVolumesProperty, "使用 Volume");
-                DrawProperty(enabled, "启用");
-                DrawProperty(Find("defaultLayerShader"), "默认 Layer Shader");
-            }
-        }
-
-        private void DrawSubjectMask()
-        {
-            string summary = GetQueueSummary();
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showSubjectMask, "Subject Mask", summary, SubjectColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                DrawProperty(Find("subjectLayerMask"), "对象图层");
-                DrawProperty(Find("subjectMinRenderQueue"), "最小 Render Queue");
-                DrawProperty(Find("subjectMaxRenderQueue"), "最大 Render Queue");
-                DrawProperty(Find("subjectMaskShader"), "Mask Shader");
-            }
-        }
-
-        private static void DrawRuntimeStatus()
-        {
-            ScreenProcessRuntimeDiagnosticSnapshot snapshot = ScreenProcessRuntimeDiagnostics.CurrentSnapshot;
-            string summary = snapshot.IsValid
-                ? snapshot.WrittenLayerCount + "/" + snapshot.ActiveLayerCount + " 层"
-                : "暂无帧";
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行状态", summary, RuntimeColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                if (!snapshot.IsValid)
+                using (new EditorGUI.IndentLevelScope())
                 {
-                    EditorGUILayout.HelpBox("尚未记录 Ho-ScreenProcess 运行帧。进入 Play Mode，或让使用该 RendererFeature 的 Scene/Game camera 渲染一帧。", MessageType.Info);
-                    return;
+                    DrawProperty(subjectLayerMask, "对象层");
+                    DrawProperty(subjectMinRenderQueue, "最小渲染队列");
+                    DrawProperty(subjectMaxRenderQueue, "最大渲染队列");
+                    DrawProperty(subjectMaskShader, "遮罩 Shader");
                 }
-
-                EditorGUILayout.LabelField("帧", snapshot.FrameCount.ToString());
-                EditorGUILayout.LabelField("相机", snapshot.CameraName);
-                EditorGUILayout.LabelField("阶段", snapshot.Stage);
-                EditorGUILayout.LabelField("Active Layers", snapshot.ActiveLayerCount.ToString());
-                EditorGUILayout.LabelField("Written Layers", snapshot.WrittenLayerCount.ToString());
-                EditorGUILayout.LabelField("Active Back Buffer", snapshot.BackBufferActive ? "是" : "否");
-                EditorGUILayout.LabelField("Camera Color", LilUrpEditorSectionGui.FormatAvailable(snapshot.CameraColorAvailable));
-                DrawRequiredStatus("Mask Inputs (AC)", snapshot.RequiresCoverage, snapshot.CoverageAvailable);
-                DrawRequiredStatus("GeometryBuffer", snapshot.RequiresGeometryBuffer, snapshot.GeometryBufferAvailable);
-                DrawRequiredStatus("NormalDepth", snapshot.RequiresNormalDepth, snapshot.NormalDepthAvailable);
-                DrawRequiredStatus("Outline Visual Depth", snapshot.RequiresOutlineDepth, snapshot.OutlineDepthAvailable);
-                DrawRequiredStatus("SkyTexture", snapshot.RequiresSkyTexture, snapshot.SkyTextureAvailable);
-
-                EditorGUILayout.HelpBox(
-                    snapshot.Ready
-                        ? "当前层需要的区域遮罩覆盖率和 GeometryBuffer 输入均可用。"
-                        : "ScreenProcess 已降级：" + snapshot.Reason,
-                    snapshot.Ready ? MessageType.Info : MessageType.Warning);
             }
-        }
-
-        private static void DrawRequiredStatus(string label, bool required, bool available)
-        {
-            EditorGUILayout.LabelField(label, required ? LilUrpEditorSectionGui.FormatAvailable(available) : "未使用");
-        }
-
-        private SerializedProperty Find(string relativeName)
-        {
-            return settingsProperty?.FindPropertyRelative(relativeName);
+            serializedObject.ApplyModifiedProperties();
         }
 
         private static void DrawProperty(SerializedProperty property, string label)
         {
-            if (property != null)
-            {
-                EditorGUILayout.PropertyField(property, new GUIContent(label));
-            }
-        }
-
-        private static string FormatEnabled(SerializedProperty enabled)
-        {
-            return enabled != null && enabled.boolValue ? "开" : "关";
-        }
-
-        private string FormatUseVolumes()
-        {
-            return useVolumesProperty != null && useVolumesProperty.boolValue ? "Volume" : "手动";
-        }
-
-        private string GetQueueSummary()
-        {
-            SerializedProperty minQueue = Find("subjectMinRenderQueue");
-            SerializedProperty maxQueue = Find("subjectMaxRenderQueue");
-            return minQueue != null && maxQueue != null
-                ? minQueue.intValue + "-" + maxQueue.intValue
-                : "-";
+            EditorGUILayout.PropertyField(property, new GUIContent(label, property.tooltip));
         }
     }
 }

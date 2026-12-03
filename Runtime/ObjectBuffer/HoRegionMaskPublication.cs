@@ -45,15 +45,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 debugPass.Setup(runtimeSettings, debugMaterial, renderer.cameraColorTargetHandle);
         }
 
-#if UNITY_EDITOR
-        internal void PrepareMaterialSemantics(Camera camera) => materialSemantics.PrepareWriters(camera);
-#endif
-
         internal void Enqueue(ScriptableRenderer renderer, in RenderingData renderingData, HoObjectBufferVolume volume,
             RenderPassEvent? identityEvent)
         {
             Camera camera = renderingData.cameraData.camera;
-            materialSemantics.Enqueue(renderer, camera);
             HoAttributeCompositeConsumerRegistry.Remove(owner, camera);
             ResolveSettings(owner.MaskSettings, volume);
             if (!runtimeSettings.enabled)
@@ -63,6 +58,7 @@ namespace lilToon.URP.Extensions.ObjectBuffer
                 return;
             }
 
+            materialSemantics.Enqueue(renderer, camera);
             bool wantsDebug = WantsDebugView(runtimeSettings, renderingData.cameraData.cameraType);
             EnsureMaterials(wantsDebug);
             if (resolveMaterial == null)
@@ -103,13 +99,10 @@ namespace lilToon.URP.Extensions.ObjectBuffer
         private void ResolveSettings(HoAttributeCompositeSettings settings, HoObjectBufferVolume volume)
         {
             runtimeSettings.CopyFrom(settings);
-            if (settings == null)
-                runtimeSettings.enabled = false;
-            if (volume == null || !volume.active)
+            runtimeSettings.enabled = settings != null && HoVolumeActivation.IsEnabled(volume, volume?.enable)
+                && volume.publishQueries.value;
+            if (!runtimeSettings.enabled)
                 return;
-
-            if (volume.enable.overrideState && !volume.enable.value)
-                runtimeSettings.enabled = false;
             if (volume.maskDebugMode.overrideState) runtimeSettings.debugMode = volume.maskDebugMode.value;
             if (volume.maskDebugCategory.overrideState) runtimeSettings.debugCategory = volume.maskDebugCategory.value;
             if (volume.maskDebugTarget.overrideState) runtimeSettings.debugTarget = volume.maskDebugTarget.value;

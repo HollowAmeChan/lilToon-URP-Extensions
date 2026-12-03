@@ -41,10 +41,10 @@ namespace lilToon.URP.Extensions.PostProcessing
 #endif
         }
 
-        [InspectorName("Enable"), Tooltip("Enable the ScreenProcess subject/effect stack.")]
+        [InspectorName("启用"), Tooltip("启用屏幕处理图层栈。")]
         public BoolParameter Enable = new BoolParameter(false, BoolParameter.DisplayType.EnumPopup);
 
-        [InspectorName("场景视图"), Tooltip("Apply this ScreenProcess stack in Scene View.")]
+        [InspectorName("场景视图"), Tooltip("将屏幕处理图层应用到场景视图。")]
         public BoolParameter ShowInSceneView = new BoolParameter(true, false);
 
         [Tooltip("Ordered ScreenProcess layers. Unlike ImageProcess, these layers can consume semantic buffers.")]

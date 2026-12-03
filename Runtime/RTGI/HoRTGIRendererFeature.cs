@@ -14,7 +14,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.RTGI
 {
-    [DisallowMultipleRendererFeature("Ho-RTGI")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.RTGI, volumeControlsActivation = true)]
+    [Tooltip("按 Volume 计算实时全局光照。")]
     public sealed class HoRTGIRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoRTGISettings settings = new();
@@ -60,13 +61,14 @@ namespace lilToon.URP.Extensions.RTGI
             ScreenProcessRTLightingCompatibility.Reset(camera);
             Shader.SetGlobalFloat("_HoRTGIActive",0);Shader.SetGlobalTexture("_HoRTGIDiffuseTexture",Texture2D.blackTexture);
             Shader.SetGlobalTexture("_HoRTGIRawDiffuseTexture",Texture2D.blackTexture);
-            if(!isActive||!settings.enabled)foreach(var item in contexts.Values){item.historyValid=false;if(item.nrd!=null)item.nrd.historyValid=false;}
+            if(!isActive)foreach(var item in contexts.Values){item.historyValid=false;if(item.nrd!=null)item.nrd.historyValid=false;}
         }
         private HoRTGISettings ResolveSettings()
         {
             var active=new HoRTGISettings();active.CopyFrom(settings);
             var stack=VolumeManager.instance!=null?VolumeManager.instance.stack:null;
             var volume=stack?.GetComponent<HoRTGIVolume>();
+            active.enabled=HoVolumeActivation.IsEnabled(volume,volume?.enable);
             if(volume!=null&&volume.excludedRayMaterials.overrideState)
                 active.excludedRayMaterials=volume.excludedRayMaterials.value??System.Array.Empty<Material>();
             return active;
@@ -90,7 +92,7 @@ namespace lilToon.URP.Extensions.RTGI
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData data)
         {
             var camera=data.cameraData.camera;var volume=VolumeManager.instance.stack.GetComponent<HoRTGIVolume>();var active=ResolveSettings();
-            if(!active.enabled||(volume!=null&&volume.enable.overrideState&&!volume.enable.value)||data.cameraData.renderType!=CameraRenderType.Base
+            if(!active.enabled||data.cameraData.renderType!=CameraRenderType.Base
                 ||(camera.cameraType!=CameraType.Game&&(camera.cameraType!=CameraType.SceneView||!active.inSceneView)))
             {if(contexts.TryGetValue(camera,out var skipped)){skipped.historyValid=false;if(skipped.nrd!=null)skipped.nrd.historyValid=false;}return;}
             if(!HoRTScene.IsSupported||!SystemInfo.supportsRayTracing||shader==null||rayShader==null||createSceneProfile==null)

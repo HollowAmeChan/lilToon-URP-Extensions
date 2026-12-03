@@ -6,22 +6,19 @@ namespace lilToon.URP.Extensions.PostProcessing
     [Serializable]
     public sealed class ScreenProcessStackSettings
     {
-        [Tooltip("Skip the whole ScreenProcess stack without removing the renderer feature.")]
-        public bool enabled = true;
-
-        [Tooltip("Fallback shader used by ScreenProcess layers without an override.")]
+        [Tooltip("自定义材质图层未指定 Shader 时使用。在 Volume 中启用屏幕处理。")]
         public Shader defaultLayerShader;
 
-        [Tooltip("Compatibility fallback subject mask for Drop Shadow. The character coverage (AC/OB) mask is preferred when available.")]
+        [Tooltip("区域遮罩不可用时，投影备用遮罩包含的对象层。")]
         public LayerMask subjectLayerMask = -1;
 
-        [Tooltip("Lowest render queue included in the ScreenProcess subject mask.")]
+        [Tooltip("投影备用遮罩包含的最低渲染队列。")]
         public int subjectMinRenderQueue = 0;
 
-        [Tooltip("Highest render queue included in the ScreenProcess subject mask.")]
+        [Tooltip("投影备用遮罩包含的最高渲染队列。")]
         public int subjectMaxRenderQueue = (int)UnityEngine.Rendering.RenderQueue.GeometryLast;
 
-        [Tooltip("Override shader used to render ScreenProcess subjects into the internal mask texture.")]
+        [Tooltip("覆盖绘制投影备用遮罩时使用的 Shader。")]
         public Shader subjectMaskShader;
     }
 }

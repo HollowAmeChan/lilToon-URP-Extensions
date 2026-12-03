@@ -44,23 +44,23 @@ public static class HoMmdMaterialLighting
                 {
                     if (feature is lilToon.URP.Extensions.PostProcessing.ImageProcessRendererFeature image)
                     {
-                        bool previous = image.UseVolumes;
-                        image.UseVolumes = false;
-                        restore.Add(() => image.UseVolumes = previous);
+                        bool previous = image.isActive;
+                        image.SetActive(false);
+                        restore.Add(() => image.SetActive(previous));
                         imageProcess = true;
                     }
                     else if (feature is lilToon.URP.Extensions.RTGI.HoRTGIRendererFeature gi)
                     {
-                        bool previous = gi.Settings.enabled;
-                        gi.Settings.enabled = false;
-                        restore.Add(() => gi.Settings.enabled = previous);
+                        bool previous = gi.isActive;
+                        gi.SetActive(false);
+                        restore.Add(() => gi.SetActive(previous));
                         rtgi = true;
                     }
                     else if (feature is lilToon.URP.Extensions.VolumeLight.HoVolumeLightRendererFeature volumeLightFeature)
                     {
-                        bool previous = volumeLightFeature.FeatureSettings.enabled;
-                        volumeLightFeature.FeatureSettings.enabled = false;
-                        restore.Add(() => volumeLightFeature.FeatureSettings.enabled = previous);
+                        bool previous = volumeLightFeature.isActive;
+                        volumeLightFeature.SetActive(false);
+                        restore.Add(() => volumeLightFeature.SetActive(previous));
                         volumeLight = true;
                     }
                 }

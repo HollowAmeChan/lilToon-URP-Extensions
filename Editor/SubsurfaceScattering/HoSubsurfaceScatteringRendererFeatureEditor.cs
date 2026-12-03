@@ -1,4 +1,3 @@
-using lilToon.URP.Extensions.Editor;
 using lilToon.URP.Extensions.SubsurfaceScattering;
 using UnityEditor;
 using UnityEngine;
@@ -8,15 +7,10 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
     [CustomEditor(typeof(HoSubsurfaceScatteringRendererFeature))]
     internal sealed class HoSubsurfaceScatteringRendererFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
-        private static readonly Color ProfileColor = new Color(0.42f, 0.72f, 0.58f);
-        private static readonly Color DebugColor = new Color(0.86f, 0.62f, 0.38f);
-        private static readonly Color AdvancedColor = new Color(0.62f, 0.58f, 0.78f);
-
-        private static bool showRuntime;
-        private static bool showProfiles;
-        private static bool showDebug;
-        private static bool showAdvanced;
+        private bool showDefaults = true;
+        private bool showProfiles;
+        private bool showAdvanced;
+        private bool showStatus;
 
         private SerializedProperty settingsProperty;
 
@@ -30,48 +24,34 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
             serializedObject.Update();
 
             if (settingsProperty == null)
-            {
-                DrawDefaultInspector();
-                serializedObject.ApplyModifiedProperties();
                 return;
-            }
 
-            DrawRuntime();
+            DrawDefaults();
             DrawProfiles();
-            DrawDebug();
             DrawAdvanced();
+            if (HoVolumeEditorGUI.Section(ref showStatus, "运行状态"))
+                using (new EditorGUI.IndentLevelScope())
+                    DrawRuntimeDiagnostics();
 
             serializedObject.ApplyModifiedProperties();
         }
 
-        private void DrawRuntime()
+        private void DrawDefaults()
         {
-            SerializedProperty renderScale = Find("renderScale");
-            SerializedProperty quality = Find("quality");
-            SerializedProperty strength = Find("strength");
-            string summary = $"{FormatFloat(strength)} / {LilUrpEditorSectionGui.EnumName(renderScale)} / {LilUrpEditorSectionGui.EnumName(quality)}";
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行默认值", summary, RuntimeColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showDefaults, "散射默认值", "启用、覆盖和调试由当前相机的 Ho SSS Volume 控制。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
-                EditorGUILayout.LabelField("启用开关在相机的 Ho SSS Volume 中。", EditorStyles.wordWrappedMiniLabel);
-                DrawProperty(renderScale);
-                DrawProperty(quality);
-                DrawProperty(strength);
-                DrawRuntimeDiagnostics();
+                DrawProperty("renderScale");
+                DrawProperty("quality");
+                DrawProperty("strength");
             }
         }
 
         private static void DrawRuntimeDiagnostics()
         {
             HoSubsurfaceScatteringRuntimeDiagnosticSnapshot snapshot = HoSubsurfaceScatteringRuntimeDiagnostics.CurrentSnapshot;
-            EditorGUILayout.Space(4.0f);
-            EditorGUILayout.LabelField("运行状态", EditorStyles.boldLabel);
-
             if (!snapshot.IsValid)
             {
                 EditorGUILayout.LabelField(new GUIContent("状态", "让使用此 RendererFeature 的 Scene/Game camera 渲染一帧后更新。"), new GUIContent("尚无记录"));
@@ -82,8 +62,8 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
             EditorGUILayout.LabelField("相机", snapshot.CameraName);
             EditorGUILayout.LabelField("阶段", snapshot.Stage);
             EditorGUILayout.LabelField("Camera Color", FormatAvailable(snapshot.CameraColorAvailable));
-            EditorGUILayout.LabelField("Coverage (AC/OB)", FormatAvailable(snapshot.CoverageAvailable));
-            EditorGUILayout.LabelField("GeometryBuffer", FormatAvailable(snapshot.GeometryBufferAvailable));
+            EditorGUILayout.LabelField("Region Mask 覆盖率", FormatAvailable(snapshot.CoverageAvailable));
+            EditorGUILayout.LabelField("Geometry Buffer", FormatAvailable(snapshot.GeometryBufferAvailable));
 
             if (!snapshot.Ready)
                 EditorGUILayout.HelpBox("Ho-SSS 已跳过：" + snapshot.Reason, MessageType.Warning);
@@ -92,44 +72,21 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
         private void DrawProfiles()
         {
             SerializedProperty profiles = Find("profiles");
-            string summary = $"{CountEnabledProfiles(profiles)} 个启用";
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showProfiles, "Diffusion Profiles", summary, ProfileColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showProfiles, "扩散配置", "按材质的 SSS 配置 ID 选择散射参数。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
                 DrawProperty(profiles, includeChildren: true);
             }
         }
 
-        private void DrawDebug()
-        {
-            SerializedProperty debugMode = Find("debugMode");
-            string summary = LilUrpEditorSectionGui.EnumName(debugMode);
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDebug, "调试", summary, DebugColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                DrawProperty(debugMode);
-                DrawProperty("renderInSceneView");
-            }
-        }
-
         private void DrawAdvanced()
         {
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showAdvanced, "高级/兼容", "时机、fallback、透射补偿", AdvancedColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showAdvanced, "高级", "绘制资源，以及配置 ID 未命中时的扩散和透射。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
                 EditorGUILayout.LabelField("调度", EditorStyles.boldLabel);
                 DrawProperty("sourcePassEvent");
@@ -176,32 +133,6 @@ namespace lilToon.URP.Extensions.Editor.SubsurfaceScattering
             {
                 EditorGUILayout.PropertyField(property, includeChildren);
             }
-        }
-
-        private static string FormatFloat(SerializedProperty property)
-        {
-            return property != null ? property.floatValue.ToString("0.##") : "-";
-        }
-
-        private static int CountEnabledProfiles(SerializedProperty profiles)
-        {
-            if (profiles == null || !profiles.isArray)
-            {
-                return 0;
-            }
-
-            int count = 0;
-            for (int i = 0; i < profiles.arraySize; i++)
-            {
-                SerializedProperty profile = profiles.GetArrayElementAtIndex(i);
-                SerializedProperty enabled = profile?.FindPropertyRelative("enabled");
-                if (enabled != null && enabled.boolValue)
-                {
-                    count++;
-                }
-            }
-
-            return count;
         }
 
         private static string FormatAvailable(bool available)

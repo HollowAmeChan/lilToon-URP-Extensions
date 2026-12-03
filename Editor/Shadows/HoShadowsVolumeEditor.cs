@@ -23,6 +23,7 @@ namespace lilToon.URP.Extensions.Editor.Shadows
         private SerializedDataParameter characterResolution;
         private SerializedDataParameter characterSoftnessRadius;
         private SerializedDataParameter rayTracedShadows;
+        private SerializedDataParameter managedRayTracedShadows;
         private SerializedDataParameter rayReconstruction;
         private SerializedDataParameter rayAngularDiameter;
         private SerializedDataParameter raySamples;
@@ -45,6 +46,7 @@ namespace lilToon.URP.Extensions.Editor.Shadows
             characterResolution = Unpack(fetch.Find(x => x.characterResolution));
             characterSoftnessRadius = Unpack(fetch.Find(x => x.characterSoftnessRadius));
             rayTracedShadows = Unpack(fetch.Find(x => x.rayTracedShadows));
+            managedRayTracedShadows = Unpack(fetch.Find(x => x.managedRayTracedShadows));
             rayReconstruction = Unpack(fetch.Find(x => x.rayTracedReconstruction));
             rayAngularDiameter = Unpack(fetch.Find(x => x.rayTracedAngularDiameter));
             raySamples = Unpack(fetch.Find(x => x.rayTracedSamplesPerPixel));
@@ -78,7 +80,8 @@ namespace lilToon.URP.Extensions.Editor.Shadows
 
             if (HoVolumeEditorGUI.Section(ref showRayTraced, "光追阴影（RT Shadow）"))
             {
-                Draw(rayTracedShadows, "光线追踪阴影", "显式关闭时，Full 不接收当前相机的 RT 阴影。独立 Ho-RTShadow 由自身控制生产。");
+                PropertyField(rayTracedShadows);
+                PropertyField(managedRayTracedShadows);
                 Draw(rayReconstruction, "阴影重建");
                 Draw(rayAngularDiameter, "默认光源角直径（度）");
                 Draw(raySamples, "原始参考样本数");

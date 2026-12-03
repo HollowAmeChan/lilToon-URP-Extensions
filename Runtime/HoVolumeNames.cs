@@ -22,5 +22,6 @@ namespace lilToon.URP.Extensions
         public const string SSS = "Ho SSS";
         public const string SurfaceBuffer = "Ho Geometry Buffer";
         public const string VolumeLight = "Ho VolumeLight";
+        public const string WeightedOIT = "Ho Weighted OIT";
     }
 }

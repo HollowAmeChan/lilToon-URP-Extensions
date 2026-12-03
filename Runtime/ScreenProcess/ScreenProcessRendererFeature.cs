@@ -12,7 +12,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.PostProcessing
 {
-    [DisallowMultipleRendererFeature("Ho-ScreenProcess")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.ScreenProcess, volumeControlsActivation = true)]
+    [Tooltip("应用 Volume 中使用几何和区域遮罩的屏幕效果。")]
     [ExecuteAlways]
     public sealed class ScreenProcessRendererFeature : ScriptableRendererFeature
     {
@@ -35,26 +36,18 @@ namespace lilToon.URP.Extensions.PostProcessing
         private ScreenProcessRTLightingPass rtLightingPass;
         private ScreenProcessSemanticBufferReleasePass semanticBufferReleasePass;
 
-        [Tooltip("The renderer feature installs the pass, and Volume profiles provide the active ScreenProcess stack.")]
-        public bool UseVolumes = true;
-
-        public static bool IsUseVolumes { get; private set; } = true;
-
         public ScreenProcessStackSettings Settings => settings;
 
         public override void Create()
         {
             HoAttributeCompositeConsumerRegistry.EnsureInitialized();
-            IsUseVolumes = UseVolumes;
             pass = new ScreenProcessPass("Ho-ScreenProcess AfterURP BeforeImageProcess");
             rtLightingPass = new ScreenProcessRTLightingPass();
             semanticBufferReleasePass = new ScreenProcessSemanticBufferReleasePass();
-            EnsureRTLightingMaterial();
         }
 
         public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
         {
-            EnsureRTLightingMaterial();
             ScreenProcessStackVolume volume = GetVolumeComponent();
             if (!ShouldRender(in renderingData, volume))
             {
@@ -70,10 +63,14 @@ namespace lilToon.URP.Extensions.PostProcessing
             }
 
             BuildRuntimeLayers(volume, renderingData.cameraData.camera);
+            ScreenProcessRTLightingConsumerSettings rtSettings =
+                ScreenProcessRTLightingConsumerSettings.FromLayers(runtimeRTLightingLayers);
+            if (rtSettings.HasAny)
+                EnsureRTLightingMaterial();
             rtLightingPass?.Setup(
                 rtLightingMaterial,
                 renderer.cameraColorTargetHandle,
-                ScreenProcessRTLightingConsumerSettings.FromLayers(runtimeRTLightingLayers));
+                rtSettings);
             SetupCompatibilityPass(pass, renderer.cameraColorTargetHandle, renderer.cameraDepthTargetHandle, runtimeLayers);
         }
 
@@ -97,6 +94,8 @@ namespace lilToon.URP.Extensions.PostProcessing
             BuildRuntimeLayers(volume, renderingData.cameraData.camera);
             ScreenProcessRTLightingConsumerSettings rtSettings =
                 ScreenProcessRTLightingConsumerSettings.FromLayers(runtimeRTLightingLayers);
+            if (rtSettings.HasAny)
+                EnsureRTLightingMaterial();
             // Targets are bound in SetupRenderPasses. AddRenderPasses only
             // refreshes the frame-local layer snapshot and must not clear the
             // already-bound Compatibility camera target.
@@ -145,8 +144,7 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         private bool ShouldRender(in RenderingData renderingData, ScreenProcessStackVolume volume)
         {
-            IsUseVolumes = UseVolumes;
-            if (settings == null || !settings.enabled || !UseVolumes)
+            if (settings == null)
             {
                 return false;
             }
@@ -162,14 +160,9 @@ namespace lilToon.URP.Extensions.PostProcessing
 
         private string GetSkipReason(in RenderingData renderingData, ScreenProcessStackVolume volume)
         {
-            if (settings == null || !settings.enabled)
+            if (settings == null)
             {
-                return "Feature 已关闭。";
-            }
-
-            if (!UseVolumes)
-            {
-                return "Volume 模式已关闭。";
+                return "缺少 Renderer 屏幕处理配置。";
             }
 
             if (volume == null)

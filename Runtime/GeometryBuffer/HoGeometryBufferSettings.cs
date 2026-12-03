@@ -8,7 +8,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
     [Serializable]
     public sealed class HoGeometryBufferSettings
     {
-        [InspectorName("Enabled")]
+        [HideInInspector] // Retained for serialized Renderer Data migration.
         public bool enabled = true;
 
         [InspectorName("Layer Mask")]
@@ -30,7 +30,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         [InspectorName("Render Scale")]
         public HoGeometryBufferRenderScale renderScale = HoGeometryBufferRenderScale.Full;
 
-        [InspectorName("Enable Sky Buffer")]
+        [HideInInspector]
         public bool enableSkyBuffer;
 
         [InspectorName("Sky Render Scale")]
@@ -45,20 +45,20 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         [InspectorName("Debug Shader")]
         public Shader debugShader;
 
-        [InspectorName("Debug Mode")]
+        [HideInInspector]
         public HoGeometryBufferDebugMode debugMode = HoGeometryBufferDebugMode.Off;
 
-        [InspectorName("Debug In Scene View")]
+        [HideInInspector]
         public bool debugInSceneView = true;
 
-        [InspectorName("Debug In Game View")]
+        [HideInInspector]
         public bool debugInGameView;
 
-        [InspectorName("Debug Depth Near")]
+        [HideInInspector]
         [Min(0.0f)]
         public float debugDepthNear = 0.0f;
 
-        [InspectorName("Debug Depth Far")]
+        [HideInInspector]
         [Min(0.0001f)]
         public float debugDepthFar = 25.0f;
     }

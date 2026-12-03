@@ -7,7 +7,8 @@ using UnityEngine.Rendering.Universal;
 namespace lilToon.URP.Extensions.Debugging
 {
     // Keep this type and script GUID so existing renderer assets remain valid.
-    [DisallowMultipleRendererFeature("Ho-DebugPerformance")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.DebugHUD, volumeControlsActivation = true)]
+    [Tooltip("在 Volume 选择性能面板与视图。")]
     public sealed class HoDebugTileRendererFeature : ScriptableRendererFeature
     {
         // Legacy constants/field are retained for serialized renderer compatibility.
@@ -58,19 +59,17 @@ namespace lilToon.URP.Extensions.Debugging
         private void ResolveVolume(out bool resolvedEnabled, out bool resolvedGameView, out bool resolvedSceneView,
             out HoDebugTilePerformanceMode resolvedPerformanceMode)
         {
-            resolvedEnabled = enabled;
+            resolvedEnabled = false;
             resolvedGameView = enabledForGameView;
             resolvedSceneView = enabledForSceneView;
             resolvedPerformanceMode = performanceMode;
 
             VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
             HoDebugTileVolume volume = stack != null ? stack.GetComponent<HoDebugTileVolume>() : null;
-            if (volume == null)
-            {
+            if (volume == null || !volume.active)
                 return;
-            }
 
-            if (volume.enable.overrideState) resolvedEnabled = volume.enable.value;
+            resolvedEnabled = HoVolumeActivation.IsEnabled(volume, volume.enable);
             if (volume.performance.overrideState) resolvedPerformanceMode = volume.performance.value;
             if (volume.debugInSceneView.overrideState) resolvedSceneView = volume.debugInSceneView.value;
             if (volume.debugInGameView.overrideState) resolvedGameView = volume.debugInGameView.value;

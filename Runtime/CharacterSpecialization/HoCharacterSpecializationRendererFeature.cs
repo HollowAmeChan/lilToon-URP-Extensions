@@ -12,13 +12,14 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
-    [DisallowMultipleRendererFeature("Ho-CharacterSpecialization")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.CharacterSpecialization, volumeControlsActivation = true)]
+    [Tooltip("安装角色捕获与合成。用同名 Volume 控制效果和调试。")]
     public sealed class HoCharacterSpecializationRendererFeature : ScriptableRendererFeature
     {
         [SerializeField]
         private HoCharacterSpecializationSettings settings = new HoCharacterSpecializationSettings();
 
-        [SerializeField]
+        [SerializeField, HideInInspector]
         private bool captureShadowInputsEnabled;
 
         private readonly HoCharacterSpecializationRenderTargets renderTargets = new HoCharacterSpecializationRenderTargets();
@@ -98,17 +99,21 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-            HoAttributeCompositeConsumerRegistry.Remove(this, renderingData.cameraData.camera);
-            HoCharacterSpecializationSettings activeSettings = ResolveSettings(in renderingData);
-            // Receiver AO overlays opaque color independently of HoAO and the AC/capture chain.
-            var effects = GetVolumeComponent()?.Effects.value;
-            var rimConfiguration = effects != null ? effects.RimLightConfiguration : HoCharacterRimConfiguration.Default;
-            rimConfiguration.enabled &= activeSettings != null && activeSettings.enabled;
-            rimLightPass.Setup(rimConfiguration, renderingData.cameraData.camera);
-            renderer.EnqueuePass(rimLightPass);
-            if (activeSettings != null && activeSettings.enabled && effects != null && effects.capsuleAOEnabled)
+            Camera camera = renderingData.cameraData.camera;
+            HoCharacterSpecializationRuntimeDiagnostics.RecordFeature(this);
+            HoAttributeCompositeConsumerRegistry.Remove(this, camera);
+            HoCharacterSpecializationVolume volume = GetVolumeComponent();
+            HoCharacterSpecializationSettings activeSettings = ResolveSettings(in renderingData, volume);
+            if (activeSettings != null && volume.Effects.value.rimLightEnabled)
             {
-                capsuleAOPass.Setup(effects);
+                rimLightPass.Setup(volume.Effects.value.RimLightConfiguration, camera);
+                renderer.EnqueuePass(rimLightPass);
+            }
+            else rimLightPass?.SetInactive(camera);
+            // Capsule AO overlays opaque color independently of the capture chain.
+            if (activeSettings != null && volume.Effects.value.capsuleAOEnabled)
+            {
+                capsuleAOPass.Setup(volume.Effects.value);
                 renderer.EnqueuePass(capsuleAOPass);
             }
             else capsuleAOPass?.SetInactive();
@@ -180,6 +185,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
         protected override void Dispose(bool disposing)
         {
+            HoCharacterSpecializationRuntimeDiagnostics.ForgetFeature(this);
             HoAttributeCompositeConsumerRegistry.Remove(this);
             pass?.Dispose();
             pass = null;
@@ -211,7 +217,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
 
         private bool ShouldRender(in RenderingData renderingData, HoCharacterSpecializationSettings activeSettings)
         {
-            if (activeSettings == null || !activeSettings.enabled)
+            if (activeSettings == null)
             {
                 return false;
             }
@@ -237,11 +243,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 return "Volume 未启用或当前相机未激活角色特化。";
             }
 
-            if (!activeSettings.enabled)
-            {
-                return "Feature 已关闭。";
-            }
-
             if (!activeSettings.eyeRevealEnabled
                 && !activeSettings.hairDropShadowEnabled
                 && !activeSettings.faceHairDiffuseEnabled
@@ -259,15 +260,22 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         }
 
         private HoCharacterSpecializationSettings ResolveSettings(in RenderingData renderingData)
+            => ResolveSettings(in renderingData, GetVolumeComponent());
+
+        private HoCharacterSpecializationSettings ResolveSettings(in RenderingData renderingData, HoCharacterSpecializationVolume volume)
         {
-            HoCharacterSpecializationVolume volume = GetVolumeComponent();
-            if (volume == null || !volume.IsActiveForCamera(renderingData.cameraData.cameraType))
+            CameraType cameraType = renderingData.cameraData.cameraType;
+            if (volume == null || !volume.IsActiveForCamera(cameraType))
             {
                 return null;
             }
 
             runtimeSettings.CopyFrom(settings);
             volume.CopyEffectsTo(runtimeSettings);
+            if (volume.scalePixelEffectsWithResolution.overrideState)
+                runtimeSettings.scalePixelEffectsWithResolution = volume.scalePixelEffectsWithResolution.value;
+            bool showDebug = cameraType == CameraType.SceneView ? volume.debugInSceneView.value : volume.debugInGameView.value;
+            runtimeSettings.debugMode = showDebug ? volume.debugMode.value : HoCharacterSpecializationDebugMode.Off;
             return runtimeSettings;
         }
 

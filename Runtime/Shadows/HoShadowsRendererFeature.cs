@@ -26,7 +26,8 @@ namespace lilToon.URP.Extensions.Shadows
         }
     }
 
-    [DisallowMultipleRendererFeature("Ho-Shadows")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.Shadows, volumeControlsActivation = true)]
+    [Tooltip("汇总场景、角色和 RT 阴影。")]
     public sealed class HoShadowsRendererFeature : ScriptableRendererFeature
     {
         [SerializeField, Range(0, 16)] private int additionalLightBudget = 4;
@@ -138,21 +139,20 @@ namespace lilToon.URP.Extensions.Shadows
         {
             preCullCamera = null;
             preCullVolumeStack = null;
-            if (!rayTracedShadows || rayTracedShadowSettings == null || !rayTracedShadowSettings.enabled)
-                ReleaseRayTracedProducer();
             if (!SupportsOpaqueCamera(renderer, cameraData))
                 return;
 
             preCullVolumeStack = ResolveVolumeStack(cameraData);
             preCullCamera = cameraData.camera;
-            if (!rayTracedShadows || rayTracedShadowSettings == null || !rayTracedShadowSettings.enabled
-                || !SystemInfo.supportsRayTracing)
+            var volume = HoShadowsVolume.GetActive(preCullVolumeStack);
+            if (volume?.ProducesRayTracedShadows != true || rayTracedShadowSettings == null || !SystemInfo.supportsRayTracing)
+            {
+                rayProducer?.DisableCamera(renderer, cameraData.camera);
                 return;
+            }
 
             if (rayProducer == null)
             {
-                if (!HoShadowsVolume.ResolveRayTracedEnable(preCullVolumeStack, rayTracedShadowSettings.enabled))
-                    return;
                 if (rayResolvePass == null)
                     return;
                 rayProducer = new HoRTShadowProducer(this);
@@ -174,16 +174,15 @@ namespace lilToon.URP.Extensions.Shadows
             preCullCamera = null;
             preCullVolumeStack = null;
             HoShadowsVolume volume = HoShadowsVolume.GetActive(stack);
-            if (!HoShadowsVolume.Value(volume?.enable, true))
+            if (!HoVolumeActivation.IsEnabled(volume, volume?.enable))
             {
-                renderer.EnqueuePass(disableCapturePass);
-                rayProducer?.AddRenderPasses(renderer, ref renderingData);
-                EnqueueDebug(renderer, cameraData.camera, volume);
+                if (volume?.enable.overrideState == true)
+                    renderer.EnqueuePass(disableCapturePass);
                 return;
             }
 
             bool characterAtlasScheduled = false;
-            if (managedCharacterShadows && characterSettings != null)
+            if (volume.characterShadows.value && characterSettings != null)
             {
                 if (HoCharacterShadow.Active.Count != 0)
                 {
@@ -224,10 +223,10 @@ namespace lilToon.URP.Extensions.Shadows
                 additionalPass.Budget = Mathf.Min(budget, 16);
                 renderer.EnqueuePass(additionalPass);
             }
-            if (rayTracedShadows && rayProducer != null)
+            if (volume.ProducesRayTracedShadows && rayProducer != null)
                 rayProducer.AddRenderPasses(renderer, ref renderingData);
             // A standalone producer can publish the same camera resources without a managed request.
-            if (rayResolvePass != null && HoShadowsVolume.Value(volume?.rayTracedShadows, true))
+            if (rayResolvePass != null && volume.rayTracedShadows.value)
                 renderer.EnqueuePass(rayResolvePass);
             if (bindOpaque != null)
             {
@@ -235,10 +234,10 @@ namespace lilToon.URP.Extensions.Shadows
                 renderer.EnqueuePass(clearOpaque);
             }
             var universal = (UniversalRenderer)renderer;
-            bool early = earlyTransparentShadows && HoShadowsVolume.Value(volume?.earlyTransparentShadows, true)
+            bool early = volume.earlyTransparentShadows.value
                 && universal.TryGetEarlyTransparentShadowLayerMask(in renderingData.cameraData, out _);
-            bool transparent = transparentEyeShadows && HoShadowsVolume.Value(volume?.transparentEyeShadows, true);
-            bool oit = weightedOitShadows && HoShadowsVolume.Value(volume?.weightedOitShadows, true);
+            bool transparent = volume.transparentEyeShadows.value;
+            bool oit = volume.weightedOitShadows.value;
             if ((early || transparent || oit) && universal.shadowTransparentReceive && SetupLayeredShadows())
             {
                 if (early)

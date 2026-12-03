@@ -283,6 +283,7 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
         private SerializedProperty layers;
         private SerializedProperty layerValues;
         private ReorderableList layerList;
+        private static bool showDebug;
 
         public override void OnEnable()
         {
@@ -320,11 +321,42 @@ namespace lilToon.URP.Extensions.Editor.PostProcessing
             PropertyField(replaceBuiltinPostProcessing, new GUIContent("仅使用 Ho 后处理"));
             PropertyField(showInSceneView, new GUIContent("场景视图"));
             if (enable.value.boolValue && ((ImageProcessStackVolume)target).active)
-                SceneViewPostProcessingNotice.Draw(showInSceneView.value.boolValue, replaceBuiltinPostProcessing.value.boolValue);
+            {
+                bool? hoOnly = replaceBuiltinPostProcessing.overrideState.boolValue
+                    ? replaceBuiltinPostProcessing.value.boolValue
+                    : null;
+                SceneViewPostProcessingNotice.Draw(showInSceneView.value.boolValue, hoOnly);
+            }
             EditorGUILayout.Space(4.0f);
             EnsureEffectBrowser();
             EffectBrowserView.Draw(effectBrowserCatalog, effectBrowserState, DrawLayerList);
+            DrawDebug();
             serializedObject.ApplyModifiedProperties();
+        }
+
+        private static void DrawDebug()
+        {
+            if (!HoVolumeEditorGUI.Section(ref showDebug, "调试", "显示最近一次相机运行图像处理的记录。"))
+                return;
+
+            ImageProcessRuntimeDiagnosticSnapshot snapshot = ImageProcessRuntimeDiagnostics.CurrentSnapshot;
+            using (new EditorGUI.IndentLevelScope())
+            {
+                if (!snapshot.IsValid)
+                {
+                    EditorGUILayout.LabelField("状态", "暂无相机记录");
+                    return;
+                }
+
+                EditorGUILayout.LabelField(new GUIContent("状态"),
+                    new GUIContent(snapshot.Ready ? "正常" : "已跳过", snapshot.Reason));
+                EditorGUILayout.LabelField(new GUIContent("最近一帧"),
+                    new GUIContent($"{snapshot.CameraName} · {snapshot.FrameCount}", snapshot.Stage));
+                EditorGUILayout.LabelField(new GUIContent("已写入图层", "已写入图层数 / 有效图层数。"),
+                    new GUIContent($"{snapshot.WrittenLayerCount} / {snapshot.ActiveLayerCount}"));
+                EditorGUILayout.LabelField("相机颜色", snapshot.BackBufferActive ? "后备缓冲" :
+                    LilUrpEditorSectionGui.FormatAvailable(snapshot.CameraColorAvailable));
+            }
         }
 
         // ------------------------------------------------------------------ effect browser

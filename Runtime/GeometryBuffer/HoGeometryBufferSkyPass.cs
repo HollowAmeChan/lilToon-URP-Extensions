@@ -172,7 +172,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private bool ShouldRender()
         {
             return settings != null &&
-                settings.enableSkyBuffer &&
                 renderTargets != null &&
                 skyCaptureMaterial != null;
         }

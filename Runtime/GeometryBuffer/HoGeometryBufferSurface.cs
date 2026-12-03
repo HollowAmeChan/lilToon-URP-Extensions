@@ -14,12 +14,11 @@ namespace lilToon.URP.Extensions.GeometryBuffer
     internal sealed class HoGeometryBufferSurface : IDisposable
     {
         private readonly HoGeometryBufferRendererFeature owner;
-        private readonly HoSurfaceBufferSettings runtimeSettings = new HoSurfaceBufferSettings();
         private readonly HoSurfaceBufferDebugPass debugPass;
         private Material debugMaterial;
         private Shader debugShader;
         private bool warnedMissingDebugShader;
-
+        private HoSurfaceBufferSettings debugSettings;
         private bool wasEnqueued;
 
         internal HoGeometryBufferSurface(HoGeometryBufferRendererFeature owner)
@@ -29,25 +28,24 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             debugPass = new HoSurfaceBufferDebugPass();
         }
 
-        internal void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
+        internal void SetupRenderPasses(ScriptableRenderer renderer)
         {
-            if (wasEnqueued && debugMaterial != null && WantsDebugView(runtimeSettings, renderingData.cameraData.cameraType))
-                debugPass.Setup(runtimeSettings, debugMaterial, renderer.cameraColorTargetHandle);
+            if (debugSettings != null)
+                debugPass.Setup(debugSettings, debugMaterial, renderer.cameraColorTargetHandle);
         }
 
-        internal void ResetCameraState(Camera camera)
+        internal void ResetCameraState()
         {
-            if (!wasEnqueued && owner.SurfaceSettings?.enabled != true)
-                return;
-
-            ResetOutputGlobals();
+            if (wasEnqueued)
+                ResetOutputGlobals();
         }
 
-        internal void Enqueue(ScriptableRenderer renderer, in RenderingData renderingData)
+        internal void Enqueue(ScriptableRenderer renderer, in RenderingData renderingData,
+            HoSurfaceBufferSettings activeSettings, bool allowDebug)
         {
             Camera camera = renderingData.cameraData.camera;
-            HoSurfaceBufferSettings settings = owner.SurfaceSettings;
-            if (settings?.enabled != true)
+            debugSettings = null;
+            if (activeSettings == null)
             {
                 if (!wasEnqueued)
                     return;
@@ -57,10 +55,9 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             }
 
             HoAttributeCompositeConsumerRegistry.Remove(owner, camera);
-            HoSurfaceBufferSettings activeSettings = ResolveSettings(settings);
             wasEnqueued = true;
 
-            if (WantsDebugView(activeSettings, renderingData.cameraData.cameraType))
+            if (allowDebug && WantsDebugView(activeSettings, renderingData.cameraData.cameraType))
             {
                 EnsureDebugMaterial();
                 if (debugMaterial != null)
@@ -74,7 +71,8 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                     HoAttributeCompositeConsumerRegistry.DeclareForCamera(renderingData.cameraData.camera, owner, "Geometry Buffer Material Surface Debug",
                         Array.Empty<HoACQueryDescriptor>(), null, demand, 0,
                         (demand & HoACDemandResources.LegacySemantic) != 0 ? 255u : 0u);
-                    debugPass.Setup(activeSettings, debugMaterial, null);
+                    debugSettings = activeSettings;
+                    debugPass.Setup(debugSettings, debugMaterial, null);
                     debugPass.Enqueue(renderer, renderingData.cameraData.camera, HoGeometryBufferDebugViewInfo.Performance);
                 }
             }
@@ -100,27 +98,6 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private static void ResetOutputGlobals()
         {
             HoGeometryMaterialRenderGraphResources.ResetGlobalState();
-        }
-
-        private HoSurfaceBufferSettings ResolveSettings(HoSurfaceBufferSettings settings)
-        {
-            runtimeSettings.CopyFrom(settings);
-            HoSurfaceBufferVolume volume = GetVolumeComponent();
-            if (volume == null || !volume.IsActive())
-            {
-                return runtimeSettings;
-            }
-
-            runtimeSettings.debugMode = volume.debugMode.value;
-            runtimeSettings.debugInSceneView = volume.debugInSceneView.value;
-            runtimeSettings.debugInGameView = volume.debugInGameView.value;
-            return runtimeSettings;
-        }
-
-        private static HoSurfaceBufferVolume GetVolumeComponent()
-        {
-            VolumeStack stack = VolumeManager.instance != null ? VolumeManager.instance.stack : null;
-            return stack != null ? stack.GetComponent<HoSurfaceBufferVolume>() : null;
         }
 
         private static bool WantsDebugView(HoSurfaceBufferSettings activeSettings, CameraType cameraType)

@@ -25,9 +25,6 @@ namespace lilToon.URP.Extensions.AttributeComposite
         private Material reduce;
         private bool writersSupported;
         private string writerStatus;
-        #if UNITY_EDITOR
-        private int preparedCameraId;
-        #endif
         private static readonly int IdentitySamplesId = Shader.PropertyToID("_HoCorrelatedIdentitySamples");
         private static readonly int SurfaceSamplesId = Shader.PropertyToID("_HoCorrelatedSurfaceSamples");
         private static readonly int Id0Id = Shader.PropertyToID("_HoCorrelatedId0");
@@ -40,32 +37,15 @@ namespace lilToon.URP.Extensions.AttributeComposite
             public Material material;
             public int samples;
         }
-        public void Setup(HoSurfaceBufferSettings active, FilteringSettings filter, Camera camera)
+        public void Setup(HoSurfaceBufferSettings active, FilteringSettings filter)
         {
-#if UNITY_EDITOR
-            // Keep a cold camera approximate even if compilation finishes during its culling.
-            bool alreadyPrepared = camera != null && preparedCameraId == camera.GetInstanceID() &&
-                ReferenceEquals(settings, active);
-#endif
             settings = active;
             filtering = filter;
             renderPassEvent = active.passEvent;
             ConfigureInput(ScriptableRenderPassInput.None);
-#if UNITY_EDITOR
-            if (alreadyPrepared)
-                return;
-#endif
             writersSupported = WritersSupported(out writerStatus);
         }
         public void Dispose() { CoreUtils.Destroy(reduce); reduce = null; }
-        #if UNITY_EDITOR
-        internal void PrepareWriterVariants(HoSurfaceBufferSettings active, Camera camera)
-        {
-            settings = active;
-            preparedCameraId = camera != null ? camera.GetInstanceID() : 0;
-            writersSupported = WritersSupported(out writerStatus);
-        }
-        #endif
         public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
         {
             HoRegionMaskSemanticPrecisionDiagnostics.Publish(renderingData.cameraData.camera, 0, "Compatibility path uses pixel semantics");

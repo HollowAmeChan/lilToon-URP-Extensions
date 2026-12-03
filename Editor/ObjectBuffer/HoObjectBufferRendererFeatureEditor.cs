@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using lilToon.URP.Extensions.AttributeComposite;
-using lilToon.URP.Extensions.SurfaceBuffer;
 using lilToon.URP.Extensions.ObjectBuffer;
-using lilToon.URP.Extensions.Editor;
 using UnityEditor;
 using UnityEngine;
 
@@ -11,17 +9,9 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
     [CustomEditor(typeof(HoObjectBufferRendererFeature))]
     internal sealed class HoObjectBufferRendererFeatureEditor : UnityEditor.Editor
     {
-        private static readonly Color RuntimeColor = new Color(0.46f, 0.64f, 0.92f);
-        private static readonly Color CoverageColor = new Color(0.42f, 0.72f, 0.58f);
-        private static readonly Color DeclarationColor = new Color(0.80f, 0.55f, 0.85f);
-        private static readonly Color DebugColor = new Color(0.86f, 0.62f, 0.38f);
-        private static readonly Color AdvancedColor = new Color(0.62f, 0.58f, 0.78f);
-
-        private static bool showRuntime;
-        private static bool showCoverage;
-        private static bool showDeclaration;
-        private static bool showDebug;
-        private static bool showAdvanced;
+        private bool showDrawing = true;
+        private bool showDeclaration;
+        private bool showAdvanced;
         private SerializedProperty settingsProperty;
         private SerializedProperty maskSettingsProperty;
 
@@ -36,77 +26,44 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             serializedObject.Update();
 
             if (settingsProperty == null)
-            {
-                DrawDefaultInspector();
-                serializedObject.ApplyModifiedProperties();
                 return;
-            }
 
-            DrawRuntime();
-            DrawCoverage();
+            DrawDrawing();
             DrawDeclaration();
-            DrawDebug();
             DrawAdvanced();
 
             serializedObject.ApplyModifiedProperties();
         }
 
-        private void DrawRuntime()
+        private void DrawDrawing()
         {
-            SerializedProperty enabled = Find("enabled");
-            string summary = LilUrpEditorSectionGui.BoolSummary(enabled);
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showRuntime, "运行", summary, RuntimeColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showDrawing, "覆盖率绘制", "在 Ho Region Mask Volume 设置相机启用与调试。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
-                DrawProperty("enabled");
-                DrawProperty("layerMask");
-                DrawProperty("minRenderQueue");
-                DrawProperty("maxRenderQueue");
-
-                int partRows = HoObjectBufferRegistry.PartRowCount;
-                int selections = HoACSurfaceCatalog.NamedSelectionCount;
-                EditorGUILayout.LabelField("已注册", $"表面 {Mathf.Max(0, partRows - 1)} / 具名选区 {selections}", EditorStyles.miniLabel);
+                DrawProperty("layerMask", "层遮罩");
+                DrawProperty("minRenderQueue", "最低渲染队列");
+                DrawProperty("maxRenderQueue", "最高渲染队列");
+                DrawProperty("sampleCount", "覆盖率采样数", "独立于相机 MSAA。目标平台可降低实际采样数。");
 
                 if (!HoObjectBufferRegistry.SupportsStructuredBuffer)
                 {
-                    EditorGUILayout.HelpBox("平台不支持 StructuredBuffer（shader level < 4.5），feature 不会运行。", MessageType.Error);
+                    EditorGUILayout.HelpBox("Region Mask 需要 Shader Model 4.5 的 StructuredBuffer。", MessageType.Error);
                 }
-            }
-        }
-
-        private void DrawCoverage()
-        {
-            SerializedProperty sampleCount = Find("sampleCount");
-            string summary = LilUrpEditorSectionGui.EnumName(sampleCount);
-
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showCoverage, "覆盖率（自建 MSAA）", summary, CoverageColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                DrawProperty("sampleCount");
-                EditorGUILayout.LabelField("层数 K 固定 4；平台可把 N 降到 2x/1x（1x 时 coverage 只有 0/1）。", EditorStyles.miniLabel);
             }
         }
 
         private void DrawDeclaration()
         {
-            IReadOnlyList<HoAttributeCompositeConsumerDeclaration> consumers = HoAttributeCompositeConsumerRegistry.Declarations;
-            string summary = HoACSurfaceCatalog.NamedSelectionCount + " 个具名选区 / " + consumers.Count + " 个屏幕消费者";
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDeclaration, "遮罩声明", summary, DeclarationColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showDeclaration, "遮罩声明", "查看材质限定通道、具名选区和最近的相机请求。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
+                int partRows = HoObjectBufferRegistry.PartRowCount;
+                int selections = HoACSurfaceCatalog.NamedSelectionCount;
+                EditorGUILayout.LabelField("已注册", $"表面 {Mathf.Max(0, partRows - 1)} / 具名选区 {selections}");
                 DrawSchemaTable();
                 DrawConsumerTable();
                 HoAttributeCompositeDemandSnapshot demand = HoAttributeCompositeConsumerRegistry.LastSnapshot;
@@ -129,51 +86,29 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             }
         }
 
-        private void DrawDebug()
-        {
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showDebug, "调试", "在 Volume", DebugColor))
-            {
-                return;
-            }
-
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                EditorGUILayout.HelpBox(
-                    "Ho Region Mask Volume 提供彩色总览、单项遮罩、屏幕查询诊断与原始身份缓冲视图。",
-                    MessageType.None);
-            }
-        }
-
         private void DrawAdvanced()
         {
-            if (!LilUrpEditorSectionGui.DrawSectionHeader(ref showAdvanced, "高级", "时机 / Shader", AdvancedColor))
-            {
+            if (!HoVolumeEditorGUI.Section(ref showAdvanced, "高级", "查询时机和用于回退的着色资源。"))
                 return;
-            }
 
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            using (new EditorGUI.IndentLevelScope())
             {
-                DrawProperty("passEvent");
+                DrawProperty("passEvent", "覆盖率绘制时机");
                 if (maskSettingsProperty != null)
                 {
-                    EditorGUILayout.PropertyField(maskSettingsProperty.FindPropertyRelative("enabled"),
-                        new GUIContent("发布表面与屏幕查询", "提供材质表面查询和屏幕遮罩。关闭时仍可按配置生成原始身份缓冲。"));
                     EditorGUILayout.PropertyField(maskSettingsProperty.FindPropertyRelative("passEvent"),
-                        new GUIContent("屏幕查询时机", "最早在身份输出之后解析。自定义 GB 或 SB 时机时，屏幕查询须安排在这些生产步骤之后。"));
+                        new GUIContent("屏幕查询时机", "须排在 Geometry Buffer 和身份输出之后。"));
                 }
-                DrawProperty("useFallbackMaterial");
-                DrawProperty("fallbackShader");
-                DrawProperty("debugShader");
-                EditorGUILayout.LabelField("fallback 只覆盖不透明队列；cutout / 透明部件走 lilToon 侧 pass。", EditorStyles.miniLabel);
+                DrawProperty("useFallbackMaterial", "使用回退材质", "为采用不透明渲染队列的表面提供身份绘制回退。");
+                DrawProperty("fallbackShader", "回退着色器");
+                DrawProperty("debugShader", "调试着色器");
             }
         }
 
         private static void DrawSchemaTable()
         {
-            EditorGUILayout.LabelField($"材质限定通道（{HoSemanticSchema.LaneCount} 条通道）", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField(
-                "这些通道用于需要与材质语义合成的效果。具名选区由表面查询单独发布。",
-                EditorStyles.miniLabel);
+            EditorGUILayout.LabelField(new GUIContent($"材质限定通道（{HoSemanticSchema.LaneCount}）",
+                "当效果需要材质语义时使用这些通道。"), EditorStyles.boldLabel);
 
             IReadOnlyList<HoSemanticEntry> declarations = HoSemanticSchema.Declarations;
             for (int i = 0; i < declarations.Count; i++)
@@ -231,18 +166,11 @@ namespace lilToon.URP.Extensions.Editor.ObjectBuffer
             }
         }
 
-        private void DrawProperty(string relativeName, bool includeChildren = false)
+        private void DrawProperty(string relativeName, string label, string tooltip = null)
         {
             SerializedProperty property = settingsProperty.FindPropertyRelative(relativeName);
             if (property != null)
-            {
-                EditorGUILayout.PropertyField(property, includeChildren);
-            }
-        }
-
-        private SerializedProperty Find(string relativeName)
-        {
-            return settingsProperty?.FindPropertyRelative(relativeName);
+                EditorGUILayout.PropertyField(property, new GUIContent(label, tooltip ?? property.tooltip));
         }
     }
 }

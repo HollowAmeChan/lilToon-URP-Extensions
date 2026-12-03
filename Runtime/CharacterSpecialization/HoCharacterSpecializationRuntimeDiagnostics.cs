@@ -1,10 +1,10 @@
+using System;
 using UnityEngine;
 
 namespace lilToon.URP.Extensions.CharacterSpecialization
 {
     /// <summary>
-    /// 这支 feature 的输入自检快照。**语义全部来自 ObjectBuffer**（AC 架构 §5.13：角色特化只吃
-    /// 「组 + 标签 + 覆盖率」），所以这里只查 OB 身份池（经 AC 引用）、语义位平面和 GeometryBuffer 三件事。
+    /// 角色合成的最近一帧输入状态，包含 Region Mask、Geometry Buffer 和相机颜色。
     /// </summary>
     public readonly struct HoCharacterSpecializationRuntimeDiagnosticSnapshot
     {
@@ -66,8 +66,21 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 false, 0, string.Empty, string.Empty, false, false, false, false, false, false, false, false, string.Empty);
 
         private static HoCharacterSpecializationRuntimeDiagnosticSnapshot currentSnapshot = EmptySnapshot;
+        private static readonly WeakReference<HoCharacterSpecializationRendererFeature> CurrentRenderer = new(null);
 
         public static HoCharacterSpecializationRuntimeDiagnosticSnapshot CurrentSnapshot => currentSnapshot;
+
+        internal static HoCharacterSpecializationRendererFeature CurrentFeature =>
+            CurrentRenderer.TryGetTarget(out var feature) && feature != null ? feature : null;
+
+        internal static void RecordFeature(HoCharacterSpecializationRendererFeature feature) => CurrentRenderer.SetTarget(feature);
+
+        internal static void ForgetFeature(HoCharacterSpecializationRendererFeature feature)
+        {
+            if (CurrentFeature != feature) return;
+            CurrentRenderer.SetTarget(null);
+            currentSnapshot = EmptySnapshot;
+        }
 
         internal static void PublishSkipped(Camera camera, string stage, string reason)
         {
@@ -112,7 +125,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 geometryDepthAvailable,
                 geometryDepthRequired,
                 ready,
-                ready ? "Inputs are valid." : BuildMissingInputReason(
+                ready ? "角色合成输入有效。" : BuildMissingInputReason(
                     backBufferActive,
                     cameraColorAvailable,
                     objectBufferIdentityAvailable,
@@ -133,37 +146,37 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         {
             if (backBufferActive)
             {
-                return "Current active target is back buffer.";
+                return "当前颜色目标是后备缓冲。";
             }
 
             if (!cameraColorAvailable)
             {
-                return "Camera color is unavailable.";
+                return "相机颜色不可用。";
             }
 
             bool objectBufferAvailable = objectBufferIdentityAvailable && objectSemanticAvailable;
             bool geometryAvailable = geometryNormalDepthAvailable && (!geometryDepthRequired || geometryDepthAvailable);
             if (!objectBufferAvailable && !geometryAvailable)
             {
-                return "ObjectBuffer and GeometryBuffer are unavailable.";
+                return "Region Mask 和 Geometry Buffer 不可用。";
             }
 
             if (!objectBufferIdentityAvailable)
             {
-                return "AttributeComposite selection pool is unavailable (is Ho-AttributeComposite / Ho-ObjectBuffer in this renderer?).";
+                return "Region Mask 身份数据不可用。";
             }
 
             if (!objectSemanticAvailable)
             {
-                return "AttributeComposite selection pool was not produced this frame (OB identity or AC resolve missing).";
+                return "当前帧没有 Region Mask 语义输出。";
             }
 
             if (!geometryNormalDepthAvailable)
             {
-                return "GeometryBuffer normalDepth is unavailable.";
+                return "Geometry Buffer 法线与视深不可用。";
             }
 
-            return "GeometryBuffer depth is unavailable.";
+            return "Geometry Buffer 深度不可用。";
         }
     }
 }

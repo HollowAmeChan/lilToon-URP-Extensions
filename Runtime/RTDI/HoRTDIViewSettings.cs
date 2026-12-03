@@ -20,7 +20,7 @@ namespace lilToon.URP.Extensions.RTDI
         internal readonly float spatialRadius;
         internal HoRTDIViewSettings(HoRTDISettings source,HoRTDIVolume volume)
         {
-            enabled=source.enabled&&volume!=null&&volume.IsActive();
+            enabled=HoVolumeActivation.IsEnabled(volume,volume?.enable);
             composite=false;
             denoise=Select(volume?.denoise,source.denoise);
             useEnvironment=Select(volume?.useEnvironment,source.useEnvironment);

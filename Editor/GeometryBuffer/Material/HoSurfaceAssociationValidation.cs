@@ -42,7 +42,6 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 gb = Keep(ScriptableObject.CreateInstance<HoGeometryBufferRendererFeature>());
                 gb.Settings.maxRenderQueue = (int)RenderQueue.GeometryLast;
                 renderer.rendererFeatures.Add(gb);
-                gb.SurfaceSettings.enabled = true;
                 gb.SurfaceSettings.enableSemanticLanes = gb.SurfaceSettings.enableCorrelatedSemantics = false;
                 probe = Keep(ScriptableObject.CreateInstance<HoSurfaceAssociationProbeFeature>());
                 probe.material = Mat("Hidden/lilToon/URP/SurfaceBuffer/AssociationValidation");
@@ -57,7 +56,10 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 #endif
                 var holder = Keep(new GameObject("Surface association volume")).AddComponent<Volume>(); holder.isGlobal = true;
                 holder.sharedProfile = Keep(ScriptableObject.CreateInstance<VolumeProfile>());
-                volume = holder.sharedProfile.Add<HoSurfaceBufferVolume>(true); volume.debugMode.value = HoSurfaceBufferDebugMode.GeometryAssociation;
+                volume = holder.sharedProfile.Add<HoSurfaceBufferVolume>(true);
+                volume.enable.Override(true);
+                volume.materialSurface.Override(true);
+                volume.debugMode.Override(HoSurfaceBufferDebugMode.GeometryAssociation);
                 camera = Keep(new GameObject("Surface association camera")).AddComponent<Camera>(); camera.enabled = false;
                 camera.transform.position = new Vector3(0, 0, -3); camera.allowHDR = true;
                 camera.orthographic = true; camera.orthographicSize = 1; camera.nearClipPlane = .1f; camera.farClipPlane = 50;
@@ -87,6 +89,12 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 Debug.Log("[HoSurfaceAssociationValidation] Initial=" + value + "; debug=" + Read(target));
                 Status(value, 5, "unregistered black/zero material"); Near(value.g, 3, "orthographic SB depth"); Near(value.b, 1, "writer");
                 Near(Read(target).g, 1, "association debug green");
+                volume.geometryDebugMode.Override(HoGeometryBufferDebugMode.LinearDepth);
+                volume.debugDepthNear.Override(1);
+                volume.debugDepthFar.Override(5);
+                Render(); Near(Read(target).g, .5f, "Volume geometry depth view takes precedence");
+                volume.geometryDebugMode.Override(HoGeometryBufferDebugMode.Off);
+                Render(); Near(Read(target).g, 1, "material debug restored");
                 Status(Read(capture.rt, 2, 2), 1, "background no writer");
                 volume.debugMode.value = HoSurfaceBufferDebugMode.Depth; Render(); Near(Read(target).r, .75f, "depth debug");
                 volume.debugMode.value = HoSurfaceBufferDebugMode.GeometryAssociation;
@@ -112,10 +120,11 @@ namespace lilToon.URP.Extensions.SurfaceBuffer
                 Status(Render(), 4, "2mm foreground depth separation"); foreground.SetActive(false);
                 camera.transform.rotation = Quaternion.Euler(0, 7, 0); Status(Render(), 5, "sloped view agrees"); camera.transform.rotation = Quaternion.identity;
                 probe.material.SetFloat("_TestOutOfBounds", 1); Status(Render(), 6, "out of bounds rejected"); probe.material.SetFloat("_TestOutOfBounds", 0);
-                gb.Settings.enabled = false; Status(Render(), 0, "GB disabled"); gb.Settings.enabled = true; Status(Render(), 5, "GB re-enabled");
-                gb.SurfaceSettings.enabled = false; Status(Render(), 0, "SB disabled");
+                volume.enable.Override(false); Status(Render(), 0, "Geometry Buffer disabled in Volume");
+                volume.enable.Override(true); Status(Render(), 5, "Geometry Buffer re-enabled in Volume");
+                volume.materialSurface.Override(false); Status(Render(), 0, "Material surface disabled in Volume");
                 Require(Shader.GetGlobalTexture(HoSurfaceBufferShaderConstants.DepthTextureId) == Texture2D.blackTexture, "disabled SB depth binding");
-                gb.SurfaceSettings.enabled = true; Status(Render(), 5, "SB re-enabled");
+                volume.materialSurface.Override(true); Status(Render(), 5, "Material surface re-enabled in Volume");
                 volume.debugMode.value = HoSurfaceBufferDebugMode.All; Render();
                 // New views are indices 10/11 in the 4x4 All grid.
                 Near(Read(target, 40, 24).r, .75f, "depth All tile"); Near(Read(target, 56, 24).g, 1, "association All tile");

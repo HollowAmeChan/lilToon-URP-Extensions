@@ -8,7 +8,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace lilToon.URP.Extensions.GeometryBuffer
 {
-    [DisallowMultipleRendererFeature("Ho Geometry Buffer")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.SurfaceBuffer, volumeControlsActivation = true)]
+    [Tooltip("提供屏幕空间几何和按需材质数值。")]
     public sealed class HoGeometryBufferRendererFeature : ScriptableRendererFeature
     {
         [SerializeField]
@@ -17,6 +18,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
         private HoSurfaceBufferSettings surfaceSettings = new HoSurfaceBufferSettings { enabled = false };
 
         private readonly HoGeometryBufferRenderTargets renderTargets = new HoGeometryBufferRenderTargets();
+        private readonly HoSurfaceBufferSettings runtimeSurfaceSettings = new HoSurfaceBufferSettings();
         private HoGeometryBufferSurface surface;
         private HoGeometryBufferPass outputPass;
         private HoGeometryBufferSkyPass skyPass;
@@ -48,37 +50,46 @@ namespace lilToon.URP.Extensions.GeometryBuffer
 
         public override void SetupRenderPasses(ScriptableRenderer renderer, in RenderingData renderingData)
         {
-            surface?.SetupRenderPasses(renderer, in renderingData);
-            if (!ShouldRender(in renderingData))
+            var volume = GetVolumeComponent();
+            if (!ShouldRender(in renderingData, volume))
             {
                 ReleaseCompatibilityResources(true);
                 return;
             }
 
-            EnsureMaterials(ShouldDebug(in renderingData));
-            outputPass?.Setup(settings, surfaceSettings, renderTargets, resolveMaterial);
-            skyPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, skyCaptureMaterial);
-            debugPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, debugMaterial);
+            bool captureSky = HoVolumeActivation.IsEnabled(volume, volume.sky);
+            HoGeometryBufferDebugMode debugMode = ResolveGeometryDebugMode(in renderingData, volume);
+            EnsureMaterials(captureSky, debugMode != HoGeometryBufferDebugMode.Off);
+            outputPass?.Setup(settings, ResolveMaterialSurfaceSettings(volume), renderTargets, resolveMaterial);
+            if (captureSky)
+                skyPass?.Setup(settings, renderTargets, renderer.cameraColorTargetHandle, skyCaptureMaterial);
+            if (debugMode != HoGeometryBufferDebugMode.Off)
+                debugPass?.Setup(renderTargets, renderer.cameraColorTargetHandle, debugMaterial, debugMode, GetDebugDepthParams(volume));
+            surface?.SetupRenderPasses(renderer);
         }
 
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
-            if (!ShouldRender(in renderingData))
+            var volume = GetVolumeComponent();
+            if (!ShouldRender(in renderingData, volume))
             {
                 ReleaseCompatibilityResources(true);
-                surface?.Enqueue(renderer, in renderingData);
+                surface?.Enqueue(renderer, in renderingData, null, false);
                 return;
             }
 
-            bool shouldDebug = ShouldDebug(in renderingData);
-            EnsureMaterials(shouldDebug);
+            HoSurfaceBufferSettings activeSurface = ResolveMaterialSurfaceSettings(volume);
+            bool captureSky = HoVolumeActivation.IsEnabled(volume, volume.sky);
+            HoGeometryBufferDebugMode debugMode = ResolveGeometryDebugMode(in renderingData, volume);
+            bool shouldDebug = debugMode != HoGeometryBufferDebugMode.Off;
+            EnsureMaterials(captureSky, shouldDebug);
             if (outputPass != null)
             {
-                outputPass.Setup(settings, surfaceSettings, renderTargets, resolveMaterial);
+                outputPass.Setup(settings, activeSurface, renderTargets, resolveMaterial);
                 HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, outputPass, HoGeometryBufferDebugViewInfo.Performance);
             }
 
-            if (skyPass != null && settings.enableSkyBuffer && skyCaptureMaterial != null)
+            if (skyPass != null && captureSky && skyCaptureMaterial != null)
             {
                 skyPass.SetupRenderGraph(settings, renderTargets, skyCaptureMaterial);
                 HoDebugPerformanceRegistry.EnqueuePass(renderer, renderingData.cameraData.camera, skyPass, HoGeometryBufferDebugViewInfo.Performance);
@@ -88,9 +99,10 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 skyPass?.ReleaseCompatibilityResources();
             }
 
-            if (debugPass != null && shouldDebug)
+            bool geometryDebug = debugPass != null && shouldDebug && debugMaterial != null;
+            if (geometryDebug)
             {
-                debugPass.SetupRenderGraph(settings, renderTargets, debugMaterial);
+                debugPass.SetupRenderGraph(renderTargets, debugMaterial, debugMode, GetDebugDepthParams(volume));
                 debugPass.Enqueue(renderer, renderingData.cameraData.camera, HoGeometryBufferDebugViewInfo.Performance);
             }
             else
@@ -98,7 +110,31 @@ namespace lilToon.URP.Extensions.GeometryBuffer
                 debugPass?.ReleaseCompatibilityResources();
             }
 
-            surface?.Enqueue(renderer, in renderingData);
+            surface?.Enqueue(renderer, in renderingData, activeSurface, !geometryDebug);
+        }
+
+        // Region Mask schedules material semantics with the same camera activation as numeric outputs.
+        internal HoSurfaceBufferSettings ResolveMaterialSurfaceSettings() => ResolveMaterialSurfaceSettings(GetVolumeComponent());
+
+        private HoSurfaceBufferSettings ResolveMaterialSurfaceSettings(HoSurfaceBufferVolume volume)
+        {
+            if (!isActive || settings == null || surfaceSettings == null ||
+                !HoVolumeActivation.IsEnabled(volume, volume?.enable) ||
+                !HoVolumeActivation.IsEnabled(volume, volume.materialSurface))
+                return null;
+
+            runtimeSurfaceSettings.CopyFrom(surfaceSettings);
+            runtimeSurfaceSettings.enabled = true;
+            runtimeSurfaceSettings.alwaysProduce = HoVolumeActivation.IsEnabled(volume, volume.alwaysProduce);
+            runtimeSurfaceSettings.debugMode = volume.debugMode.value;
+            runtimeSurfaceSettings.debugInSceneView = volume.debugInSceneView.value;
+            runtimeSurfaceSettings.debugInGameView = volume.debugInGameView.value;
+            return runtimeSurfaceSettings;
+        }
+
+        private static HoSurfaceBufferVolume GetVolumeComponent()
+        {
+            return VolumeManager.instance?.stack?.GetComponent<HoSurfaceBufferVolume>();
         }
 
         protected override void Dispose(bool disposing)
@@ -156,7 +192,7 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             }
 
             HoGeometryBufferPass.ResetGlobalState();
-            surface?.ResetCameraState(camera);
+            surface?.ResetCameraState();
         }
 
         private void ReleaseCompatibilityResources(bool resetGlobalState = false)
@@ -167,9 +203,9 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             renderTargets.Release();
         }
 
-        private bool ShouldRender(in RenderingData renderingData)
+        private bool ShouldRender(in RenderingData renderingData, HoSurfaceBufferVolume volume)
         {
-            if (settings == null || !settings.enabled)
+            if (settings == null || !HoVolumeActivation.IsEnabled(volume, volume?.enable))
             {
                 return false;
             }
@@ -178,22 +214,25 @@ namespace lilToon.URP.Extensions.GeometryBuffer
             return cameraType == CameraType.Game || cameraType == CameraType.SceneView;
         }
 
-        private bool ShouldDebug(in RenderingData renderingData)
+        private static HoGeometryBufferDebugMode ResolveGeometryDebugMode(in RenderingData renderingData, HoSurfaceBufferVolume volume)
         {
-            if (settings == null || settings.debugMode == HoGeometryBufferDebugMode.Off)
-            {
-                return false;
-            }
-
             CameraType cameraType = renderingData.cameraData.cameraType;
-            return (cameraType == CameraType.SceneView && settings.debugInSceneView)
-                || (cameraType == CameraType.Game && settings.debugInGameView);
+            bool visible = (cameraType == CameraType.SceneView && volume.debugInSceneView.value)
+                || (cameraType == CameraType.Game && volume.debugInGameView.value);
+            return visible ? volume.geometryDebugMode.value : HoGeometryBufferDebugMode.Off;
         }
 
-        private void EnsureMaterials(bool includeDebug)
+        private static Vector4 GetDebugDepthParams(HoSurfaceBufferVolume volume)
+        {
+            float near = Mathf.Max(0.0f, volume.debugDepthNear.value);
+            float far = Mathf.Max(near + 0.0001f, volume.debugDepthFar.value);
+            return new Vector4(near, far, 1.0f / (far - near), 0.0f);
+        }
+
+        private void EnsureMaterials(bool captureSky, bool includeDebug)
         {
             EnsureResolveMaterial();
-            if (settings != null && settings.enableSkyBuffer)
+            if (captureSky)
             {
                 EnsureSkyCaptureMaterial();
             }

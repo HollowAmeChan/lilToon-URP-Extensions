@@ -13,7 +13,8 @@ using UnityEngine.Rendering.Universal;
 namespace lilToon.URP.Extensions.CharacterShadow
 {
     [SupportedOnRenderer()]
-    [DisallowMultipleRendererFeature("Ho-CharacterShadow")]
+    [DisallowMultipleRendererFeature(HoVolumeNames.CharacterShadow, volumeControlsActivation = true)]
+    [Tooltip("为角色局部阴影提供图块。")]
     public sealed class HoCharacterShadowRendererFeature : ScriptableRendererFeature
     {
         [SerializeField] private HoCharacterShadowSettings settings = new HoCharacterShadowSettings();
@@ -89,8 +90,8 @@ namespace lilToon.URP.Extensions.CharacterShadow
             // RendererFeature value as its fallback.
             HoCharacterShadowVolume volume = cameraVolume ?? HoCharacterShadowVolume.Resolve();
             if (volume != null && !volume.active) volume = null;
-            bool enabled = HoShadowsVolume.Value(managedVolume?.characterShadows,
-                HoShadowsVolume.Value(volume?.enable, settings.enabled));
+            bool enabled = managedVolume != null ? managedVolume.characterShadows.value
+                : HoVolumeActivation.IsEnabled(volume, volume?.enable);
             if (!enabled) { status += "disabled"; return false; }
             Camera camera = renderingData.cameraData.camera;
             if (camera.cameraType != CameraType.Game && camera.cameraType != CameraType.SceneView) { status += "camType"; return false; }

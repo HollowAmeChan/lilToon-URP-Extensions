@@ -270,7 +270,9 @@ public static class PlanarProbeBudgetChecks
         var volume = new GameObject("PLR Capsule AO volume").AddComponent<Volume>();
         volume.isGlobal = true;
         volume.sharedProfile = profile;
-        var effects = profile.Add<HoCharacterSpecializationVolume>(true).Effects.value;
+        var characterVolume = profile.Add<HoCharacterSpecializationVolume>(true);
+        characterVolume.enable.Override(true);
+        var effects = characterVolume.Effects.value;
         effects.eyeRevealEnabled = effects.hairDropShadowEnabled = effects.faceHairDiffuseEnabled
             = effects.subjectOutlineEnabled = effects.enhancedOutlineEnabled = false;
         effects.capsuleAOStrength = capsuleStrength;

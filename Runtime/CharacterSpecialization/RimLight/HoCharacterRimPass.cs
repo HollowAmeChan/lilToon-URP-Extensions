@@ -98,6 +98,15 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             currentXr = camera != null && camera.stereoEnabled;
         }
 
+        internal void SetInactive(Camera camera)
+        {
+            Status = "未启用。";
+            LastLightCount = LastShadowCount = LastCasterDrawCount = LastRejectedCount = 0;
+            LastShadowFormat = GraphicsFormat.None;
+            if (camera != null && cameras.Remove(camera.GetInstanceID(), out var resources))
+                resources.Dispose();
+        }
+
         /// <summary>Host calls unconditionally at beginCameraRendering, including cameras without this feature.</summary>
         public static void ResetCameraState()
         {

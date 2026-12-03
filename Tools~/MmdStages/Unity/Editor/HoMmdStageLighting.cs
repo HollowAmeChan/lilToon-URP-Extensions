@@ -192,8 +192,8 @@ public static class HoMmdStageLighting
         image.layers.value=new List<ImageProcessLayer>{new ImageProcessLayer{name="灯饰柔光与轻微星芒",effect=ImageProcessEffect.Glow,
             intensity=.22f,blendMode=ImageProcessBlendMode.Add,parameters0=new Vector4(.8f,.1f,2.5f,2),parameters1=new Vector4(.2f,0,0,.8f),parameters2=new Vector4(4,25,0,0)}};
         AddBranding(image,folder,look);
-        EnsureFeature<ScreenProcessRendererFeature>(renderer,"Ho 景深与空气透视").UseVolumes=true;
-        EnsureFeature<ImageProcessRendererFeature>(renderer,"Ho 镜头柔光").UseVolumes=true;
+        EnsureFeature<ScreenProcessRendererFeature>(renderer,"Ho 景深与空气透视");
+        EnsureFeature<ImageProcessRendererFeature>(renderer,"Ho 镜头柔光");
         var lighting=renderer.rendererFeatures.OfType<HoVolumeLightRendererFeature>().First();
         lighting.FeatureSettings.stepCount=96;lighting.FeatureSettings.antialiasing=HoVolumeLightAntialiasing.Temporal;EditorUtility.SetDirty(lighting);
         var pipeline=new SerializedObject(env.pipeline);

@@ -128,10 +128,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         internal Vector4 compositionOrderFirst = HoCharacterCompositionOrder.DefaultFirst;
         internal Vector4 compositionOrderLast = HoCharacterCompositionOrder.DefaultLast;
 
-        [InspectorName("启用")]
-        [Tooltip("跳过或启用整个角色特化合成。推荐通过 Volume 控制。")]
-        public bool enabled = true;
-
         [InspectorName("图层遮罩")]
         [Tooltip("参与角色捕获的对象图层。")]
         public LayerMask layerMask = -1;
@@ -152,8 +148,8 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [Tooltip("捕获 RT 的分辨率。降低分辨率会省带宽，但会影响边缘质量。")]
         public HoCharacterRenderScale renderScale = HoCharacterRenderScale.Full;
 
-        [InspectorName("像素效果随分辨率缩放")]
-        [Tooltip("按实际渲染高度 / 参考高度缩放眼透羽化与扩张、前发投影以及扩散和描边半径，保持不同分辨率下的画面比例。")]
+        // Retain the authored renderer default until a Volume overrides the scale policy.
+        [HideInInspector]
         public bool scalePixelEffectsWithResolution = true;
 
         [InspectorName("像素效果参考高度")]
@@ -541,15 +537,7 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
         [NonSerialized]
         public float enhancedOutlineHeightFadeHardness = 1.0f;
 
-        [Header("未来模块")]
-        [InspectorName("远平面阴影预留")]
-        public bool farPlaneShadowReserved;
-
-        [InspectorName("反射空间预留")]
-        public bool reflectionSpaceReserved;
-
-        [InspectorName("调试模式")]
-        [Tooltip("把角色特化的中间结果写回当前视图，便于检查眼睛透过和前发投影。")]
+        [NonSerialized]
         public HoCharacterSpecializationDebugMode debugMode = HoCharacterSpecializationDebugMode.Off;
 
         public void CopyFrom(HoCharacterSpecializationSettings source)
@@ -559,7 +547,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
                 return;
             }
 
-            enabled = source.enabled;
             layerMask = source.layerMask;
             minRenderQueue = source.minRenderQueue;
             maxRenderQueue = source.maxRenderQueue;
@@ -570,9 +557,6 @@ namespace lilToon.URP.Extensions.CharacterSpecialization
             compositeShader = source.compositeShader;
             faceHairDiffuseShader = source.faceHairDiffuseShader;
             subjectOutlineShader = source.subjectOutlineShader;
-            farPlaneShadowReserved = source.farPlaneShadowReserved;
-            reflectionSpaceReserved = source.reflectionSpaceReserved;
-            debugMode = source.debugMode;
         }
     }
 }

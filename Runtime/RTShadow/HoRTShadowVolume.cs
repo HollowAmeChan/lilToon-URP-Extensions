@@ -48,7 +48,7 @@ namespace lilToon.URP.Extensions.RTShadow
         }
 
         [InspectorName("启用"), Tooltip("逐相机开关；Feature 生产总开关仍须打开。未覆盖时使用 Feature 默认值。\n\n未覆盖字段沿用 Feature 默认值。Feature 总开关仍须开启；投射物、请求灯和接收声明在 Feature 或场景组件中配置。")]
-        public BoolParameter enable = new(true);
+        public BoolParameter enable = new(false);
         [InspectorName("阴影重建")]
         [Tooltip("Raw 使用原始样本数，SIGMA 无历史使用同帧估计数；增加估计数会增加完整降噪成本，稳定预览按请求执行。点光/聚光当前输出 delta 硬影。")]
         public HoRTShadowReconstructionParameter reconstruction = new(HoRTShadowReconstruction.Raw);
@@ -80,8 +80,9 @@ namespace lilToon.URP.Extensions.RTShadow
         {
             var resolved = defaults.Copy();
             overrides = 0;
+            resolved.enabled = HoVolumeActivation.IsEnabled(volume, volume?.enable);
             if (volume == null || !volume.active) return resolved;
-            Apply(volume.enable, ref resolved.enabled, ref overrides);
+            if (volume.enable.overrideState) overrides++;
             Apply(volume.reconstruction, ref resolved.reconstruction, ref overrides);
             Apply(volume.angularDiameter, ref resolved.angularDiameter, ref overrides);
             Apply(volume.samplesPerPixel, ref resolved.samplesPerPixel, ref overrides);
