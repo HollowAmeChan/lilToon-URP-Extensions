@@ -35,6 +35,7 @@ class ReleaseTests(unittest.TestCase):
         self.put("Tests~/private.txt", "not an installer asset")
         self.put("Tools~/private.py", "not an installer asset")
         self.put("Tools~.meta", "not an installer asset")
+        self.put("$dst/stray-model-export.xml", "local extraction output, not package content")
         self.put(".github/secret.txt", "not an installer asset")
         self.put("Documentation~/guide.md", "installation guide")
         self.put("LICENSE.md", "license")
@@ -68,7 +69,7 @@ class ReleaseTests(unittest.TestCase):
             names = archive.getnames()
             self.assertTrue(all(name.startswith("package/") for name in names))
             self.assertFalse(any(p in name for name in names for p in
-                                 ("Tests~", "Tools~", ".github", "untracked")))
+                                 ("Tests~", "Tools~", "$dst/", ".github", "untracked")))
             self.assertIn("package/Documentation~/guide.md", names)
             self.assertIn("package/LICENSE.md", names)
             package = json.load(archive.extractfile("package/package.json"))

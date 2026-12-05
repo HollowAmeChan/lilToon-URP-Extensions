@@ -28,12 +28,7 @@ namespace lilToon.URP.Extensions.GeometryData
             debugPass?.Dispose();
             pass=new PublishPass();tensionPass=new HoGeometryTensionPass();
             debugPass = new HoGeometryDataDebugPass();
-            if(!registered){RenderPipelineManager.beginCameraRendering+=ResetCamera;RenderPipelineManager.endCameraRendering+=EndCamera;registered=true;}
-        }
-        private static void ResetCamera(ScriptableRenderContext context,Camera camera)
-        {
-            Shader.SetGlobalFloat(HoOutlineDataRegistry.AvailableId,0);
-            Shader.SetGlobalFloat(HoTensionDataRegistry.AvailableId,0);
+            if(!registered){RenderPipelineManager.endCameraRendering+=EndCamera;registered=true;}
         }
         private void EndCamera(ScriptableRenderContext context,Camera camera) => tensionPass?.ReleaseBorrowed();
         public override void AddRenderPasses(ScriptableRenderer renderer,ref RenderingData renderingData)
@@ -84,11 +79,10 @@ namespace lilToon.URP.Extensions.GeometryData
 #pragma warning restore CS0672, CS0618
         protected override void Dispose(bool disposing)
         {
-            if(registered){RenderPipelineManager.beginCameraRendering-=ResetCamera;RenderPipelineManager.endCameraRendering-=EndCamera;registered=false;}
+            if(registered){RenderPipelineManager.endCameraRendering-=EndCamera;registered=false;}
             tensionPass?.ReleaseBorrowed();
             debugPass?.Dispose(); CoreUtils.Destroy(debugMaterial); debugMaterial = null;
-            Shader.SetGlobalFloat(HoOutlineDataRegistry.AvailableId,0);
-            Shader.SetGlobalFloat(HoTensionDataRegistry.AvailableId,0);
+            HoGeometryDataShaderState.ResetBindings();
         }
 
         private sealed class PublishPass : ScriptableRenderPass

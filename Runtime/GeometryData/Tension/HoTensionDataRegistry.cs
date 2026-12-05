@@ -130,11 +130,9 @@ namespace lilToon.URP.Extensions.GeometryData
         internal static void UploadEntries() => entries.SetData(rows);
         public static void ReleaseResources()
         {
+            HoGeometryDataShaderState.BindEmpty(EntriesId, ValuesId, CountId, AvailableId);
             entries?.Dispose(); values?.Dispose(); entries = null; values = null; rows = null; dirty = true;
             foreach (var p in Producers) if (p != null) p.ReleaseGpu();
-            Shader.SetGlobalFloat(AvailableId, 0);
         }
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => ReleaseResources();
     }
 }

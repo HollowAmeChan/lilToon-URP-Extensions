@@ -171,10 +171,8 @@ namespace lilToon.URP.Extensions.GeometryData
         }
         public static void ReleaseResources()
         {
+            HoGeometryDataShaderState.BindEmpty(EntriesId, ValuesId, CountId, AvailableId);
             entries?.Dispose();values?.Dispose();entries=null;values=null;EntryCount=0;dirty=true;
-            Shader.SetGlobalFloat(AvailableId,0);
         }
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => ReleaseResources();
     }
 }
